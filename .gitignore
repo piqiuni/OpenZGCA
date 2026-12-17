@@ -1,0 +1,14 @@
+node_modules/
+dist/
+release/
+.env
+.env.*
+.local/
+OpenZGCA-Contributions/
+receipt-*.json
+*.xlsx
+*.log
+*.blend
+*.blend1
+public/dorm/*.glb
+__pycache__/

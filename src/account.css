@@ -1,0 +1,25 @@
+.account-dialog{color:inherit;border:0;padding:0;width:min(380px,calc(100% - 28px));max-height:calc(100dvh - 28px)}
+.account-dialog::backdrop{background:#102c3699}
+.account-dialog .panelTitle{padding:12px 16px 12px 20px}
+.account-dialog .filters button{font-size:14px;min-height:36px}
+.account-dialog input{height:42px}
+.account-dialog [role=alert]{font-size:13px;line-height:1.5;color:#b13b29}
+.account-dialog [role=alert]:empty{display:none}
+.account-password{position:relative;margin-top:-9px}
+.account-password input{border:1px solid #cad8d5;border-radius:6px;outline-color:var(--accent);padding:10px 44px 10px 11px;width:100%}
+.account-password button{position:absolute;right:1px;top:1px;width:40px;height:40px;color:#526a67}
+.account-password button:hover{color:var(--accent)}
+.account-guest{border-top:1px solid var(--line);padding-top:12px;text-align:center;display:grid;gap:6px}
+.account-guest button{min-height:32px;color:var(--accent);font-weight:600;font-size:13px}
+.account-guest small{line-height:1.6}
+.account-name{display:grid;gap:4px}
+.account-name strong{font-size:16px}
+@media(max-width:560px){
+  .account-dialog input{font-size:16px}
+  .account-dialog input::placeholder{font-size:13px}
+}
+@media(max-height:620px){
+  .account-dialog .body,.account-dialog form{gap:11px}
+  .account-dialog .panelTitle{padding-block:8px}
+  .account-password{margin-top:-4px}
+}

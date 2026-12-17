@@ -1,0 +1,44 @@
+#claimDialog {
+  width:min(550px,calc(100% - 24px));max-width:none;max-height:92dvh;
+  color:inherit;padding:0;border:0;border-radius:8px;box-shadow:var(--shadow);
+  overflow:auto;overscroll-behavior:contain;overflow-wrap:anywhere;
+}
+#claimDialog::backdrop{background:#132c3499}
+#claimDialog :is(h2,h3,p){margin:0}
+#claimDialog h2{font-size:18px}
+#claimDialog h3{font-size:14px}
+.claim-head,.claim-near,.claim-place,.claim-actions,#claimList article>div{display:flex;align-items:center;gap:8px}
+.claim-head,.claim-near,#claimList article>div{justify-content:space-between}
+.claim-head{position:sticky;top:0;background:white;padding:12px 17px 12px 22px;border-bottom:1px solid var(--line);z-index:1}
+.claim-body{padding:16px 22px 22px}
+#claimClose,#claimRefresh{width:34px;height:34px;border-radius:5px;color:#566e6b}
+#claimClose:hover,#claimRefresh:hover{background:#edf5f3;color:var(--accent)}
+#claimRefresh svg,.claim-place svg,.claim-actions svg{width:16px;height:16px}
+.claim-place{font-weight:650;color:var(--accent);margin-bottom:10px}
+.claim-flow{font-size:13px;line-height:1.6;color:#45625d;padding-bottom:10px}
+.claim-flow span{display:inline-block}
+#claimList{max-height:min(26dvh,192px);overflow:auto;color:#59706e;font-size:13px;line-height:1.6}
+#claimList article{padding:10px 12px;background:#f2f7f6}
+#claimList article+article{border-top:1px solid #dae6e3}
+#claimList strong{color:#173637;font-size:14px}
+#claimList span{white-space:nowrap;color:var(--accent);font-weight:600;font-size:12px}
+#claimList .claim-record-actions{justify-content:flex-start;gap:18px;margin-top:4px;color:var(--accent)}
+#claimList button{min-height:30px}
+#claimList button svg{width:15px;height:15px}
+#claimList [data-claim-op=release]{color:#9c503c}
+#claimForm{margin-top:16px;border-top:1px solid var(--line);padding-top:16px;gap:13px}
+.claim-fields{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:12px}
+#claimForm small,#claimList small{font-size:12px;line-height:1.6;color:#536c6a}
+#claimForm small{margin-top:-6px}
+#claimForm .consent{font-weight:550}
+#claimError{font-size:13px;line-height:1.5;color:#a03728}
+#claimError:empty{display:none}
+.claim-actions{justify-content:flex-end;margin-top:3px}
+@media(max-width:480px){
+  .claim-head{padding:8px 10px 8px 15px}
+  .claim-body{padding:12px 15px 16px}
+  .claim-fields{grid-template-columns:minmax(0,1fr)}
+  #claimList{max-height:150px}
+  .claim-actions button{padding:0 10px;font-size:13px}
+  #claimSubmit{flex:1}
+}

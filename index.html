@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#ffffff">
+  <title>OpenZGCA · 北京中关村学院</title>
+  <link rel="icon" href="/mark.svg">
+  <link rel="stylesheet" href="/src/style.css">
+</head>
+<body>
+  <header>
+    <button id="brand"><img src="/mark.svg" alt="">OpenZGCA</button>
+    <nav aria-label="OpenZGCA">
+      <button id="campus" class="active"><i data-lucide="map"></i>校园探索</button>
+      <button id="spaces"><i data-lucide="layers"></i>共建地图</button>
+      <button id="desk"><i data-lucide="monitor"></i>定制工位</button>
+      <button id="alignLocal"><i data-lucide="crosshair"></i>本地对齐</button>
+      <button id="tasks"><i data-lucide="clipboard-list"></i>共建任务</button>
+      <button id="examples"><i data-lucide="gallery-horizontal-end"></i>共建示例</button>
+      <button id="dorm" title="宿舍漫游与智能家居体验"><i data-lucide="box"></i>宿舍漫游</button>
+      <button id="world" title="校园路线">World</button>
+      <button id="studio" title="建模任务模板">Studio</button>
+      <button id="play" title="游戏构建模板">Play</button>
+      <button id="lab" title="单件精细扫描">Lab</button>
+    </nav>
+    <button class="account" id="account" disabled><i data-lucide="monitor"></i><span>连接中</span></button>
+    <button id="add" class="primary"><i data-lucide="plus"></i>参与共建</button>
+  </header>
+  <dialog id="examplesDialog" aria-labelledby="examplesTitle"></dialog>
+  <dialog id="deskStudio" aria-labelledby="deskTitle"></dialog>
+  <dialog id="localAlignment" aria-labelledby="localAlignTitle"></dialog>
+  <main>
+    <div id="viewport"></div>
+    <div id="smartPins" hidden></div>
+    <aside id="smartHome" aria-label="智能家居演示" hidden></aside>
+    <div id="pins"></div>
+    <img id="still" hidden alt="宿舍漫游与智能家居体验剖面渲染图" src="/dorm/render.webp">
+    <div id="loading" role="status">正在载入校园</div>
+    <section id="finder" class="campus-only">
+      <div class="surface searchbox">
+        <i data-lucide="search"></i>
+        <input id="search" aria-label="搜索校园地点" placeholder="搜索校园地点" autocomplete="off">
+        <button id="browse" title="全部地点"><i data-lucide="list"></i></button>
+      </div>
+      <div id="results" class="surface" hidden></div>
+    </section>
+    <div id="roomModes" class="surface dorm-only">
+      <button data-mode="cut" class="selected">剖面</button>
+      <button data-mode="full">完整模型</button>
+      <button data-mode="still">Blender 渲染</button>
+      <button data-mode="smart">智能家居</button>
+      <button data-mode="walk">漫游</button>
+    </div>
+    <div id="tools">
+      <button id="north" class="surface" title="转向正北"><b>N</b><span></span></button>
+      <div class="surface group">
+        <button id="in" title="放大"><i data-lucide="plus"></i></button>
+        <button id="out" title="缩小"><i data-lucide="minus"></i></button>
+        <button id="reset" title="重置视角"><i data-lucide="locate-fixed"></i></button>
+      </div>
+      <div class="surface group">
+        <button id="labels" class="campus-only" title="地标标注" aria-pressed="true"><i data-lucide="map-pin"></i></button>
+        <button id="expand" title="切换全屏"><i data-lucide="maximize"></i></button>
+      </div>
+    </div>
+    <footer>
+      <div class="location">
+        <h1 id="place">北京中关村学院</h1>
+        <button id="info" title="场景信息"><i data-lucide="info"></i></button>
+        <button id="printIt" title="3D Print It · 3D 打印" aria-label="3D Print It"><i data-lucide="printer"></i><span>3D Print It</span></button>
+        <button id="dormMap" class="dorm-only"><i data-lucide="layers"></i>C3 共建地图</button>
+        <div class="dorm-only kit-actions">
+          <button id="dormView" title="查看 Codex 共建提示词" aria-label="查看 Codex 共建提示词"><i data-lucide="eye"></i></button>
+          <button id="dormPrompt" class="primary"><i data-lucide="copy"></i>复制 Codex 提示词</button>
+          <a href="/templates/c3-dorm-v1.zip" download><i data-lucide="file-down"></i>下载模板</a>
+        </div>
+        <button id="fold" class="campus-only" title="收起或展开地标栏"><i data-lucide="chevron-down"></i></button>
+      </div>
+      <div id="strip" class="campus-only">
+        <button class="slide" id="prev" title="上一组"><i data-lucide="chevron-left"></i></button>
+        <div id="thumbs"></div>
+        <button class="slide" id="next" title="下一组"><i data-lucide="chevron-right"></i></button>
+      </div>
+    </footer>
+    <div id="pick" class="surface" hidden><i data-lucide="crosshair"></i>选择模型表面的位置<button>取消</button></div>
+    <section id="atlas" aria-label="共建地图" hidden></section>
+    <aside id="panel" class="surface" hidden></aside>
+    <div id="toast" role="status" hidden></div>
+  </main>
+  <dialog id="printDialog" aria-labelledby="printTitle" class="surface">
+    <div class="panelTitle">
+      <i data-lucide="printer"></i><h2 id="printTitle">3D Print It</h2>
+      <button id="printClose" title="关闭" aria-label="关闭打印预览"><i data-lucide="x"></i></button>
+    </div>
+    <div class="printLayout">
+      <div id="printStage">
+        <div id="printStatus" role="status"></div>
+        <button id="printReset" title="重置视角" aria-label="重置打印视角" class="surface"><i data-lucide="locate-fixed"></i></button>
+      </div>
+      <form id="printOptions">
+        <label>打印模型<select id="printModel"></select></label>
+        <label>最长边（mm）<input id="printSize" type="number" min="30" max="500" required value="180" step="1"></label>
+        <div class="filters" id="printPresets">
+          <button type="button">100</button><button type="button">150</button>
+          <button type="button">180</button><button type="button">220</button>
+        </div>
+        <div class="printMeasure">成品尺寸 · X × Y × Z<output id="printDims" for="printModel printSize"></output></div>
+        <p id="printNote"></p>
+        <button id="printDownload" class="primary" disabled><i data-lucide="file-down"></i>下载 STL</button>
+      </form>
+    </div>
+  </dialog>
+  <dialog id="kitDialog" aria-labelledby="kitTitle" class="surface">
+    <div class="panelTitle">
+      <h2 id="kitTitle">C3 宿舍 · Codex 建模</h2>
+      <button id="kitClose" title="关闭"><i data-lucide="x"></i></button>
+    </div>
+    <div class="body">
+      <p id="kitContext">复制后粘贴到 Codex，按提示提供照片或视频。<a id="kitGuide" target="_blank" rel="noopener">查看建模规范</a></p>
+      <textarea id="kitText" aria-label="Codex 提示词" readonly spellcheck="false"></textarea>
+      <div class="row">
+        <a id="kitDownload" download><i data-lucide="file-down"></i><span></span></a>
+        <button id="kitCopy" class="primary"><i data-lucide="copy"></i>复制 Codex 提示词</button>
+      </div>
+      <small id="kitStatus" role="status"></small>
+    </div>
+  </dialog>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

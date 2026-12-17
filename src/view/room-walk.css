@@ -1,0 +1,69 @@
+.walking footer{display:none}
+.walking #viewport canvas{touch-action:none}
+#walkControls{position:absolute;inset:0;pointer-events:none;user-select:none}
+#walkControls button{pointer-events:auto;touch-action:none;background:#fffffff5;box-shadow:0 2px 9px #0b272837;border-radius:8px;min-height:42px;padding:0 13px;font-size:13px;font-weight:600}
+#walkControls button:is(:active,[aria-pressed=true]){background:var(--accent);color:white}
+.walk-stick,.walk-motion,.walk-actions,#walkControls output,#walkControls [data-bath]{position:absolute}
+.walk-stick,.walk-actions{bottom:var(--gap);gap:6px}
+.walk-stick{pointer-events:auto;touch-action:none;left:var(--gap);display:grid;place-items:center;width:114px;height:114px;background:#0b252854;border:2px solid #ffffffac;border-radius:50%;cursor:grab}
+.walk-stick b{width:44px;height:44px;border-radius:50%;background:#fffffff2;box-shadow:0 3px 7px #0b272850;pointer-events:none}
+.walk-pad{position:absolute;left:var(--gap);bottom:var(--gap);display:grid;grid-template-columns:repeat(3,46px);gap:5px}
+#walkControls .walk-pad button{display:grid;place-content:center;gap:1px;padding:0;height:46px;font-size:16px;line-height:1.1}
+.walk-pad small{font-size:11px;font-weight:500}
+.walk-pad button:first-child{grid-column:2}
+.walk-pad button:nth-child(2){grid-column:1}
+@media(pointer:fine){.walk-stick{display:none}}
+@media not all and (pointer:fine){.walk-pad{display:none}}
+.walk-motion{right:var(--gap);bottom:calc(var(--gap) + 52px);display:flex;gap:8px}
+#walkControls .walk-motion button{width:46px;height:46px;border-radius:50%}
+.walk-actions{right:var(--gap);display:flex}
+.walk-rest{position:absolute;right:var(--gap);top:var(--gap);display:flex;gap:6px}
+#walkControls [data-quick],#walkControls [data-entry]{background:#075f54;color:white}
+#walkControls [data-entry]{position:absolute;transform:translate(-50%,-50%);white-space:nowrap}
+#walkControls .quick-home{position:absolute;top:calc(var(--gap) + 50px);right:var(--gap);display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;width:min(248px,94%);max-height:calc(100% - 190px);overflow:auto;pointer-events:auto;padding:8px;background:white;border-radius:8px;box-shadow:var(--shadow);z-index:4}
+#walkControls .quick-home button{background:#edf4f2;box-shadow:none;padding:0 5px;min-height:38px}
+#walkControls .quick-home button:is(:hover,:focus-visible){outline:2px solid var(--accent);outline-offset:-2px}
+#walkControls .quick-home button[aria-pressed=true]{background:var(--accent);color:white}
+#walkControls .quick-home button:last-child{grid-column:span 2}
+#walkControls .quick-home button:nth-child(-n+4){color:#075f54;background:#f9f2df}
+@media(max-width:960px){
+  #walkControls .walk-rest{top:64px}
+  #walkControls .quick-home,#walkControls .item-list{top:112px;max-height:calc(100% - 125px)}
+}
+@media(max-width:540px){
+  #walkControls .walk-rest{gap:4px}
+  #walkControls .walk-rest button{padding:0 7px;gap:4px}
+  .walk-rest button:not([data-quick]) svg{display:none}
+}
+@media(max-width:370px){
+  #walkControls .walk-rest button{padding:0 5px;font-size:12px}
+}
+.item-list{position:absolute;right:var(--gap);top:calc(var(--gap) + 50px);display:grid;grid-template-columns:repeat(2,1fr);gap:4px;max-height:calc(100% - 230px);overflow:auto;pointer-events:auto;background:#fff;padding:6px;border-radius:8px;box-shadow:0 4px 20px #132e3538;z-index:3}
+#walkControls .item-list button{box-shadow:none;background:#eff5f3;color:#17483f;min-height:38px}
+#walkControls .item-list button:hover{background:#d3ebe5}
+#walkControls [data-return]{position:absolute;bottom:var(--gap);left:50%;transform:translateX(-50%);background:#075f54;color:white}
+@media(max-width:960px){#walkControls [data-return]{bottom:160px}#walkControls output{bottom:210px}}
+@media(max-width:790px){.item-list{top:110px;max-height:calc(100% - 125px)}.walk-rest button[data-items] svg{display:none}}
+@media(max-width:365px){.walk-rest svg{display:none}}
+#deskGames{position:absolute;bottom:var(--gap);left:50%;transform:translateX(-50%);display:flex;gap:4px;padding:5px;align-items:center;border-radius:8px;background:#102633;color:white;white-space:nowrap;z-index:4}
+#deskGames button{padding:0 10px;min-height:38px;border-radius:6px}
+#deskGames button:hover,#deskGames [aria-pressed=true]{color:white;background:#087b67}
+#deskGames [data-restart]{margin-left:auto}
+@media(max-width:790px){.walk-rest{top:68px;right:12px}#walkControls .walk-rest button{padding:0 9px;min-height:36px}}
+#walkControls [data-bath]{transform:translate(-50%,-50%);background:#075f54;color:white}
+#walkControls output{bottom:135px;left:50%;transform:translateX(-50%);background:#142c2de8;color:white;padding:10px 15px;border-radius:6px;width:max-content;max-width:88%;font-size:13px}
+@media(max-width:680px){
+  .walk-motion{bottom:calc(var(--gap) + 96px);right:calc(var(--gap) + 49px)}
+  #walkControls .walk-motion button{width:42px;height:42px}
+  #walkControls .walk-actions{display:grid;grid-template-columns:repeat(2,1fr)}
+  #walkControls .walk-actions button{padding:0 8px;gap:4px;min-height:40px}
+  #walkControls .walk-actions [data-start]{position:absolute;bottom:98px;right:0;width:40px}
+  #walkControls output{bottom:212px}
+  #roomModes{max-width:calc(100% - 24px);overflow-x:auto}
+  #roomModes button{padding:8px 6px}
+}
+@media(max-width:360px){
+  #roomModes button{font-size:11px;padding:8px 4px}
+  .walk-stick{width:98px;height:98px}
+  #walkControls .walk-actions button{font-size:12px}
+}

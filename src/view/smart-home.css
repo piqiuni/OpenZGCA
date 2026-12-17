@@ -1,0 +1,80 @@
+.smart-room main{--side:344px;--sheet:0px}
+.smart-room footer{display:none}
+.smart-room #viewport,#smartPins{position:absolute;inset:0 var(--side) var(--sheet) 0;width:auto;height:auto}
+.smart-room #tools{right:calc(var(--side) + 14px)}
+#smartHome{position:absolute;inset:0 0 0 auto;width:var(--side);background:white;box-shadow:-2px 0 12px #20343412;display:flex;flex-direction:column;overflow:auto}
+#smartHome>*{flex:none}
+.sh-title,.sh-readings,.sh-scenes,.sh-tabs,.sh-events,.sh-energy>div{display:flex;align-items:center}
+.sh-title{gap:10px;padding:16px 18px 8px;font-size:19px}
+.sh-title span{font-size:12px;background:#e2f3ee;color:#096c5b;padding:3px 7px;border-radius:4px}
+.sh-title button{margin-left:auto;width:32px;height:32px}
+.sh-readings{justify-content:space-between;color:#53696b;font-size:13px;padding:0 20px 16px}
+.sh-readings span,.sh-energy strong{display:flex;gap:5px;align-items:center}
+.sh-readings svg{width:16px;color:#078470}
+.sh-scenes,.sh-events{gap:8px;padding:0 16px}
+.sh-scenes button,.sh-events button,.sh-energy button{background:#eff4f4;border-radius:7px;font-weight:600;flex:1;min-height:44px}
+.sh-scenes button{flex-direction:column;gap:5px;height:62px;font-size:13px}
+.sh-scenes svg{height:20px;width:20px}
+.sh-scenes button:first-child{background:#087b67;color:white}
+.sh-scenes button:nth-child(3){background:#fff3da;color:#955915}
+.sh-scenes button:last-child{background:#eef0fc;color:#535684}
+.sh-scenes button:hover,.sh-events button:hover,.sh-energy button:hover{filter:brightness(.94)}
+.sh-status{font-size:13px;line-height:19px;min-height:54px;color:#426261;padding:10px 18px 6px}
+.sh-tabs{border-bottom:1px solid var(--line)}
+.sh-tabs button{flex:1;height:40px;border-bottom:3px solid transparent;color:#627375}
+.sh-tabs [aria-pressed=true]{border-color:var(--accent);color:var(--accent);font-weight:bold}
+#smartHome .sh-scroll{flex:auto;overflow:auto;min-height:104px;overscroll-behavior:contain}
+.sh-devices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:14px}
+.sh-devices button,.sh-rules>button{display:flex;justify-content:start;text-align:left;min-height:66px;padding:10px;gap:7px;font-size:13px;font-weight:600}
+.sh-devices button{background:#f3f6f6;border-radius:7px}
+.sh-devices button:hover{box-shadow:inset 0 0 0 1px #8bbfb5}
+.sh-devices button[aria-pressed=true]{background:#ddf4ec;color:#006854}
+#smartHome small{display:block;font-weight:400;color:#607475;font-size:12px;margin-top:4px}
+.sh-devices svg:last-child{margin-left:auto;width:15px}
+.sh-rules>button{width:100%;justify-content:space-between;padding:12px 18px;border-bottom:1px solid var(--line)}
+.sh-rules b{width:38px;border-radius:15px;padding:3px;background:#a3afb0}
+.sh-rules b:before{content:"";display:block;background:white;width:16px;height:16px;border-radius:50%}
+.sh-rules [aria-checked=true] b{background:var(--accent)}
+.sh-rules [aria-checked=true] b:before{margin-left:auto}
+.sh-events{padding:14px}
+.sh-commands{padding:16px;display:grid;gap:8px}
+.sh-commands button{justify-content:start;padding:12px;background:#eff5f4;border-radius:6px}
+.sh-energy{padding:18px}
+.sh-energy>div{justify-content:space-between;margin:20px 0;font-size:13px;color:#53716d}
+.sh-energy b{display:block;color:#163c39;font-size:19px;margin-top:6px}
+.sh-energy button{width:100%;margin-bottom:8px}
+#smartPins{overflow:hidden;pointer-events:none;container-type:inline-size}
+#smartPins button{position:absolute;transform:translate(-50%,-100%);background:#fffffff5;color:#314442;box-shadow:0 2px 8px #123b3944;border-radius:7px;height:32px;padding:0 8px;gap:4px;font-size:12px;font-weight:600;pointer-events:auto}
+#smartPins button:after{content:"";position:absolute;bottom:-4px;width:8px;height:8px;background:inherit;transform:rotate(45deg)}
+#smartPins button:before{content:"";position:absolute;top:100%;width:2px;height:var(--lift);background:inherit;pointer-events:none}
+#smartPins [aria-pressed=true]{background:#007960;color:white}
+#smartPins button:hover{outline:2px solid #53c3ac}
+@container (max-width:619px){#smartPins span{display:none}}
+@media(max-width:850px) and (orientation:portrait){
+  .smart-room main{--side:0px;--sheet:50%}
+  #smartHome{inset:auto 0 0;width:100%;height:var(--sheet)}
+  .sh-title{padding:4px 14px;font-size:16px}
+  .sh-readings{padding:0 16px 9px}
+  .sh-scenes button{flex-direction:row;height:38px;min-height:38px}
+  .sh-scenes svg{width:16px}
+  .sh-status{min-height:44px;padding:5px 16px;font-size:12px;line-height:17px}
+  .sh-tabs button{height:34px}
+  .smart-room #tools{top:auto;bottom:calc(var(--sheet) + 6px);display:flex;gap:6px}
+  .smart-room #tools button{height:33px;width:36px}
+  .smart-room #tools .group{display:flex}
+  .sh-devices{padding:9px}
+}
+@media(max-height:590px) and (orientation:landscape){
+  .smart-room main{--side: min(310px,43%)}
+  .smart-room #tools{top:auto;bottom:8px}
+  .sh-title{padding:4px 12px}
+  .sh-readings{padding:0 12px 8px}
+  .sh-scenes button{min-height:36px;height:36px;flex-direction:row}
+  .sh-status{padding:4px 12px;min-height:46px}
+  #smartHome .sh-scroll{overflow:visible}
+}
+@media(max-width:375px),(max-height:590px){
+  #roomModes button{font-size:12px;padding:8px 6px}
+  .sh-devices svg:last-child{display:none}
+  .sh-scenes{gap:4px;padding:0 8px}
+}
