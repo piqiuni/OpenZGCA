@@ -61,7 +61,9 @@ try {
     'zgca/model/EZ-TREE-LICENSE.txt', 'zgca/model/THREE-LICENSE.txt',
   ]) await copy(`src/maps/${path}`, `licenses/maps/${path}`)
   for (const pkg of Object.keys(dependencies)) {
-    await copy(`node_modules/${pkg}/LICENSE`, `licenses/${pkg}/LICENSE`)
+    // 2048-engine 0.1.1 ships its author and ISC declaration only in package.json.
+    const notice = pkg === '2048-engine' ? 'package.json' : 'LICENSE'
+    await copy(`node_modules/${pkg}/${notice}`, `licenses/${pkg}/${notice}`)
   }
   const manifest = {
     name, version, private: true, type: 'module',
