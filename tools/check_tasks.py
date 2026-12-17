@@ -60,13 +60,14 @@ def test(root, url):
         page.click('#add')
         page.select_option('[name=kind]', '建模')
         page.fill('[name=title]', '室外模型测试')
-        page.set_input_files('[name=files]', 'public/dorm/room.glb')
+        model_sample = Path('public/templates/desk-single.glb')
+        page.set_input_files('[name=files]', model_sample)
         page.click('#save')
         page.click('#skipMedia')
         page.wait_for_selector('.review')
         assert (Path(root) / '.local/tasks.json').is_file()
         rows = page.request.get(url + 'api/tasks').json()
-        assert rows[0]['status'] == 'review' and rows[0]['files'][0]['size'] == Path('public/dorm/room.glb').stat().st_size
+        assert rows[0]['status'] == 'review' and rows[0]['files'][0]['size'] == model_sample.stat().st_size
         assert rows[1]['point'] and rows[1]['status'] == 'done'
         assert rows[1]['files'][0]['openSource'] is False and rows[1]['files'][0]['redacted'] is True
         assert rows[1]['files'][0]['exifStripped'] is True
@@ -118,6 +119,7 @@ def test(root, url):
         print('Template upload, optional media and model evolution OK')
         browser.close()
         print('Submission, point, claim, release, revision, download, preview, placement, approval, reload and withdrawal OK')
+        return rows[0]['id'], rows[1]['id']
 
 
 if __name__ == '__main__':

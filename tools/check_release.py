@@ -38,15 +38,15 @@ with tempfile.TemporaryDirectory(prefix='openzgca-package-') as root:
         package.extractall(root)
     process, url = start(root)
     try:
-        test(root, url)
+        model_id, photo_id = test(root, url)
     finally:
         process.terminate()
         process.wait(timeout=10)
     process, url = start(root)
     try:
         with urlopen(url + 'api/tasks', timeout=10) as response:
-            rows = json.load(response)
-            assert rows[0]['status'] == 'review' and rows[1]['status'] == 'done'
+            rows = {row['id']: row for row in json.load(response)}
+            assert rows[model_id]['status'] == 'review' and rows[photo_id]['status'] == 'done'
         print('Archive contents, standalone server and restart persistence OK')
     finally:
         process.terminate()
