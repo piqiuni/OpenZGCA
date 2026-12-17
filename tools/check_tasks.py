@@ -59,6 +59,7 @@ def test(root, url):
         page.wait_for_selector('#pointPin')
         page.click('#add')
         page.select_option('[name=kind]', '建模')
+        page.click('sculta-editor [data-file]')
         page.fill('[name=title]', '室外模型测试')
         model_sample = Path('public/templates/desk-single.glb')
         page.set_input_files('[name=files]', model_sample)
@@ -97,7 +98,9 @@ def test(root, url):
         page.click('#examples')
         page.click('.ex-improve')
         assert page.input_value('[name=templateBase]') == 'desk-single'
-        page.fill('#templateForm textarea', '校准桌面')
+        page.fill('#templateForm [name=description]', '校准桌面')
+        page.wait_for_selector('#templateForm sculta-editor[data-ready]')
+        page.click('#templateForm [data-file]')
         page.set_input_files('#templateForm [accept=".glb"]', 'public/templates/desk-single.glb')
         page.check('[name=reuseConsent]')
         page.click('#templateForm .primary')
@@ -117,6 +120,15 @@ def test(root, url):
         page.wait_for_selector('#panel :text("v2 · 已通过")')
         assert page.request.get(url+'api/tasks').json()[0]['modelVersion']==2
         print('Template upload, optional media and model evolution OK')
+        page.click('#studio')
+        page.click('#scultaLink')
+        page.wait_for_selector('sculta-editor[data-ready]')
+        page.fill('[name=title]', 'Sculta 烟雾测试')
+        page.click('#save')
+        page.click('#skipMedia')
+        row = page.request.get(url+'api/tasks').json()[0]
+        assert row['status']=='review' and [f['name'] for f in row['files']]==['model.glb','model.sculta']
+        print('Studio and server-side Sculta generation OK')
         browser.close()
         print('Submission, point, claim, release, revision, download, preview, placement, approval, reload and withdrawal OK')
         return rows[0]['id'], rows[1]['id']

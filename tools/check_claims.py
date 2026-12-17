@@ -26,7 +26,7 @@ def check_prompt(text, guide):
     assert not any(term in text for term in ('claim.json','.zip','SHA-256','contribute.py'))
 
 
-def claim(page, name, description, nickname='云杉', guide='asset-v1.txt'):
+def claim(page, name, description, nickname='云杉', guide='sculta-v1.txt'):
     fill_claim(page, name, description, nickname)
     page.wait_for_selector('#claimDialog[open]', state='hidden')
     page.wait_for_selector('#toast:has-text("提示词已复制")')
@@ -73,10 +73,10 @@ def exercise(url):
         owner.click('[data-op=viewPrompt]')
         owner.wait_for_selector('#kitDialog[open]')
         preview = owner.input_value('#kitText')
-        check_prompt(preview,'asset-v1.txt')
+        check_prompt(preview,'sculta-v1.txt')
         assert len(preview)<300 and '认领编号' not in preview
         guide = owner.request.get(url+owner.get_attribute('#kitGuide','href')).text()
-        assert all(term in guide for term in ('merge.json','认领编号','claim.json','asset-v1.zip','Unknown'))
+        assert all(term in guide for term in ('merge.json','认领编号','claim.json','sculta-v1.zip','Unknown','scene.usda'))
         assert not records(owner)
         owner.click('#kitCopy')
         owner.wait_for_selector('#claimSubmit:enabled')

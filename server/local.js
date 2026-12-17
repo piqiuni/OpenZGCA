@@ -8,6 +8,7 @@ import { createReadStream, createWriteStream } from 'node:fs'
 import { localUser } from './auth.js'
 import { classifyMedia, redactMediaFile } from './media.js'
 import { validateGLB } from './model.js'
+import { compileFile } from './sculta.js'
 import { createSpaceStore, readSpaceBody } from './spaces.js'
 import { deskDesigns } from './desk-designs.js'
 import { createClaimStore } from './claims.js'
@@ -156,10 +157,11 @@ function hasFile(form) {
 
 function checkModelFiles(form) {
   const files = form.getAll('files').filter(f=>f instanceof File && f.size)
+  if (files.length===1 && /\.sculta$/i.test(files[0].name)) return
   if (files.filter(f=>/\.glb$/i.test(f.name)).length!==1 ||
     files.filter(f=>/\.blend$/i.test(f.name)).length>1 ||
     files.some(f=>isMediaFile(f) || !/\.(glb|blend)$/i.test(f.name))) {
-    fail(400,'请提交一个完整 GLB，可附一个 Blender 工程')
+    fail(400,'请提交一个 Sculta 源文件，或完整 GLB 和可选的 Blender 工程')
   }
 }
 
@@ -167,23 +169,27 @@ async function kitSubmission(req, generic) {
   const form = await readForm(req, 96 * 1024 ** 2)
   const version = text(form, 'version', 12)
   const files = form.getAll('files')
-  if ([...form.keys()].length !== (generic ? 5 : 4) || files.length !== 2 || !/^[0-9a-f]{12}$/.test(version) ||
+  const sculta = files.length===1 && files[0]?.name==='model.sculta'
+  if ([...form.keys()].length !== (generic ? 5 : 4) || (!sculta && files.length !== 2) || !/^[0-9a-f]{12}$/.test(version) ||
       text(form, 'privacyConfirmed') !== '1') fail(400, '请核对版本码、脱敏确认和投稿文件')
   const blend = files.find(file => file.name === 'model.blend')
   const glb = files.find(file => file.name === 'model.glb')
-  if (!glb?.size || !blend || blend.size < 12 || blend.size > 64 * 1024 ** 2 ||
+  if (sculta) {
+    if (!/^[0-9a-f]{64}$/.test(text(form,'modelSha256',64))) fail(400,'请核对预览模型摘要')
+  } else if (!glb?.size || !blend || blend.size < 12 || blend.size > 64 * 1024 ** 2 ||
       await blend.slice(0, 7).text() !== 'BLENDER') fail(400, '仅接受工具导出的 model.blend 和 model.glb')
   // Never open the uploaded Blender project on the server. Reviewers receive it as an attachment.
   const clean = new FormData()
   for (const [key, value] of Object.entries({ place:'home', scope:'interior', kind:'建模', submitted:'1',
     privacyConfirmed:'1', title:`C3 宿舍共建 · ${version}`,
-    description:'C3 宿舍模板 v1 · 请优先预览 GLB。Blender 工程来自访客，审核时须禁用自动运行脚本。' })) {
+    description:sculta ? 'C3 宿舍 · Sculta 参数化建模' : '旧版宿舍投稿 · 请优先预览 GLB，禁用工程自动运行脚本。' })) {
     clean.set(key, value)
   }
-  for (const file of [blend, glb]) clean.append('files', file.slice(), file.name)
+  if (sculta) clean.set('modelSha256',text(form,'modelSha256',64))
+  for (const file of sculta ? files : [blend,glb]) clean.append('files', file.slice(), file.name)
   const meta = generic ? parseField(form,'asset') : {kind:'宿舍',spaceId:'c3'}
   if (!meta || typeof meta.kind!=='string') fail(400,'缺少模型类别')
-  return { version, form: clean, meta }
+  return { version, form: clean, meta, sculta }
 }
 
 const receiptHash = token => createHash('sha256').update(token).digest('hex')
@@ -215,7 +221,19 @@ async function save(root, index, tasks, task, form, user, logger = console, oper
   const role = task.status === 'open' ? 'reference' : 'submission'
   const evolving = operation==='evolve'
   const submitting = evolving || (form && operation!=='media' && task.status === 'review' && task.kind === '建模')
+  // Saving the GLB can extend the history before its source attachment is saved.
+  const modelVersion = (task.versions?.length || 0)+1
   const indoor = isIndoorTask(task)
+  const source = files.find(file=>/\.sculta$/i.test(file.name))
+  if (source) {
+    if (!submitting || files.length!==1) fail(400,'请单独提交一个 Sculta 模型源文件')
+    const {model} = await compileFile(source)
+    if (form.has('modelSha256') &&
+        createHash('sha256').update(new Uint8Array(await model.arrayBuffer())).digest('hex') !== text(form,'modelSha256',64)) {
+      fail(409,'生成结果与预览不符，请更新工具并重新核对模型')
+    }
+    files.splice(0,1,model,new File([source],'model.sculta',{type:'text/plain'}))
+  }
   if (submitting) {
     const models = files.filter(file => /\.glb$/i.test(file.name))
     if (!models.length) fail(400, '建模成果需包含 GLB 文件')
@@ -251,7 +269,8 @@ async function save(root, index, tasks, task, form, user, logger = console, oper
         uploaderId: user.id,
         openSource: !media && !indoor && isModel,
       }
-      if (submitting) entry.modelVersion=(task.versions?.length || 0)+1
+      if (submitting) entry.modelVersion=modelVersion
+      if (source && !isModel) entry.sculta = true
       if (operation==='media') entry.modelVersion=task.pendingVersion ||
         task.versions?.find(v=>v.url===task.modelUrl)?.number || 1
       if (media) {
@@ -267,7 +286,7 @@ async function save(root, index, tasks, task, form, user, logger = console, oper
       if (isModel) {
         if (evolving) {
           const version = {url,changes:text(form,'changes',1000),createdAt:new Date().toISOString(),
-            number:task.versions.length+1,status:'review'}
+            number:modelVersion,status:'review'}
           task.versions.push(version)
           if (task.status==='done') task.pendingVersion=version.number
           else {
@@ -279,7 +298,7 @@ async function save(root, index, tasks, task, form, user, logger = console, oper
     }
     if (submitting && !evolving && task.modelUrl) {
       task.versions ??= []
-      task.versions.push({number:task.versions.length+1,url:task.modelUrl,status:'review',createdAt:new Date().toISOString()})
+      task.versions.push({number:modelVersion,url:task.modelUrl,status:'review',createdAt:new Date().toISOString()})
     }
     task.updatedAt = new Date().toISOString()
     await writeFile(temp, JSON.stringify(tasks, null, 2))
@@ -300,6 +319,7 @@ function canAccessTask(task, user) {
 }
 
 function canRead(task, file, user) {
+  if (file.sculta) return Boolean(user.reviewer || (user.id && file.uploaderId===user.id))
   // Uploaded images/videos are never open-sourced: restricted to reviewer or uploader.
   if (isMediaFile(file)) {
     return Boolean(user.reviewer || (user.id && file.uploaderId === user.id))
@@ -528,6 +548,19 @@ export function createApi(root, auth = null, logger = console) {
         const file = task?.files.find(item => item.url === path)
         if (!file || !canRead(task, file, user)) fail(404, '附件不存在')
         res.setHeader('X-Content-Type-Options', 'nosniff')
+        if (new URL(req.url,'http://localhost').searchParams.get('export')==='usd') {
+          if (!file.sculta || !file.modelVersion) fail(404,'未找到此版本的 Sculta 源文件')
+          const version = task.versions?.find(v=>v.number===file.modelVersion)
+          const original = task.files.find(f=>f.url===version?.url && f.modelVersion===file.modelVersion)
+          if (!original || !canRead(task,original,user)) fail(404,'模型不存在')
+          const source = await readFile(join(root,'files',id,key))
+          const {model,archive} = await compileFile(new File([source],'model.sculta'),true)
+          const saved = await readFile(join(root,'files',id,original.url.split('/').at(-1)))
+          if (!saved.equals(Buffer.from(await model.arrayBuffer()))) fail(409,'模型与源码不匹配，无法导出')
+          res.setHeader('Content-Type','application/zip')
+          res.setHeader('Content-Disposition',`attachment; filename="simulation-v${file.modelVersion}.zip"`)
+          return res.end(archive)
+        }
         res.setHeader('Content-Type', file.url === task.modelUrl ? 'model/gltf-binary' : 'application/octet-stream')
         res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(file.name)}`)
         return await pipeline(createReadStream(join(root, 'files', id, key)), res)
@@ -570,8 +603,8 @@ export function createApi(root, auth = null, logger = console) {
             submission = await kitSubmission(stream,generic)
             if (submission.version !== chunk.identity.version) fail(409,'版本与分块不匹配')
           }
-          const { version, form, meta } = submission
-          const template = generic ? 'asset-v1' : 'c3-dorm-v1'
+          const { version, form, meta, sculta } = submission
+          const template = sculta ? 'sculta-v1' : generic ? 'asset-v1' : 'c3-dorm-v1'
           if (tasks.some(t => t.sourceTemplateId === template && t.sourceVersion === version)) {
             fail(409,'该版本已有投稿，请使用原上传记录查询回执或联系审核员')
           }
@@ -579,7 +612,7 @@ export function createApi(root, auth = null, logger = console) {
           await registerAsset(root, spaces, tasks, task, meta, user)
           if (generic) {
             task.title = `${task.asset.kind} · ${task.asset.id}`
-            task.description = 'Codex 建模投稿。审核 Blender 工程时请禁用自动运行脚本。'
+            task.description = sculta ? 'Codex · Sculta 参数化建模' : 'Codex 建模投稿。审核 Blender 工程时请禁用自动运行脚本。'
           }
           task.sourceTemplateId = template
           task.sourceVersion = version
@@ -610,6 +643,9 @@ export function createApi(root, auth = null, logger = console) {
               task.nickname = claim.nickname
             }
             delete task.receiptHash
+            for (const file of task.files) {
+              if (file.sculta && file.uploaderId===task.ownerId) file.uploaderId=user.id
+            }
             task.ownerId = task.creatorId = user.id
             task.creator = task.owner = user.login
           } else {

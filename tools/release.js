@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { build } from 'vite'
 import { printFiles } from '../server/print-catalog.js'
+import { bundleSimulation } from './sculta-kit.js'
 
 const root = resolve(import.meta.dirname, '..')
 const { name, version, dependencies } = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'))
@@ -49,7 +50,12 @@ async function includeDocument(file) {
 try {
   await mkdir(stage)
   await includeDirectory('server', '.js')
+  await writeFile(join(stage,'server/simulation.js'),await bundleSimulation(root))
+  await copy('node_modules/property-graph/LICENSE','licenses/property-graph/LICENSE')
   await includeDirectory('server', '.py')
+  for (const file of ['package.json','lib/index.mjs','lib/edge.mjs','wasm/sculta.wasm']) {
+    await copy(`node_modules/sculta-3d/${file}`,`server/node_modules/sculta-3d/${file}`)
+  }
   await copy('src/desk-config.js')
   for (const file of ['server/start.js', 'server/model.js', 'server/media.js', 'server/redact_media.py']) {
     await access(join(stage, file))
@@ -62,7 +68,7 @@ try {
   ]) await copy(`src/maps/${path}`, `licenses/maps/${path}`)
   for (const pkg of Object.keys(dependencies)) {
     // 2048-engine 0.1.1 ships its author and ISC declaration only in package.json.
-    const notice = pkg === '2048-engine' ? 'package.json' : 'LICENSE'
+    const notice = pkg === '2048-engine' ? 'package.json' : pkg==='@gltf-transform/core' ? 'LICENSE.md' : 'LICENSE'
     await copy(`node_modules/${pkg}/${notice}`, `licenses/${pkg}/${notice}`)
   }
   const manifest = {
@@ -79,8 +85,7 @@ try {
   })
   // Include the approved reusable desk templates, but exclude private room models by default.
   const publicAssets = ['mark.svg', 'dorm/render.webp', ...printFiles,
-    ...['desk-single','desk-row3'].flatMap(name => ['zip','glb'].map(ext => `templates/${name}.${ext}`)),
-    ...['asset-v1','c3-dorm-v1'].flatMap(name => ['zip','json','txt'].map(ext => `templates/${name}.${ext}`))]
+    'templates/desk-single.glb','templates/desk-row3.glb']
   if (process.env.OPENZGCA_INCLUDE_INDOOR === '1') publicAssets.push('dorm/room.glb')
   for (const path of publicAssets) {
     await copy(`public/${path}`, `dist/${path}`)

@@ -2,6 +2,7 @@ import { defineConfig } from 'vite'
 import { resolve } from 'node:path'
 import localApi from './server/local.js'
 import { guestHandler, guestHost } from './server/guest.js'
+import { scultaKit } from './tools/sculta-kit.js'
 
 const community = process.env.OPENZGCA_GUEST !== '0'
 function installGuest(server) {
@@ -20,9 +21,10 @@ export default defineConfig({
     name:'openzgca-temporary-community',
     configureServer:installGuest,
     configurePreviewServer:installGuest,
-  }, localApi()],
+  }, localApi(), scultaKit()],
   // Node 24.13 on Windows can abort when removing the previous build in a Unicode path.
   build: { emptyOutDir: process.platform !== 'win32' },
+  worker: { format:'es' },
   server: local,
   preview: local,
 })

@@ -31,6 +31,7 @@ function toast(text) {
   timer = setTimeout(() => $('toast').hidden = true, 3300)
 }
 function close() {
+  panel.querySelector('sculta-editor')?.remove()
   delete panel.dataset.tool
   if (!$('atlas').hidden) ensureViewer()
   atlas.hide()
@@ -130,11 +131,11 @@ function contributionPrompt(draft, claim) {
   const steps = [
     `请用中文协助我完成 OpenZGCA 共建。\n地点 ${selection}`,
     '',
-    '1. 准备工具。检查本机环境，安装前先问我。',
-    '2. 提供素材。告诉我照片或视频放在哪，已有指定素材就直接用。',
-    '3. 看图修改。优先复用匹配的现有模板，按实景调整并展示渲染对比，看不清的区域留空。',
-    '4. 确认投稿。等我回复“同意上传 <本版版本码>”再上传模型，原始影像不随模型提交。',
-    '5. 投稿成功后，单独问我是否补充照片或视频，默认跳过。',
+    '1. 准备工具。使用 Sculta 和 Node.js 24，安装前先问我。',
+    '2. 提供素材。使用指定素材，或告诉我照片和视频放在哪。',
+    '3. 看图修改。按实景调整模板，展示渲染对比，未知区域留空。',
+    '4. 确认投稿。等我回复“同意上传 <本版版本码>”再上传模型，不传原始影像。',
+    '5. 投稿后单独询问是否补充影像，默认跳过。',
     '',
     `开始前请读取并遵循共建规范 ${draft.guide}`,
   ]
@@ -149,7 +150,7 @@ function contributionPrompt(draft, claim) {
 }
 async function openPrompt(copy = true, context = null) {
   const request = ++promptRequest
-  const name = context ? 'asset-v1' : 'c3-dorm-v1'
+  const name = context ? 'sculta-v1' : 'c3-dorm-v1'
   const zip = `/templates/${name}.zip`
   $('kitStatus').textContent = ''
   try {
@@ -166,7 +167,7 @@ async function openPrompt(copy = true, context = null) {
     $('kitTitle').textContent = context ? 'Codex 共建提示词' : 'C3 宿舍 · Codex 建模'
     $('kitGuide').href = `/templates/${name}.txt`
     $('kitDownload').href = zip
-    $('kitDownload').querySelector('span').textContent = context ? '下载通用工具包' : '下载宿舍模板'
+    $('kitDownload').querySelector('span').textContent = context ? '下载 Sculta 工具包' : '下载宿舍模板'
   } catch {
     if (request===promptRequest) toast('提示词暂时无法下载，请稍后重试')
     return
@@ -212,7 +213,7 @@ for (const [id,sign] of [['prev',-1],['next',1]]) $(id).onclick = () => {
   $('thumbs').scrollBy({left:sign * $('thumbs').clientWidth * .84,behavior:'smooth'})
 }
 $('info').onclick = () => show('场景信息', active === dorm ?
-  '<p>C3 宿舍参考户型 · 约 7.68 × 3.06 × 2.74 米</p><p>参考户型未绑定实际楼层或房号。下载包提供可编辑的脱敏 Blender 模板，细节与样板间渲染图有差异。投稿仅供内部审核。</p>' :
+  '<p>C3 宿舍参考户型 · 约 7.68 × 3.06 × 2.74 米</p><p>Sculta 剖面模板未绑定实际楼层或房号，细节与样板间渲染图有差异。投稿仅供内部审核。</p>' :
   `<p>${map.subtitle}</p><p>原作：liwenyu2002 / zgca-campus-3d<br>校园适配及 C2：Campus Games / map-zgca v1.1.0</p><p>场景含估算与示意，不作为测绘或实际导航依据。上传的实景图片/视频与室内模型暂不对外开源。</p>`)
 
 function beginPick(callback) {
@@ -290,7 +291,7 @@ const tools = {
     show(...args)
     panel.dataset.tool='world'
   },map.places,image,select),
-  studio:async()=> (await import('./templates.js')).studio(show,openDesk,openPrompt,tasks.improve),
+  studio:async()=> (await import('./templates.js')).studio(show,openDesk,openPrompt,tasks.improve,tasks.model),
 }
 for (const [name,open] of Object.entries(tools)) {
   $(name).onclick = async () => {

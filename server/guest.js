@@ -57,7 +57,8 @@ export function guestHandler(root, dist) {
     if (!path.startsWith('/api/')) {
       // Only curated copies are public. The original review attachments stay private.
       const deskTemplate = /^\/templates\/desk-(?:single|row3)\.(?:zip|glb)$/.test(path)
-      if (!deskTemplate && !['/dorm/room.glb','/dorm/c3-public.glb'].includes(path) && !printFiles.includes(path.slice(1)) && !/^\/(?:index\.html|mark\.svg|dorm\/render\.webp|templates\/(?:asset-v1|c3-dorm-v1)\.(?:zip|json|txt)|assets\/[\w.-]+\.(?:css|js|webp))?$/.test(path)) {
+      const sculta = /^\/(?:assets\/sculta-[\w-]+\.wasm|templates\/sculta-v1\.(?:zip|txt)|licenses\/sculta\.txt)$/.test(path)
+      if (!sculta && !deskTemplate && !['/dorm/room.glb','/dorm/c3-public.glb'].includes(path) && !printFiles.includes(path.slice(1)) && !/^\/(?:index\.html|mark\.svg|dorm\/render\.webp|templates\/(?:asset-v1|c3-dorm-v1)\.(?:zip|json|txt)|assets\/[\w.-]+\.(?:css|js|webp))?$/.test(path)) {
         return deny(res,'文件不存在',404)
       }
       try { return await serve(dist,path,req,res) }

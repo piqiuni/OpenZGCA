@@ -18,16 +18,16 @@ OpenZGCA 是一个由个人发起的校园三维共建项目，非学院官方�
 
 ## 参与共建
 
-1. 在[共建地图](https://openzgca.resha.top/#spaces/zone-c)选择楼栋或楼层，复制共建提示词给能访问本机文件的 Codex。也可以直接在网页提交模型或纠错。
+1. 在[共建地图](https://openzgca.resha.top/#spaces/zone-c)选点，进入「模型共建」或「模型纠错」。用 Sculta 调整部件、预览和提交，或切换到上传 GLB。也可以复制楼栋或楼层的共建提示词给能访问本机文件的 Codex。
 2. 提供有权使用的照片或视频，说明位置和已知尺寸。看不清的区域留空，位置不确定时先保留局部坐标，后续再对齐。
 3. 对照实景检查渲染图，提出修改意见。使用工具包投稿时，确认本版效果后回复「同意上传 本次版本码」。工具只提交模型和必要的投稿信息，原始影像留在本机。
 4. 妥善保管投稿回执。导入回执后可跟踪审核状态、补充位置，调整位置时工位 ID 保持不变。
 
 | 可下载的工具和模板 | 适用场景 |
 | --- | --- |
-| [通用建模工具包](public/templates/asset-v1.zip) | 从已有工程或空场景开始，生成预览、校验版本并投稿 |
-| [单工位](public/templates/desk-single.zip) · [三联排](public/templates/desk-row3.zip) | 在 Blender 中独立调整家具、设备与隔板 |
-| [C3 宿舍](public/templates/c3-dorm-v1.zip) | 编辑脱敏参考户型，未绑定实际房号或楼层 |
+| [Sculta 工具包](https://openzgca.resha.top/templates/sculta-v1.zip) | 用 Node.js 24 离线生成 GLB、四视图、OpenUSD 场景和版本码，支持室内私有投稿 |
+| [单工位](https://openzgca.resha.top/templates/desk-single.zip) · [三联排](https://openzgca.resha.top/templates/desk-row3.zip) | 在 `work.sculta` 中独立调整家具、设备与隔板 |
+| [C3 宿舍](https://openzgca.resha.top/templates/c3-dorm-v1.zip) | 编辑匿名剖面模板，含门洞、铰链和碰撞示例，未绑定实际房号或楼层 |
 
 想把校园放在桌上，可以打开 [C 区沙盘](https://openzgca.resha.top/#print/zone-c)或 [C3 剖面模型](https://openzgca.resha.top/#print/c3-dorm)，设置成品最长边并下载 STL。切片时按毫米核对尺寸和薄壁，详见 [3D 打印说明](docs/3d-print.md)。
 
@@ -55,12 +55,14 @@ GitHub 的 Download ZIP 提供源码，需要安装依赖。独立运行包已�
 
 ## 贡献代码与模型
 
-欢迎通过 [Issues](https://github.com/piqiuni/OpenZGCA/issues) 报告问题或提出改进，通过 Pull Request 提交代码。涉及界面时请附上脱敏截图和复现步骤。前端基于 Three.js 和 Vite，位于 `src/`，接口与文件存储位于 `server/`，Blender 脚本和检查工具位于 `tools/`。
+欢迎通过 [Issues](https://github.com/piqiuni/OpenZGCA/issues) 报告问题或提出改进，通过 Pull Request 提交代码。涉及界面时请附上脱敏截图和复现步骤。前端基于 Three.js 和 Vite，位于 `src/`，接口与文件存储位于 `server/`，Sculta 模板和检查工具位于 `tools/`。
 
 | 你想做的事 | 对应文档 |
 | --- | --- |
 | 添加楼层、登记工位、修正位置 | [分层共建地图](docs/spaces.md) |
-| 根据照片制作模型并检查隐私 | [Blender 制作规范](docs/blender.md) |
+| 编辑部件、预览和更新模型 | [Sculta 轻量共建](docs/sculta.md) |
+| 导出 Blender 和 Isaac Sim 可读的资产 | [Sculta 仿真与交付](docs/sculta.md) |
+| 查看旧工程或复现历史渲染 | [Blender 维护记录](docs/blender.md) |
 | 保留未知区域、拆分模块、记录对齐锚点 | [局部重建与合并](docs/merging.md) |
 | 调整网页模型、坐标与材质 | [Web 交付约定](docs/web.md) |
 
@@ -68,5 +70,6 @@ GitHub 的 Download ZIP 提供源码，需要安装依赖。独立运行包已�
 
 ## 来源与许可
 
+- [Sculta 0.4.7](https://github.com/wrong-nebula/sculta/tree/v0.4.7) 使用 GPL-3.0-or-later。构建产物包含上游 WASM、SDK、许可与源码获取说明，详见 [Sculta 轻量共建](docs/sculta.md)。
 - 校园模型源自 [liwenyu2002/zgca-campus-3d](https://github.com/liwenyu2002/zgca-campus-3d/tree/9ef998432e31c551c5e43614bd0ea165424a1add)。校园场景、地标、配图与 C2 扩展来自 [CampusGames/map-zgca v1.1.0](https://github.com/CampusGames/map-zgca/tree/39f4896f9798a667df7c3e85da68978b880d91c7)，共享渲染器来自 [CampusGames/campus-games](https://github.com/CampusGames/campus-games/blob/main/src/view/renderer.js)。
 - 参见 [Campus Games 许可](src/maps/LICENSE)、[原作与适配署名](src/maps/zgca/CREDITS.md)及[素材来源与第三方许可](src/maps/zgca/model/CREDITS.md)。上游代码许可不自动覆盖模型、照片、标识和其他第三方素材。复用或再分发前请核对各项授权。

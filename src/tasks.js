@@ -3,6 +3,7 @@ import { apiUrl, reviewing } from './api.js'
 import { openPrint, printableTask } from './print.js'
 import { readNickname, rememberNickname } from './claims.js'
 import { setupAccount } from './account.js'
+import { modelEditor } from './sculta-editor.js'
 
 const statuses = {open:'待认领',claimed:'进行中',review:'待审核',done:'已完成'}
 const kinds = {采集:'camera',建模:'box',校验:'scan-line'}
@@ -15,8 +16,7 @@ const notes = `<label>说明<textarea name="description" maxlength="8000" rows="
 const bases = {'desk-single':'单工位','desk-row3':'三联排工位','c3-dorm-v1':'C3 宿舍'}
 const reuse = '<label class="consent"><input type="checkbox" required name="reuseConsent" value="1">我有权分享这份改进，已移除隐私信息，同意审核通过后公开 GLB，供他人下载、修改和复用。</label>'
 const modelFiles = `<label>完整模型 · GLB<input required type="file" name="files" accept=".glb"></label>
-  <small>最大 32 MiB，贴图内嵌。保留原点、米制比例和可独立调整的部件。</small>
-  <label>可编辑工程 · 选填，仅供内部审核<input type="file" name="files" accept=".blend"></label>`
+  <small id="modelHint">最大 32 MiB，贴图内嵌。保留原点、米制比例和可独立调整的部件。</small>`
 const versionState = {approved:'已通过',review:'待审核',superseded:'历史版本',returned:'已退回'}
 const consent = '<label class="consent"><input type="checkbox" required>我有权分享这些资料，已处理隐私信息；知悉图片/视频和室内模型不对外开源，仅室外审核通过的模型可公开展示和下载。</label>'
 const privacyBox = `<label class="check" id="privacyRow"><input type="checkbox" name="privacyConfirmed" value="1"><span>已按室内隐私规范脱敏：去除人物及隐私物品（证件/快递/门牌/屏幕信息等），书籍、标牌、包装、设备与工位等物体文字名称均已随机重绘；知悉室内模型暂不对外开源。</span></label>`
@@ -164,31 +164,37 @@ export function setupTasks({ $, show, select, places, beginPick, toast, active, 
     tab()
     show('提交模板改进',`<form id="templateForm">
       <label>基础模板<select name="templateBase">${Object.entries(bases).map(([key,name])=>`<option value="${key}">${name}</option>`).join('')}</select></label>
-      <a id="baseDownload" class="secondary" download>${icon('file-down')}下载 Blender 模板</a>
+      <a id="baseDownload" class="secondary" download>${icon('file-down')}下载 Sculta 模板</a>
       <div id="communityTemplates" hidden></div>
       <small>可细化尺寸、材质、结构或活动部件。去掉私人布置。获批后作为社区版本提供下载，保留官方原版。</small>
       ${nicknameField()}<label>改进说明<textarea required name="description" rows="3" maxlength="1000" placeholder="改了哪些部件、尺寸依据、素材来源及授权"></textarea></label>
-      ${modelFiles}${reuse}<button class="primary">${icon('upload')}提交改进</button></form>`,list)
+      ${modelEditor}${modelFiles}${reuse}<button class="primary">${icon('upload')}提交改进</button></form>`,list)
     const form=$('templateForm'), select=form.elements.templateBase
     select.value=base
     const library=$('communityTemplates')
+    const editor = setupEditor(form,{files:[],templateBase:base})
     let approved=[]
-    select.onchange=()=>{
+    const refreshLibrary=()=>{
       $('baseDownload').href=`/templates/${select.value}.zip`
       const matches=approved.filter(t=>t.templateBase===select.value)
       library.hidden=!matches.length
       library.innerHTML=matches.map(t=>`<a class="fileItem" download href="${escape(apiUrl(t.modelUrl))}">
         ${icon('file-down')}社区版 GLB · ${escape(t.nickname || t.id.slice(0,8))} · v${t.modelVersion}</a>`).join('')
     }
-    select.onchange()
+    select.onchange=()=>{
+      editor.template(select.value)
+      refreshLibrary()
+    }
+    refreshLibrary()
     request().then(rows=>{
       if (!form.isConnected) return
       approved=rows.filter(t=>t.templateBase && t.status==='done' && t.modelUrl)
-      select.onchange()
+      refreshLibrary()
     }).catch(()=>{ if (form.isConnected) toast('社区版本列表暂不可用') })
     form.onsubmit=e=>{
       e.preventDefault()
       const data=new FormData(form)
+      if (!editor.appendModel(data)) return toast('请等待 Sculta 模型预览通过')
       for (const [k,v] of Object.entries({kind:'建模',place:'home',submitted:'1',title:`${bases[select.value]} · 模板改进`})) data.set(k,v)
       save(e.submitter,'',data)
     }
@@ -197,15 +203,26 @@ export function setupTasks({ $, show, select, places, beginPick, toast, active, 
     show('提交新版本',`<form id="evolveForm"><strong>${escape(t.title)} · v${t.modelVersion}</strong>
       <small>沿用原任务与位置。${t.status==='done'?'新版审核通过前，保留已通过的版本。':'提交后以新版继续审核。'}</small>
       <label>本次改动<textarea required name="changes" maxlength="1000" rows="3" placeholder="例如：根据新照片校准椅背弧度，保留其他部件"></textarea></label>
-      ${modelFiles}${t.scope==='interior'?privacyBox:''}${t.templateBase?reuse:consent}
+      ${modelEditor}${modelFiles}${t.scope==='interior'?privacyBox:''}${t.templateBase?reuse:consent}
       <button class="primary">${icon('upload')}提交新版审核</button></form>`,()=>detail(t))
     if ($('privacyRow')) $('privacyRow').querySelector('input').required=true
+    const editor = setupEditor($('evolveForm'),t)
     $('evolveForm').onsubmit=e=>{
       e.preventDefault()
       const data=new FormData(e.target)
+      if (editor && !editor.appendModel(data)) return toast('请等待 Sculta 模型预览通过')
       data.set('baseModel',t.modelUrl)
       save(e.submitter,`/${t.id}/evolve`,data)
     }
+  }
+  function setupEditor(form,task) {
+    const editor = form?.querySelector('sculta-editor')
+    if (editor) {
+      editor.setup(form,task,task.scope==='interior')
+      if (task.templateBase && !task.modelUrl) editor.template(task.templateBase)
+      editor.enable(true)
+    }
+    return editor
   }
   function detail(t) {
     tab()
@@ -217,7 +234,7 @@ export function setupTasks({ $, show, select, places, beginPick, toast, active, 
     const action = (name,label,primary = false) => `<button type="button" class="${primary ? 'primary' : 'secondary'}" data-action="${name}">${label}</button>`
     const controls = {
       open:me.login ? action('claim','认领任务',true) : '<button id="signIn" class="primary">使用 GitHub 登录</button>',
-      claimed:mine ? `<form>${nicknameField()}${notes}${upload}${model ? '<small>提交一个贴图内嵌的 GLB，最大 32 MiB。</small>' : ''}${model && indoor ? privacyBox : ''}${me.local ? '' : consent}<div class="row">${action('release','放弃认领')}<button class="primary">提交审核</button></div></form>` : me.reviewer ? action('release','释放认领') : '',
+      claimed:mine ? `<form>${nicknameField()}${notes}${model ? modelEditor+modelFiles : upload}${model && indoor ? privacyBox : ''}${me.local ? '' : consent}<div class="row">${action('release','放弃认领')}<button class="primary">提交审核</button></div></form>` : me.reviewer ? action('release','释放认领') : '',
       review:`${model && !indoor && t.modelUrl && (mine || me.reviewer) ? `<button id="align" class="primary">${icon('box')}${t.transform ? '预览与调整位置' : '放置模型'}</button>` : ''}
         ${me.reviewer ? `<div class="row">${action('return','退回修改')}${model && !indoor && !t.transform ? '' : action('approve',model ? (indoor ? '审核通过（内部归档）' : t.sourceEdit ? '审核并替换源模型' : '审核并加入校园') : '审核通过',true)}</div>` : ''}`,
       done:`<p>${model ? (indoor ? '审核已通过（室内模型暂不对外开源，仅内部归档）' : t.sourceEdit ? '源库室外模型已替换' : '已加入校园') : '审核已通过'}</p>${me.reviewer ? action('withdraw',model && !indoor ? t.sourceEdit ? '恢复原源模型' : '从校园撤下' : '撤回审核') : ''}`,
@@ -225,7 +242,7 @@ export function setupTasks({ $, show, select, places, beginPick, toast, active, 
     if (t.templateBase) {
       controls.review=me.reviewer?`<div class="row">${action('return','退回修改')}${action('approve','公开社区模板',true)}</div>`:''
       controls.done=me.reviewer?action('withdraw','撤下社区模板'):''
-      controls.claimed=mine?`<form>${notes}${modelFiles}${reuse}<button class="primary">重新提交</button></form>`:''
+      controls.claimed=mine?`<form>${notes}${modelEditor}${modelFiles}${reuse}<button class="primary">重新提交</button></form>`:''
     }
     if (pending) controls.done=`<p>v${pending.number} 待审核，当前仍使用 v${t.modelVersion}。</p>`+
       (me.reviewer?`<div class="row">${action('return-version','退回新版')}${action('accept-version','通过新版',true)}</div>`:'')
@@ -245,6 +262,7 @@ export function setupTasks({ $, show, select, places, beginPick, toast, active, 
         <small class="fileMeta">${escape(v.changes || '模型投稿')}</small></div>`).join('')}`:''}
       <p>${escape(t.description)}</p>${t.submission ? `<h4>提交说明</h4><p>${escape(t.submission)}</p>` : ''}
       ${t.files.filter(f=>!versions.some(v=>v.url===f.url)).map(f => `<div class="fileItem"><a download href="${escape(apiUrl(f.url))}">${icon('file-down')}${f.modelVersion?`v${f.modelVersion} · `:''}${escape(f.name)}</a>${fileBadge(f)}</div>`).join('')}
+      ${t.files.filter(f=>f.sculta && f.modelVersion).map(f=>`<a class="fileItem" download href="${escape(apiUrl(f.url))}?export=usd">${icon('file-down')}v${f.modelVersion} · USD 仿真包</a>`).join('')}
       ${printableTask(t) ? `<button id="printTask" class="secondary">${icon('printer')}3D Print It</button>` : ''}
       ${controls[t.status]}`,list)
     if ($('addMedia')) $('addMedia').onclick=()=>media(t)
@@ -265,13 +283,16 @@ export function setupTasks({ $, show, select, places, beginPick, toast, active, 
       save(b,`/${t.id}/${b.dataset.action}`,data)
     })
     const form = $('panel').querySelector('form')
+    const editor = setupEditor(form,t)
     if (form) form.onsubmit = e => {
       e.preventDefault()
       if (model && indoor && !form.elements.privacyConfirmed?.checked) {
         toast('请先确认室内隐私脱敏检查项')
         return
       }
-      save(e.submitter, `/${t.id}/submit`,new FormData(form))
+      const data = new FormData(form)
+      if (editor && !editor.appendModel(data)) return toast('请等待 Sculta 模型预览通过')
+      save(e.submitter, `/${t.id}/submit`,data)
     }
   }
   function align(t) {
@@ -331,12 +352,13 @@ export function setupTasks({ $, show, select, places, beginPick, toast, active, 
         <label>实测长 × 宽 × 高（毫米）<input name="dimensions" maxlength="80" placeholder="例如 420 × 180 × 360"></label>
         <label>设备与扫描精度<input name="sensor" maxlength="150" placeholder="设备型号、点间距或误差范围"></label>` : ''}
       ${desk ? `<strong>${icon('box')} ${escape(desk.file.name)} · ${(desk.file.size/1024**2).toFixed(2)} MiB</strong>` : ''}
+      ${scan || desk ? '' : modelEditor}
       ${nicknameField()}
       <label>贡献类型<select name="kind" ${sourceEdit ? 'disabled' : ''}><option value="采集">采集 · 图片和视频（不对外开源）</option><option value="建模">建模 · 三维模型</option><option value="校验">校验 · 问题与修正</option></select></label>
       ${space ? `<input type="hidden" name="spaceId" value="${escape(space.id)}"><p>${escape(space.path || space.name || space.id)}</p>` : ''}
       ${sourceEdit ? '<input type="hidden" name="sourceEdit" value="1">' : ''}
       <label ${space ? 'hidden' : ''}>关联地点<select name="place">${places.map(p => `<option value="${p.id}">${p.name}</option>`).join('')}</select></label>
-      <label>空间范围<select name="scope"><option value="exterior">室外公共区域</option><option value="interior">室内空间（工位、宿舍等 · 暂不对外开源）</option></select></label>
+      <label>空间范围<select name="scope"><option value="exterior">室外公共区域</option><option value="interior" ${sourceEdit?'disabled':''}>室内空间（工位、宿舍等 · 暂不对外开源）</option></select></label>
       <div id="assetFields" hidden>
         <label>模型类别<select name="assetKind">${['工位','宿舍','房间','家具','走廊','建筑','设施','其他'].map(k=>`<option>${k}</option>`).join('')}</select></label>
         <label id="deskRef">已有工位号<input name="reference" maxlength="32" placeholder="选填，留空自动编号"></label>
@@ -349,6 +371,7 @@ export function setupTasks({ $, show, select, places, beginPick, toast, active, 
       ${me.local ? '' : consent + '<small id="visibility"></small>'}
       <button class="primary" id="save"></button></form>`,space ? () => openSpace(space.id) : list)
     const form = $('create'), fields = form.elements
+    const editor = form.querySelector('sculta-editor')
     let point = initialPoint
     const button = $('pickPoint')
     function syncScope() {
@@ -363,6 +386,7 @@ export function setupTasks({ $, show, select, places, beginPick, toast, active, 
       button.hidden = needPrivacy || fields.place.value==='dorm'
       $('privacyRow').hidden = !needPrivacy
       $('modelHint').hidden = scan || Boolean(desk) || !direct || fields.kind.value !== '建模'
+      editor?.enable(direct && fields.kind.value==='建模')
       fields.files.accept = !direct ? '' : fields.kind.value === '建模' ? '.glb' : fields.kind.value === '采集' ? 'image/*,video/*' : ''
       if ($('visibility')) {
         $('visibility').textContent = indoor
@@ -383,6 +407,7 @@ export function setupTasks({ $, show, select, places, beginPick, toast, active, 
     fields.place.value = space ? place(space.buildingId).id : desk ? 'home' : active().id
     fields.scope.value = initialScope ||
       (indoorPlaces.has(fields.place.value) || (kind==='建模' && space?.kind==='building') ? 'interior' : 'exterior')
+    editor?.setup(form,null,fields.scope.value==='interior')
     fields.assetKind.onchange = syncScope
     if (space?.reference) fields.reference.value=space.reference
     if (space?.kind==='room') fields.assetKind.value='房间'
@@ -463,7 +488,8 @@ export function setupTasks({ $, show, select, places, beginPick, toast, active, 
       if (sourceEdit) data.set('kind','建模')
       if (point) data.set('point',JSON.stringify(point))
       if (direct) {
-        if (!fields.files.files.length && (!fields.description.value.trim() || fields.kind.value !== '校验')) {
+        if (editor && !editor.appendModel(data)) return toast('请等待 Sculta 模型预览通过')
+        if (!data.get('files')?.size && (!fields.description.value.trim() || fields.kind.value !== '校验')) {
           toast(fields.kind.value === '校验' ? '请填写校验说明或添加附件' : '请添加成果附件')
           return
         }
@@ -497,6 +523,11 @@ export function setupTasks({ $, show, select, places, beginPick, toast, active, 
       create(true,space,'建模',null,'interior',false,{file,title})
     },
     list: () => request(), detail, improve,
+    async model() {
+      await identity
+      if (!me.login) return login()
+      create(true,null,'建模',null,'exterior')
+    },
     contribute: (space,kind,direct,point,scope,sourceEdit) =>
       me.login ? create(direct,space,kind,point,scope,sourceEdit) : login(),
   }
