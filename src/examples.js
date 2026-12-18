@@ -63,7 +63,7 @@ export function setupExamples({ensureViewer,openSpace,visit,openDesk,improve}) {
       <div class="ex-info">
         <figure><img alt="当前空间模拟照片"><figcaption>模拟照片</figcaption></figure>
         <div class="ex-text"><small></small><h3></h3><p></p>
-        <button class="secondary"></button><a class="ex-kit" download hidden>下载 Sculta 模板</a>
+        <button class="secondary"></button><a class="ex-kit" download hidden>下载 Blender 模板</a>
         <button class="ex-improve secondary" hidden>提交模板改进</button></div>
       </div>
     </section><div class="ex-status" role="status"></div>

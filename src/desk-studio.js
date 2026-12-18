@@ -15,7 +15,7 @@ export async function openStudio(dialog,tasks,space,layout) {
     <div class="ds-bar">
       <button title="关闭定制工位" aria-label="关闭定制工位" data-close><i data-lucide="x"></i></button>
       <h2 id="deskTitle">定制工位</h2><span class="ds-saved" role="status"></span>
-      <a download class="ds-template" title="下载 Sculta 模板"><i data-lucide="file-down"></i><span>Sculta 模板</span></a>
+      <a download class="ds-template" title="下载 Blender 模板"><i data-lucide="file-down"></i><span>Blender 模板</span></a>
       <button data-library title="我的工位"><i data-lucide="folder-open"></i><span>我的工位</span></button>
       <button data-save class="primary"><i data-lucide="cloud-upload"></i><span>保存</span></button>
     </div>

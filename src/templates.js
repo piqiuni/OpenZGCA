@@ -66,18 +66,16 @@ export function world(show,places,image,select,routeIndex=0) {
   }
 }
 
-export function studio(show,openDesk,openPrompt,improve,model) {
+export function studio(show,openDesk,openPrompt,improve) {
   show('Studio · 建模任务',`<form id="brief">
-    <button type="button" class="primary" id="scultaLink"><i data-lucide="box"></i>Sculta 轻量建模</button>
     <label>建模模板<select name="kind"><option>单件物品</option><option>室内空间</option><option>建筑外观</option></select></label>
     <label>对象<input name="subject" required maxlength="100" placeholder="例如：阅览室木椅"></label>
     <label>实测尺寸与重点细节<textarea name="details" rows="4" maxlength="1500"></textarea></label>
-    <button class="secondary">生成建模任务书 · Markdown</button>
+    <button class="primary">生成建模任务书 · Markdown</button>
     <button type="button" class="secondary" id="deskLink">定制工位</button>
     <button type="button" class="secondary" id="dormLink">宿舍建模提示词</button>
     <button type="button" class="secondary" id="improveLink">提交模板改进</button>
   </form>`)
-  document.getElementById('scultaLink').onclick=model
   document.getElementById('deskLink').onclick=()=>openDesk()
   document.getElementById('dormLink').onclick=()=>openPrompt(false)
   document.getElementById('improveLink').onclick=()=>improve()

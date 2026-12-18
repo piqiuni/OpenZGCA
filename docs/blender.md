@@ -1,6 +1,4 @@
-# Blender 历史工程与渲染维护（Windows）
-
-当前共建、模板下载、投稿和仿真导出统一使用 [Sculta](sculta.md)。以下命令与 `tools/c3kit` 仅适用于存量工程和旧版客户端。新模板由 Vite 在构建时生成。
+# Blender 制作约定（Windows）
 
 ## 只贡献照片或视频
 

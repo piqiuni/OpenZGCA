@@ -18,18 +18,18 @@
 
 访客的本机草稿和各账号草稿分开保存。通过「登录保存」可带着当前方案登录。注册用户可在「保存」中命名、更新或另存方案，每个账号最多 30 套。跨设备登录后从「我的工位」打开，修改后需再次保存。服务端在 `.local/community/desk-designs/` 按账号保存私有配置，不发布到地图。可另行导出包含物品的 GLB，或点「参与共建」将模型带入室内投稿表单，核对楼层、工位号和隐私事项后再提交。
 
-下载 [单工位](https://openzgca.resha.top/templates/desk-single.zip) 或 [三联排](https://openzgca.resha.top/templates/desk-row3.zip) 后，编辑 `work.sculta`，运行 `node contribute.mjs prepare`。模板按工位分组，保留独立的桌椅、屏幕和储物柜。原有定制工位界面继续使用审核过的 GLB。
+下载 [单工位](https://openzgca.resha.top/templates/desk-single.zip) 或 [三联排](https://openzgca.resha.top/templates/desk-row3.zip) 后，按包内 README 编辑 `editable/template.blend` 的副本。两个模板均来自单独获准复用的脱敏模型。更新通用工具包后运行 `python tools/build_desk_templates.py` 同步脚本。仅在审核主机初次提取时设置 `OPENZGCA_SINGLE_VERSION` 和 `OPENZGCA_ROW3_VERSION` 为对应的审核版本码并加 `--from-review`，脚本会核对审核状态、隐私确认和模型摘要。
 
 ### C3 一条提示词投稿
 
-打开 [C3 共建提示词](https://openzgca.resha.top/#c3-codex)，复制到有本机文件访问权限的 Codex。下载并核验 Sculta 模板后，用指定照片核对模型、四视图和位置，等待用户回复「同意上传 本次版本码」。工具按摘要复核版本，向统一投稿接口发送源码与版本信息，保留 `output/receipt-*.json`。详见 [Sculta 交付规范](sculta.md)。
+打开 [C3 共建提示词](https://openzgca.resha.top/#c3-codex)，复制到有本机文件访问权限的 Codex。它会下载并核验可编辑模板，等待指定照片，用 Blender 生成本地模型和两张预览，等待用户回复「同意上传 本次版本码」。上传工具按文件摘要复核版本，用户授权由对话确认。接口仅接收两个模型、版本码和脱敏确认。投稿使用独立访客身份，保留 `output/receipt-*.json` 以便联系审核员。
 
 本机从 <http://127.0.0.1:4188/?community=guest> 进入「共建任务」审核网页投稿；数据保存在 `.local/community/`，与默认本机试验及正式 OAuth 模式隔离。代理不要改写为本机 Host，不要缓存 `/api/`，并限制请求大小和频率。停用时撤下反代，设置 `$env:OPENZGCA_GUEST='0'` 后重启 Vite。独立发行包的正式登录方式没有改变。
 
 ## 隐私保护与开源边界
 
 1. **上传的图片、视频不对外开源**：所有上传的图片和视频仅作内部参考，不对外开源，仅上传者本人与审核员可读取；入库时自动调用 `server/redact_media.py` 对人物/人脸打码，并剥离图片 EXIF 定位信息、去除视频音轨（需服务器具备 Python + OpenCV + Pillow；环境缺失时标记为待人工复核）。
-2. **室内投稿默认私有**。审核通过仅内部归档。公开的 C3 户型、单工位和三联排均为匿名参考模板，原投稿记录和附件接口仍受访问限制。
+2. **室内投稿默认私有**。审核通过仅内部归档。公开模板为单独获准的通用 C3 户型、单工位和三联排工位。两个工位模板提供经核验的 Blender 和 GLB 模型副本，原投稿记录和附件接口仍受访问限制。
 3. 建模时去除人物、证件、快递单、真实门牌和工位号、屏幕与白板信息、私人物品及安防细节。书籍、标牌、包装等可识别文字均须重绘或泛化替换，详见 [Blender 制作约定与脱敏规范](blender.md)。
 
 ## 本地共建
