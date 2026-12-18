@@ -114,6 +114,7 @@ def exercise(url):
             assert 'asset-v1.txt' in text and 'c3-dorm-v1.txt' not in text
             assert page.get_attribute('#kitGuide','href') == '/templates/asset-v1.txt'
             assert page.get_attribute('#kitDownload','href') == '/templates/asset-v1.zip'
+            assert not page.locator('#advancedKit').count()
             page.click('#kitCopy')
             name = '西侧入口' if width > 600 else '东侧入口'
             claim(page, name, '补充入口和走廊的建模')
@@ -159,18 +160,18 @@ def exercise(url):
             model.wait_for_selector('#atDetail [data-op="spot"]')
             model.click('[data-op="spot"]')
             model.locator('.sp-plane').click()
-            model.wait_for_selector('#spotForm [data-op="modelMode"]')
-            assert model.locator('#spotForm [data-op="revisionMode"]').count() == 1
+            model.wait_for_selector('#atDetail [data-op="modelMode"]')
+            assert model.locator('#atDetail [data-op="revisionMode"]').count() == 1
             space_name = model.inner_text('#spotTitle')
-            model.click('#spotForm [data-op="modelMode"]')
+            model.click('#atDetail [data-op="modelMode"]')
             assert model.input_value('#create [name=kind]') == '建模'
             assert model.input_value('#create [name=scope]') == 'exterior'
             assert model.input_value('#create [name=spaceId]')
             assert '已选点' in model.inner_text('#pickPoint')
-            assert model.get_attribute('#create [name=files]', 'accept') == '.glb'
+            assert model.get_attribute('#create [name=files]', 'accept') == '.glb,.blend'
             if width > 600:
                 model.fill('#create [name=title]', '室外区域模型回归')
-                model.set_input_files('#create [name=files]', 'public/dorm/room.glb')
+                model.set_input_files('#create [name=files]', 'public/templates/desk-single.glb')
                 model.click('#save')
                 model.click('#skipMedia')
                 model.wait_for_selector('#taskSpace')
@@ -182,14 +183,15 @@ def exercise(url):
                 model.wait_for_selector('#atDetail [data-op="spot"]')
                 model.click('[data-op="spot"]')
                 model.locator('.sp-plane').click()
-                model.wait_for_selector('#spotForm [data-op="revisionMode"]')
-                model.click('#spotForm [data-op="revisionMode"]')
+                model.wait_for_selector('#atDetail [data-op="revisionMode"]')
+                model.click('#atDetail [data-op="revisionMode"]')
                 assert model.input_value('#create [name=sourceEdit]') == '1'
+                assert model.locator('#create [name=scope] option[value=interior]').evaluate('option => option.disabled')
                 assert model.input_value('#create [name=kind]') == '建模'
                 assert model.input_value('#create [name=scope]') == 'exterior'
                 assert '已选点' in model.inner_text('#pickPoint')
                 model.fill('#create [name=title]', '室外源模型修订回归')
-                model.set_input_files('#create [name=files]', 'public/dorm/room.glb')
+                model.set_input_files('#create [name=files]', 'public/templates/desk-single.glb')
                 model.click('#save')
                 model.click('#skipMedia')
                 try:

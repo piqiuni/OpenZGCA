@@ -215,6 +215,8 @@ async function save(root, index, tasks, task, form, user, logger = console, oper
   const role = task.status === 'open' ? 'reference' : 'submission'
   const evolving = operation==='evolve'
   const submitting = evolving || (form && operation!=='media' && task.status === 'review' && task.kind === '建模')
+  // Saving the GLB can extend the history before its source attachment is saved.
+  const modelVersion = (task.versions?.length || 0)+1
   const indoor = isIndoorTask(task)
   if (submitting) {
     const models = files.filter(file => /\.glb$/i.test(file.name))
@@ -251,7 +253,7 @@ async function save(root, index, tasks, task, form, user, logger = console, oper
         uploaderId: user.id,
         openSource: !media && !indoor && isModel,
       }
-      if (submitting) entry.modelVersion=(task.versions?.length || 0)+1
+      if (submitting) entry.modelVersion=modelVersion
       if (operation==='media') entry.modelVersion=task.pendingVersion ||
         task.versions?.find(v=>v.url===task.modelUrl)?.number || 1
       if (media) {
@@ -267,7 +269,7 @@ async function save(root, index, tasks, task, form, user, logger = console, oper
       if (isModel) {
         if (evolving) {
           const version = {url,changes:text(form,'changes',1000),createdAt:new Date().toISOString(),
-            number:task.versions.length+1,status:'review'}
+            number:modelVersion,status:'review'}
           task.versions.push(version)
           if (task.status==='done') task.pendingVersion=version.number
           else {
@@ -279,7 +281,7 @@ async function save(root, index, tasks, task, form, user, logger = console, oper
     }
     if (submitting && !evolving && task.modelUrl) {
       task.versions ??= []
-      task.versions.push({number:task.versions.length+1,url:task.modelUrl,status:'review',createdAt:new Date().toISOString()})
+      task.versions.push({number:modelVersion,url:task.modelUrl,status:'review',createdAt:new Date().toISOString()})
     }
     task.updatedAt = new Date().toISOString()
     await writeFile(temp, JSON.stringify(tasks, null, 2))

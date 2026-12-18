@@ -97,7 +97,7 @@ def test(root, url):
         page.click('#examples')
         page.click('.ex-improve')
         assert page.input_value('[name=templateBase]') == 'desk-single'
-        page.fill('#templateForm textarea', '校准桌面')
+        page.fill('#templateForm [name=description]', '校准桌面')
         page.set_input_files('#templateForm [accept=".glb"]', 'public/templates/desk-single.glb')
         page.check('[name=reuseConsent]')
         page.click('#templateForm .primary')
@@ -117,6 +117,16 @@ def test(root, url):
         page.wait_for_selector('#panel :text("v2 · 已通过")')
         assert page.request.get(url+'api/tasks').json()[0]['modelVersion']==2
         print('Template upload, optional media and model evolution OK')
+        page.click('#studio')
+        assert page.get_attribute('#brief a[download]', 'href') == '/templates/asset-v1.zip'
+        page.click('#modelLink')
+        assert page.input_value('#create [name=kind]') == '建模'
+        page.fill('#create [name=title]', 'Studio GLB')
+        page.set_input_files('#create [name=files]', model_sample)
+        page.click('#save')
+        page.click('#skipMedia')
+        row = page.request.get(url+'api/tasks').json()[0]
+        assert row['status']=='review' and row['files'][0]['name']==model_sample.name
         browser.close()
         print('Submission, point, claim, release, revision, download, preview, placement, approval, reload and withdrawal OK')
         return rows[0]['id'], rows[1]['id']

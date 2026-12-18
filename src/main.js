@@ -130,11 +130,11 @@ function contributionPrompt(draft, claim) {
   const steps = [
     `请用中文协助我完成 OpenZGCA 共建。\n地点 ${selection}`,
     '',
-    '1. 准备工具。检查本机环境，安装前先问我。',
-    '2. 提供素材。告诉我照片或视频放在哪，已有指定素材就直接用。',
-    '3. 看图修改。优先复用匹配的现有模板，按实景调整并展示渲染对比，看不清的区域留空。',
-    '4. 确认投稿。等我回复“同意上传 <本版版本码>”再上传模型，原始影像不随模型提交。',
-    '5. 投稿成功后，单独问我是否补充照片或视频，默认跳过。',
+    '1. 准备工具。使用 Blender 和 Python，安装前先问我。',
+    '2. 提供素材。使用指定素材，或告诉我照片和视频放在哪。',
+    '3. 看图修改。按实景调整模板，展示渲染对比，未知区域留空。',
+    '4. 确认投稿。等我回复“同意上传 <本版版本码>”再上传模型，不传原始影像。',
+    '5. 投稿后单独询问是否补充影像，默认跳过。',
     '',
     `开始前请读取并遵循共建规范 ${draft.guide}`,
   ]
@@ -290,7 +290,7 @@ const tools = {
     show(...args)
     panel.dataset.tool='world'
   },map.places,image,select),
-  studio:async()=> (await import('./templates.js')).studio(show,openDesk,openPrompt,tasks.improve),
+  studio:async()=> (await import('./templates.js')).studio(show,openDesk,openPrompt,tasks.improve,tasks.model),
 }
 for (const [name,open] of Object.entries(tools)) {
   $(name).onclick = async () => {

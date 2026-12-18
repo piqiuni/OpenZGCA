@@ -173,18 +173,19 @@ export function setupTasks({ $, show, select, places, beginPick, toast, active, 
     select.value=base
     const library=$('communityTemplates')
     let approved=[]
-    select.onchange=()=>{
+    const refreshLibrary=()=>{
       $('baseDownload').href=`/templates/${select.value}.zip`
       const matches=approved.filter(t=>t.templateBase===select.value)
       library.hidden=!matches.length
       library.innerHTML=matches.map(t=>`<a class="fileItem" download href="${escape(apiUrl(t.modelUrl))}">
         ${icon('file-down')}社区版 GLB · ${escape(t.nickname || t.id.slice(0,8))} · v${t.modelVersion}</a>`).join('')
     }
-    select.onchange()
+    select.onchange=refreshLibrary
+    refreshLibrary()
     request().then(rows=>{
       if (!form.isConnected) return
       approved=rows.filter(t=>t.templateBase && t.status==='done' && t.modelUrl)
-      select.onchange()
+      refreshLibrary()
     }).catch(()=>{ if (form.isConnected) toast('社区版本列表暂不可用') })
     form.onsubmit=e=>{
       e.preventDefault()
@@ -217,7 +218,7 @@ export function setupTasks({ $, show, select, places, beginPick, toast, active, 
     const action = (name,label,primary = false) => `<button type="button" class="${primary ? 'primary' : 'secondary'}" data-action="${name}">${label}</button>`
     const controls = {
       open:me.login ? action('claim','认领任务',true) : '<button id="signIn" class="primary">使用 GitHub 登录</button>',
-      claimed:mine ? `<form>${nicknameField()}${notes}${upload}${model ? '<small>提交一个贴图内嵌的 GLB，最大 32 MiB。</small>' : ''}${model && indoor ? privacyBox : ''}${me.local ? '' : consent}<div class="row">${action('release','放弃认领')}<button class="primary">提交审核</button></div></form>` : me.reviewer ? action('release','释放认领') : '',
+      claimed:mine ? `<form>${nicknameField()}${notes}${model ? modelFiles : upload}${model && indoor ? privacyBox : ''}${me.local ? '' : consent}<div class="row">${action('release','放弃认领')}<button class="primary">提交审核</button></div></form>` : me.reviewer ? action('release','释放认领') : '',
       review:`${model && !indoor && t.modelUrl && (mine || me.reviewer) ? `<button id="align" class="primary">${icon('box')}${t.transform ? '预览与调整位置' : '放置模型'}</button>` : ''}
         ${me.reviewer ? `<div class="row">${action('return','退回修改')}${model && !indoor && !t.transform ? '' : action('approve',model ? (indoor ? '审核通过（内部归档）' : t.sourceEdit ? '审核并替换源模型' : '审核并加入校园') : '审核通过',true)}</div>` : ''}`,
       done:`<p>${model ? (indoor ? '审核已通过（室内模型暂不对外开源，仅内部归档）' : t.sourceEdit ? '源库室外模型已替换' : '已加入校园') : '审核已通过'}</p>${me.reviewer ? action('withdraw',model && !indoor ? t.sourceEdit ? '恢复原源模型' : '从校园撤下' : '撤回审核') : ''}`,
@@ -336,7 +337,7 @@ export function setupTasks({ $, show, select, places, beginPick, toast, active, 
       ${space ? `<input type="hidden" name="spaceId" value="${escape(space.id)}"><p>${escape(space.path || space.name || space.id)}</p>` : ''}
       ${sourceEdit ? '<input type="hidden" name="sourceEdit" value="1">' : ''}
       <label ${space ? 'hidden' : ''}>关联地点<select name="place">${places.map(p => `<option value="${p.id}">${p.name}</option>`).join('')}</select></label>
-      <label>空间范围<select name="scope"><option value="exterior">室外公共区域</option><option value="interior">室内空间（工位、宿舍等 · 暂不对外开源）</option></select></label>
+      <label>空间范围<select name="scope"><option value="exterior">室外公共区域</option><option value="interior" ${sourceEdit?'disabled':''}>室内空间（工位、宿舍等 · 暂不对外开源）</option></select></label>
       <div id="assetFields" hidden>
         <label>模型类别<select name="assetKind">${['工位','宿舍','房间','家具','走廊','建筑','设施','其他'].map(k=>`<option>${k}</option>`).join('')}</select></label>
         <label id="deskRef">已有工位号<input name="reference" maxlength="32" placeholder="选填，留空自动编号"></label>
@@ -363,7 +364,7 @@ export function setupTasks({ $, show, select, places, beginPick, toast, active, 
       button.hidden = needPrivacy || fields.place.value==='dorm'
       $('privacyRow').hidden = !needPrivacy
       $('modelHint').hidden = scan || Boolean(desk) || !direct || fields.kind.value !== '建模'
-      fields.files.accept = !direct ? '' : fields.kind.value === '建模' ? '.glb' : fields.kind.value === '采集' ? 'image/*,video/*' : ''
+      fields.files.accept = !direct ? '' : fields.kind.value === '建模' ? (scan ? '.glb' : '.glb,.blend') : fields.kind.value === '采集' ? 'image/*,video/*' : ''
       if ($('visibility')) {
         $('visibility').textContent = indoor
           ? '室内空间任务与室内模型暂不对外开源，附件仅限本人和审核员查看。'
@@ -463,7 +464,7 @@ export function setupTasks({ $, show, select, places, beginPick, toast, active, 
       if (sourceEdit) data.set('kind','建模')
       if (point) data.set('point',JSON.stringify(point))
       if (direct) {
-        if (!fields.files.files.length && (!fields.description.value.trim() || fields.kind.value !== '校验')) {
+        if (!data.get('files')?.size && (!fields.description.value.trim() || fields.kind.value !== '校验')) {
           toast(fields.kind.value === '校验' ? '请填写校验说明或添加附件' : '请添加成果附件')
           return
         }
@@ -497,6 +498,11 @@ export function setupTasks({ $, show, select, places, beginPick, toast, active, 
       create(true,space,'建模',null,'interior',false,{file,title})
     },
     list: () => request(), detail, improve,
+    async model() {
+      await identity
+      if (!me.login) return login()
+      create(true,null,'建模',null,'exterior')
+    },
     contribute: (space,kind,direct,point,scope,sourceEdit) =>
       me.login ? create(direct,space,kind,point,scope,sourceEdit) : login(),
   }

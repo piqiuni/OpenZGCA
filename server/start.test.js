@@ -213,11 +213,14 @@ test('template improvements and their revisions require separate review and opti
   const visible=async who=>(await call('/api/tasks',who)).json().find(row=>row.id===task.id)
   assert.equal(await visible(bob),undefined)
   assert.equal((await act(reviewer,'approve')).status,200)
-  const next={baseModel:task.modelUrl,changes:'细化桌腿',files:[['v2.glb',triangle()]],reuseConsent:1}
+  const next={baseModel:task.modelUrl,changes:'细化桌腿',files:[['v2.glb',triangle()],['v2.blend',new Blob(['BLENDER-project'])]],reuseConsent:1}
   assert.equal((await act(bob,'evolve',next)).status,404)
   const pending=(await act(alice,'evolve',next)).json()
   assert.equal(pending.pendingVersion,2)
   const candidate=pending.versions[1].url
+  const project=pending.files.find(f=>f.name==='v2.blend')
+  assert.equal(project.modelVersion,pending.pendingVersion)
+  assert.equal((await call(project.url,bob)).status,404)
   assert.equal((await act(alice,'evolve',next)).status,409)
   assert.equal((await act(alice,'accept-version',{candidate})).status,403)
   assert.equal((await act(reviewer,'accept-version',{candidate:task.modelUrl})).status,409)
