@@ -27,7 +27,20 @@ node server/start.js
 
 访问 `http://127.0.0.1:4173/` 验证三维画面。关闭试运行进程后再启动正式服务。本机模式只供单机体验，禁止将此模式通过反向代理对外开放。
 
-## 公开服务
+## 网页共建服务
+
+需要访客 Cookie 与用户名账号时，在同一发布包中运行：
+
+```powershell
+$env:OPENZGCA_MODE = 'community'
+$env:HOST = '127.0.0.1'
+$env:PORT = '4173'
+node server/start.js
+```
+
+也可在源码或已包含 npm 脚本的环境中运行 `npm run start:community`。该模式只接受回环连接和固定站点 Host，仍须放在保留原始 `Host` 的 HTTPS 反代后，并继续限制请求大小、并发与频率。它使用 `.local/community/`，与 GitHub OAuth 使用的 `.local/public/` 完全分开。旧反代仍指向 `4188` 时，把 `PORT` 设为 `4188` 即可平滑切换；随后停止原 Vite 进程，再启动本服务。
+
+## GitHub 公开服务
 
 1. 准备独立域名和有效的 HTTPS 证书。将站点部署在域名根路径，反向代理保留原始 `Host`，把所有请求转发到 `127.0.0.1:4173`。仅开放 HTTPS，HTTP 重定向到 HTTPS。不要将应用根目录或 `.local` 映射为静态目录。禁止缓存 `/api/` 和 `/auth/`，避免将请求参数、Cookie、OAuth 回调码写入访问日志。
 2. 注册 GitHub OAuth App。若站点为 `https://campus.example.org`，主页填写该地址，回调填写 `https://campus.example.org/auth/github/callback`。在服务管理器中注入 `GITHUB_CLIENT_ID` 和 `GITHUB_CLIENT_SECRET`。密钥不得放入源码、前端构建变量、发布包或命令行历史。
@@ -58,6 +71,16 @@ node server/start.js
 
 本机试验数据在 `.local/`，正式数据单独使用 `.local/public/`。上线前将正式目录挂接到持久磁盘，或在切换版本时停机迁移。不要把单机数据直接复制到正式目录。
 
-停机后，将 `.local/public/tasks.json` 和 `.local/public/files/` 一同备份到独立的受限加密存储。首次写入前这些文件可能尚未生成。排除会话目录 `sessions/`、临时文件和 OAuth 密钥。定期在隔离环境做恢复演练，验证任务数量和附件可读性。
+停机后使用随包提供的备份工具。它会按模式选择全部持久化数据，生成文件大小和 SHA-256 清单，检查 JSON 与附件引用，并拒绝直接覆盖已有目录。
+
+```powershell
+$backup = Join-Path $env:OPENZGCA_BACKUP_ROOT 'openzgca-public-20261218'
+node server/backup.js backup --mode public --data-dir .local/public --output $backup
+node server/backup.js verify $backup
+$restore = Join-Path $env:OPENZGCA_RESTORE_ROOT 'public'
+node server/backup.js restore $backup --target $restore
+```
+
+网页共建模式把 `--mode` 和 `--data-dir` 改为 `community` 与 `.local/community`。备份包含任务、空间与纠错图片、认领、示例素材、楼层预览、工位数据，以及账号或工位方案等该模式实际使用的文件；`sessions/`、未发布草稿和临时文件排除在外。快照应放在独立的受限加密存储中，并定期恢复到新目录执行启动检查。完整清单、恢复步骤和存储迁移阈值见[运行模式、数据与质量门禁](operations.md)。
 
 升级前保留旧包和数据快照，停旧进程，连接持久数据，再启动新版本。若需回滚，停止新进程，保留故障现场数据，将旧包与对应的数据快照配套恢复。回滚快照会丢失其后新增的投稿，切换前核对并保全这些增量。

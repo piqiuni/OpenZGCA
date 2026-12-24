@@ -11,6 +11,17 @@ from check_claims import claim
 from check_tasks import SERVER
 
 
+def finish_calibration(page):
+    page.wait_for_selector('#calibrationForm')
+    page.wait_for_selector('#viewport[data-preview=ready]')
+    page.click('#calibrationForm .primary')
+    page.wait_for_selector('#calibrationDone')
+    page.click('#calibrationDone')
+    page.wait_for_selector('.task')
+    page.locator('.task').first.click()
+    page.wait_for_selector('#taskSpace')
+
+
 def exercise(url):
     errors = []
     with sync_playwright() as pw:
@@ -23,6 +34,7 @@ def exercise(url):
             page.goto(url + '#spaces/c2-f3')
             page.wait_for_selector('.sp-plane [data-item="c2-f3-r001"]')
             assert page.locator('.sp-plane [data-item]').count() == 99
+            assert page.locator('#atlas [data-op="firstPerson"]').count() == 1
             page.select_option('#atLayer', 'issues')
             assert '待处理' in page.inner_text('#atLegend')
             page.select_option('#atLayer', 'source')
@@ -171,10 +183,9 @@ def exercise(url):
             assert model.get_attribute('#create [name=files]', 'accept') == '.glb,.blend'
             if width > 600:
                 model.fill('#create [name=title]', '室外区域模型回归')
-                model.set_input_files('#create [name=files]', 'public/templates/desk-single.glb')
+                model.set_input_files('#create [name=files]', 'public/dorm/room.glb')
                 model.click('#save')
-                model.click('#skipMedia')
-                model.wait_for_selector('#taskSpace')
+                finish_calibration(model)
                 assert space_name in model.inner_text('#taskSpace')
                 assert '已选点' in model.inner_text('#locate')
                 model.click('#taskSpace')
@@ -191,11 +202,10 @@ def exercise(url):
                 assert model.input_value('#create [name=scope]') == 'exterior'
                 assert '已选点' in model.inner_text('#pickPoint')
                 model.fill('#create [name=title]', '室外源模型修订回归')
-                model.set_input_files('#create [name=files]', 'public/templates/desk-single.glb')
+                model.set_input_files('#create [name=files]', 'public/dorm/room.glb')
                 model.click('#save')
-                model.click('#skipMedia')
                 try:
-                    model.wait_for_selector('#taskSpace', timeout=30000)
+                    finish_calibration(model)
                 except Exception as error:
                     raise AssertionError(model.inner_text('#toast') or model.inner_text('#panel')) from error
                 assert '源模型修订' in model.inner_text('#panel')
@@ -216,7 +226,7 @@ def exercise(url):
 
 
 if __name__ == '__main__':
-    script = SERVER.replace("resolve('dist')", "resolve('.local/check-spaces-dist')")
+    script = SERVER
     with tempfile.TemporaryDirectory(prefix='openzgca-spaces-') as root:
         with subprocess.Popen(['node', '--input-type=module', '-e', script, root],
                               stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as server:

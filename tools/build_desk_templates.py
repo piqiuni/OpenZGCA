@@ -12,11 +12,11 @@ SCRIPTS = ('contribute.py', 'prepare.py', 'reference.py', 'review.py')
 # Only the four individually reviewed exports are cleared for template distribution.
 DESKS = {
     'single': ('单工位',
-               'e95e805f4b96695d731ed0ab6f3a201d3c3bab8167e4eb26df094ca9cc3efec2',
-               '3ebd3caa1fbfb402b5c5052f6abad37c97433697d72affc40da32e7767157124'),
+               '288f09984f18b977b1c6e4804444f4e12e0190b0950659cf58ee89267fe72751',
+               '63a44b65c65c26293e1ec6c4eeb1eb158380e2fd26c1a9c37b1bbc96ef140f36'),
     'row3': ('三联排工位',
-             'b8196aa2446f42ca07f4f95c916136a4bba70ef342d23c78793ee4132a25796b',
-             'cb648fab0357c40c2ee2b1e3f527006061ab03fe6fad934282ce725fc3502aae'),
+             '239d078618ca1885ddc7e4d188c6645fc2cea25864fd43e3f3b798113139ccf8',
+             'f38d65ef4a732563186b1141130e0468fc944db1d73d70e0a25f289a4faaa665'),
 }
 
 
@@ -49,7 +49,8 @@ def reviewed_files():
 def build(from_review):
     reviewed = reviewed_files() if from_review else {}
     with zipfile.ZipFile(PUBLIC/'asset-v1.zip') as generic:
-        tools = {name: generic.read(name) for name in SCRIPTS}
+        tools = {name: generic.read(name) for name in generic.namelist()
+                 if name in SCRIPTS or name.startswith(('alignment.', 'alignment-', 'licenses/'))}
         instructions = generic.read('README.md').decode('utf-8')
     for key, (label, blend_hash, glb_hash) in DESKS.items():
         archive = PUBLIC/f'desk-{key}.zip'
@@ -68,7 +69,7 @@ def build(from_review):
 
 将本包解压到新的共建子目录。把 `editable/template.blend` 复制到本包根目录，命名为 `work.blend`。仅编辑副本，保留原有的文件夹结构和模板。已有工程请先备份。
 
-`StationRoot_1` 等父节点对应独立工位。`Chair` 和 `Cabinet` 可单独移动，`Environment` 中的地毯可移除。请按现场证据调整桌面、设备、隔板和工位数量。未确认的相邻区域留空。
+`StationRoot_1` 等父节点对应独立工位。`Chair`、`Carbon_Monitor`（横屏）、`Silver_Monitor`（竖屏）和 `Cabinet` 可单独移动；椅子保留座椅升降/旋转、椅背后仰、头枕、扶手和脚托节点，屏幕保留转向、升降和俯仰节点，行程数值为估计。`Environment` 中的地毯可移除。请按现场证据调整桌面、设备、隔板和工位数量。未确认的相邻区域留空。
 
 在 `contribute.py` 旁新建 `asset.json`，从 `{{"kind":"工位","spaceId":"","reference":"","note":""}}` 开始。只填写本次共建的位置和编号，未知留空。先按下文说明在本机准备和预览，经用户明确同意后才上传。
 

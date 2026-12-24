@@ -51,7 +51,14 @@ try {
   await includeDirectory('server', '.js')
   await includeDirectory('server', '.py')
   await copy('src/desk-config.js')
-  for (const file of ['server/start.js', 'server/model.js', 'server/media.js', 'server/redact_media.py']) {
+  await copy('src/floor-layout.js')
+  for (const name of ['c5-plan','c8-plan','court-levels','joyPlan','region-plan','sky-plan']) {
+    await copy(`src/maps/zgca/model/src/${name}.js`)
+  }
+  for (const file of [
+    'server/start.js', 'server/static.js', 'server/guest.js', 'server/model.js', 'server/media.js',
+    'server/storage-layout.js', 'server/backup.js', 'server/redact_media.py',
+  ]) {
     await access(join(stage, file))
   }
   await includeDirectory('docs', '.md')
@@ -67,7 +74,12 @@ try {
   }
   const manifest = {
     name, version, private: true, type: 'module',
-    engines: { node: '>=24' }, scripts: { start: 'node server/start.js' },
+    engines: { node: '>=24' }, scripts: {
+      start: 'node server/start.js',
+      'start:community': 'node server/start.js --mode=community',
+      'data:backup': 'node server/backup.js backup',
+      'data:restore': 'node server/backup.js restore',
+    },
   }
   await writeFile(join(stage, 'package.json'), JSON.stringify(manifest, null, 2) + '\n')
 

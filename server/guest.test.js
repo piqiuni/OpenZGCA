@@ -6,6 +6,25 @@ import { join } from 'node:path'
 import test from 'node:test'
 import { guestHandler, guestHost } from './guest.js'
 
+function triangle() {
+  const json = JSON.stringify({
+    asset: { version: '2.0' }, buffers: [{ byteLength: 36 }], bufferViews: [{ buffer: 0, byteLength: 36 }],
+    accessors: [{ bufferView: 0, componentType: 5126, count: 3, type: 'VEC3' }],
+    meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }], nodes: [{ mesh: 0 }], scenes: [{ nodes: [0] }],
+  })
+  const length = Math.ceil(json.length / 4) * 4
+  const data = Buffer.alloc(20 + length + 8 + 36)
+  data.write('glTF')
+  data.writeUInt32LE(2, 4)
+  data.writeUInt32LE(data.length, 8)
+  data.writeUInt32LE(length, 12)
+  data.write('JSON', 16)
+  data.write(json.padEnd(length), 20)
+  data.writeUInt32LE(36, 20 + length)
+  data.write('BIN', 24 + length)
+  return new Blob([data])
+}
+
 test('guest contribution, independent identities and local moderation', async t => {
   const root = await mkdtemp(join(tmpdir(),'oz-guest-'))
   const handle = guestHandler(root,join(root,'dist'))
@@ -35,6 +54,21 @@ test('guest contribution, independent identities and local moderation', async t 
         resolve({status:res.statusCode, data:JSON.parse(Buffer.concat(parts)),cookie:res.headers['set-cookie']?.[0].split(';')[0]})
       })
       req.on('error',reject)
+      req.end(body)
+    })
+  }
+  async function callJson(path, cookie, data) {
+    const headers = { host: guestHost, origin: `https://${guestHost}`, cookie, 'content-type': 'application/json' }
+    const body = Buffer.from(JSON.stringify(data))
+    headers['content-length'] = body.length
+    return new Promise((resolve, reject) => {
+      const req = request({ hostname: '127.0.0.1', port, path, headers, method: 'POST' }, async res => {
+        const parts = []
+        for await (const chunk of res) parts.push(chunk)
+        const bytes = Buffer.concat(parts)
+        resolve({ status: res.statusCode, bytes, text: bytes.toString(), json: () => JSON.parse(bytes) })
+      })
+      req.on('error', reject)
       req.end(body)
     })
   }
@@ -80,4 +114,27 @@ test('guest contribution, independent identities and local moderation', async t 
   const review = '/api/community/tasks/'+created.data.id+'/approve'
   assert.equal((await call(review,'',{},local,`http://${local}`)).data.status,'done')
   assert.equal((await call('/api/tasks',second.cookie)).data[0].status,'done')
+
+  const upload = new FormData()
+  for (const [key, value] of Object.entries({
+    title: '校准测试模型', place: 'gate', kind: '建模', submitted: '1', description: '校准流程',
+  })) upload.set(key, value)
+  upload.set('files', triangle(), 'calibration.glb')
+  const model = await call('/api/tasks', first.cookie, upload)
+  assert.equal(model.status, 201)
+  assert.equal(model.data.status, 'calibrate')
+  const token = model.data.calibrationPath.match(/#calibrate\/([a-f0-9]{64})$/)?.[1]
+  assert.ok(token)
+  const opened = await callJson('/api/calibration/open', '', { token })
+  assert.equal(opened.status, 200)
+  assert.equal(opened.json().task.id, model.data.id)
+  const glb = await callJson('/api/calibration/model', '', { token })
+  assert.equal(glb.status, 200)
+  assert.equal(glb.text.slice(0, 4), 'glTF')
+  const confirmed = await callJson('/api/calibration/confirm', '', {
+    token, point: { target: [0, 0, 0], orbit: [0.35, 1.1, 15] },
+    transform: { yaw: 0, scale: 1, lift: 0 },
+  })
+  assert.equal(confirmed.status, 200)
+  assert.equal(confirmed.json().status, 'review')
 })

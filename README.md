@@ -10,7 +10,7 @@ OpenZGCA 是一个由个人发起的校园三维共建项目，非学院官方�
 
 ## 布置自己的工位
 
-从[单工位或三联排](https://openzgca.resha.top/#desk)开始，调整桌面配色、椅子和柜子的位置，再从 36 种物品里选键盘、耳机、书本或摆件。三联排的每个座位都能独立摆放物品。
+从[单工位或三联排](https://openzgca.resha.top/#desk)开始，调整桌面配色、椅子和柜子的位置，再从 36 种物品里选键盘、耳机、书本或摆件。三联排的每个座位都能独立摆放物品。椅子和两块屏幕来自审核过的新资产，可调椅座升降与旋转、椅背后仰、头枕俯仰、扶手高度，以及横屏/竖屏的转向、升降与俯仰。
 
 [![三联排工位模板渲染图，点击开始定制](src/examples/desk-row3-hero.webp)](https://openzgca.resha.top/#desk)
 
@@ -18,16 +18,18 @@ OpenZGCA 是一个由个人发起的校园三维共建项目，非学院官方�
 
 ## 参与共建
 
-1. 在[共建地图](https://openzgca.resha.top/#spaces/zone-c)选择楼栋或楼层，复制共建提示词给能访问本机文件的 Codex。也可以直接在网页提交模型或纠错。
-2. 提供有权使用的照片或视频，说明位置和已知尺寸。看不清的区域留空，位置不确定时先保留局部坐标，后续再对齐。
-3. 对照实景检查渲染图，提出修改意见。使用工具包投稿时，确认本版效果后回复「同意上传 本次版本码」。工具只提交模型和必要的投稿信息，原始影像留在本机。
-4. 妥善保管投稿回执。导入回执后可跟踪审核状态、补充位置，调整位置时工位 ID 保持不变。
+1. 在[共建地图](https://openzgca.resha.top/#spaces/zone-c)选点，进入「模型共建」或「模型纠错」。Codex 先核对已有公共模板，再用 Blender 建模、渲染并导出 GLB。也可以复制楼栋或楼层的共建提示词。
+2. 提供有权使用的照片或视频，说明位置和已知尺寸。看不清的区域留空。室内预对齐可生成[本机对齐图](docs/merging.md)，但上传后的网页校准仍是最终确认。
+3. 核对渲染图与原片清单，回复「同意上传 本次版本码」。默认随模型私密提交本次指定的照片和视频，供内部审核和 AI 精修。也可要求只交模型。
+4. 上传后打开 Codex 返回的短时校准链接，确认位置、朝向、比例和高度，模型才会进入审核。新版认领提示词包含一次性授权，投稿自动关联至认领人；只有未关联的旧版或独立投稿需要导入私密回执。
+5. 已有投稿可直接用旧回执更新原任务：运行 `python contribute.py update --receipt <旧回执> --approved-version <新版本码> --changes "改动说明"`。工具会先绑定原任务身份再提交新版本，不重新创建工位或资产；第一次绑定后要保留工具目录中的私密身份文件。
+6. 独立家具、设施、工位、建筑或通用部件可在「上传为模板」提交新模板候选。官方 Blender 工具包也提供专用流程：用 `prepare --template-candidate --template-title … --template-category … --template-description …` 完成本机验收，再以 `upload-template --approved-version … --reuse-consent` 单独确认公开复用后投稿。候选不会立即公开，须经审核员确认隐私、来源和授权后才会进入模板列表。
 
 | 可下载的工具和模板 | 适用场景 |
 | --- | --- |
-| [通用建模工具包](public/templates/asset-v1.zip) | 从已有工程或空场景开始，生成预览、校验版本并投稿 |
-| [单工位](public/templates/desk-single.zip) · [三联排](public/templates/desk-row3.zip) | 在 Blender 中独立调整家具、设备与隔板 |
-| [C3 宿舍](public/templates/c3-dorm-v1.zip) | 编辑脱敏参考户型，未绑定实际房号或楼层 |
+| [Blender 工具包](https://openzgca.resha.top/templates/asset-v1.zip) | 用 Blender 和 Python 生成工程、GLB、预览和版本码，支持室内私有投稿 |
+| [单工位](https://openzgca.resha.top/templates/desk-single.zip) · [三联排](https://openzgca.resha.top/templates/desk-row3.zip) | 在 `editable/template.blend` 中独立调整家具、设备与隔板 |
+| [C3 宿舍](https://openzgca.resha.top/templates/c3-dorm-v1.zip) | 编辑脱敏参考户型，未绑定实际房号或楼层 |
 
 想把校园放在桌上，可以打开 [C 区沙盘](https://openzgca.resha.top/#print/zone-c)或 [C3 剖面模型](https://openzgca.resha.top/#print/c3-dorm)，设置成品最长边并下载 STL。切片时按毫米核对尺寸和薄壁，详见 [3D 打印说明](docs/3d-print.md)。
 
@@ -42,27 +44,33 @@ npm ci
 npm run dev
 ```
 
-打开 <http://127.0.0.1:4188/>。本机模式可用同一身份体验投稿和审核，数据写入 `.local/`。线上账号与投稿不会同步到本机。请勿直接将本机审核模式暴露到公网。
+打开 <http://127.0.0.1:4188/>。开发服务默认进入网页共建调试，数据写入 `.local/community/`；按下方生产入口启动时数据目录与身份规则保持不变。设置 `$env:OPENZGCA_GUEST='0'` 后重新启动 Vite，可改用只写 `.local/` 的本机单用户模式。线上账号与投稿不会同步到本机。请勿直接将本机审核模式暴露到公网。
 
 | 命令 | 用途 |
 | --- | --- |
-| `node --test server/*.test.js tools/*.test.js` | 运行服务端和工具测试 |
+| `npm test` | 运行服务端和工具测试 |
+| `npm run check` | 依次运行测试、构建、生产入口冒烟和包体预算 |
 | `npm run build` | 用 Vite 构建前端到 `dist/` |
 | `npm start` | 构建后启动 Node.js 服务，打开 <http://127.0.0.1:4173/> |
+| `npm run start:community` | 生产方式启动网页共建服务，身份与权限见[运行说明](docs/operations.md) |
 | `npm run release` | 在 Windows 生成独立运行包，解压后用 `node server/start.js` 启动 |
 
 GitHub 的 Download ZIP 提供源码，需要安装依赖。独立运行包已包含构建产物。登录、附件、保存方案和审核依赖服务端，纯静态托管只能提供部分功能。部署前请阅读[发布与运维](docs/release.md)及[共建操作与数据管理](docs/community.md)。
 
 ## 贡献代码与模型
 
-欢迎通过 [Issues](https://github.com/piqiuni/OpenZGCA/issues) 报告问题或提出改进，通过 Pull Request 提交代码。涉及界面时请附上脱敏截图和复现步骤。前端基于 Three.js 和 Vite，位于 `src/`，接口与文件存储位于 `server/`，Blender 脚本和检查工具位于 `tools/`。
+欢迎通过 [Issues](https://github.com/piqiuni/OpenZGCA/issues) 报告问题或提出改进，通过 Pull Request 提交代码。涉及界面时请附上脱敏截图和复现步骤。前端基于 Three.js 和 Vite，位于 `src/`，接口与文件存储位于 `server/`，Blender 模板和检查工具位于 `tools/`。
 
 | 你想做的事 | 对应文档 |
 | --- | --- |
 | 添加楼层、登记工位、修正位置 | [分层共建地图](docs/spaces.md) |
-| 根据照片制作模型并检查隐私 | [Blender 制作规范](docs/blender.md) |
+| 编辑部件、预览和更新模型 | [Blender 制作约定](docs/blender.md) |
 | 保留未知区域、拆分模块、记录对齐锚点 | [局部重建与合并](docs/merging.md) |
 | 调整网页模型、坐标与材质 | [Web 交付约定](docs/web.md) |
+| 核对运行模式、全量备份与恢复 | [运行模式、数据与质量门禁](docs/operations.md) |
+| 设计可追溯的来源、许可与审核证据 | [可追溯资产元数据](docs/provenance.md) |
+| 对接 Codex、Blender 和管理流程 | [贡献与校准 API](docs/api.md) |
+| 判断贡献走 PR 还是网站 | [参与 OpenZGCA](CONTRIBUTING.md) |
 
 **请勿把私人素材发到公开的 Issue 或 Pull Request。** 现场原片、工位名册、真实门牌、屏幕内容、回执和 `.local/` 数据均应留在受控环境中。室内投稿默认私有，通过审核也不会自动公开。仓库中的室内模板经过单独授权与脱敏处理。
 

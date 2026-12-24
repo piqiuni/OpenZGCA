@@ -25,7 +25,7 @@
 
 复制到 Codex 的提示词只保留四步流程。细节、留空区域、模块边界、锚点和后续合并规则见[局部重建与后续合并](merging.md)，由 Agent 自动读取，用户无需在网页中处理这些技术字段。
 
-每次共建在本机 `OpenZGCA-Contributions/YYYYMMDD-HHmm-对象/` 内独立进行。续作先将上一版工程、工具、元数据、预览和回执备份到 `history/时间戳/`，再更新脚本，保留已有 `work.blend` 和只读素材。若有网页认领记录，`claim.json` 只写该记录的 `id`。通用投稿另填 `asset.json`，位置未确定时留空，勿从照片像素推断校园坐标。C3 模板投稿沿用模板坐标，不创建 `asset.json`。
+每次共建在本机 `OpenZGCA-Contributions/YYYYMMDD-HHmm-对象/` 内独立进行。续作先将上一版工程、工具、元数据、预览和回执备份到 `history/时间戳/`，再更新脚本，保留已有 `work.blend` 和只读素材。若有网页认领记录，`claim.json` 写入该记录的 `id` 和一次性 `token`，不得公开。将指定且有权分享的本次原片放在 `reference/originals/`，不要放抽帧和拼图。通用投稿另填 `asset.json`，位置未确定时留空，勿从照片像素推断校园坐标。C3 模板投稿沿用模板坐标，不创建 `asset.json`。
 
 ### 从影像还原现场
 
@@ -43,7 +43,7 @@
 1. 运行 `python contribute.py prepare --draft --reference "reference/frames/frame-01.jpg"`，查看 `draft/` 中的实渲图。至少做一轮视觉自检，逐项核对轮廓、透视、间距、色彩、纹理、阴影与反光。修正偏差后同机位重渲染。草稿没有上传版本码。
 2. 运行 `python contribute.py prepare --reference "reference/frames/frame-01.jpg"`。查看 `output/render.json` 中的 `warnings` 和 `originalCamera`。若采用自动取景，修正相机并重渲染，无法匹配时注明视角差异。检查实际图片，确认导出的 `.blend` 保留受支持的材质节点、灯光和相机。检查重新导入的 GLB，核对尺寸、部件、周边分离和材质。发现缺失时修复并重新生成。浏览器效果按 [Web 交付约定](web.md) 另行检查。
 3. 在对话中展示本版 `hero.png`、`angle.png`、`detail.png`、`subject.png`、`preview.png`、`plan.png` 和 `web.png`，可用清晰拼图附原尺寸链接。`web.png` 是 Blender 重新导入 GLB 的验证图。使用 `--reference` 时另展示 `compare.png`，左侧参考帧、右侧主图，敏感内容仅展示脱敏副本。详见[通用验收流程](../tools/c3kit/finish.txt)。
-4. 告知用户 `output/model.blend`、`output/model.glb` 的路径和大小、估计项、尚存差异、投稿范围和 `output/review.json` 中的版本码。停下等待用户看过本版并明确回复“同意上传 <本次版本码>”，再运行一次 `python contribute.py upload --approved-version 版本码`。上传只包含两个模型、版本码、脱敏声明及通用投稿的位置等元数据。文件变更需重新生成、展示和批准。结果不明时不自动重传。上传后在原认领浏览器的「共建任务」导入 `output/receipt-*.json`，回执仅本人保管。
+4. 告知用户模型路径和大小、估计项、差异、原片文件名、数量、总大小和 `output/review.json` 版本码。默认随模型私密上传原片供 AI 精修；只交模型则正式导出时加 `--model-only`。等待本人明确回复“同意上传 <本次版本码>”，再运行一次 `python contribute.py upload --approved-version 版本码`。文件变更需重新生成、展示和批准。结果不明时不自动重传。新版网页授权投稿自动关联，回执仅本人保管。
 
 ## 重现当前宿舍（仅限本机内部演示，暂不对外开源）
 

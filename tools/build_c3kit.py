@@ -3,12 +3,26 @@ from pathlib import Path
 import hashlib
 import json
 import zipfile
+import subprocess
 from build_desk_templates import DESKS
 
 root = Path(__file__).resolve().parents[1]
 kit = root/'tools'/'c3kit'
 out = root/'public'/'templates'
 out.mkdir(exist_ok=True)
+
+def bundle(entry, platform, fmt, target):
+    return subprocess.check_output(['node', 'node_modules/esbuild/bin/esbuild', f'tools/c3kit/{entry}',
+        '--bundle', '--minify', f'--platform={platform}', f'--format={fmt}', f'--target={target}'], cwd=root)
+
+alignment = {
+    'alignment.mjs': bundle('align-cli.js', 'node', 'esm', 'node24'),
+    'alignment-viewer.js': bundle('alignment-viewer.js', 'browser', 'iife', 'es2022'),
+    **{name:(kit/name).read_bytes() for name in ('alignment.html','alignment.css')},
+    **{f'licenses/{key}.txt':(root/'node_modules'/path).read_bytes() for key,path in {
+        'gltf-transform':'@gltf-transform/core/LICENSE.md', 'property-graph':'property-graph/LICENSE',
+        'three':'three/LICENSE', 'lucide':'lucide/LICENSE'}.items()},
+}
 
 def package(name, readme, prompt, extras):
     archive = out/f'{name}.zip'
@@ -18,6 +32,8 @@ def package(name, readme, prompt, extras):
     merging = (root/'docs'/'merging.md').read_text(encoding='utf-8').strip()
     finish = merging+'\n\n'+(kit/'finish.txt').read_text(encoding='utf-8').strip()
     with zipfile.ZipFile(archive,'w') as z:
+        for filename,content in alignment.items():
+            z.writestr(zipfile.ZipInfo(filename),content,compress_type=zipfile.ZIP_DEFLATED)
         for filename,path in files.items():
             content = path.read_bytes()
             if filename=='README.md':

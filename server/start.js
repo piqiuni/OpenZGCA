@@ -1,51 +1,38 @@
-import { createReadStream } from 'node:fs'
-import { realpath, stat } from 'node:fs/promises'
+import { realpath } from 'node:fs/promises'
 import { createServer } from 'node:http'
-import { extname, isAbsolute, join, relative, resolve } from 'node:path'
-import { pipeline } from 'node:stream/promises'
+import { join, resolve } from 'node:path'
 import { createAuth, publicConfig } from './auth.js'
+import { buildCommunityServer } from './guest.js'
 import { createApi } from './local.js'
+import { serve } from './static.js'
 
-const types = {
-  '.zip': 'application/zip', '.txt': 'text/plain; charset=utf-8', '.stl': 'model/stl',
-  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
-  '.json': 'application/json', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.png': 'image/png',
-  '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.ico': 'image/x-icon', '.glb': 'model/gltf-binary',
-  '.woff2': 'font/woff2', '.wasm': 'application/wasm', '.webm': 'video/webm', '.mp4': 'video/mp4',
-}
+export { serve }
 
-export async function serve(dist, path, req, res) {
-  if (!['GET', 'HEAD'].includes(req.method)) return res.writeHead(405).end()
-  let name
-  try {
-    name = decodeURIComponent(path === '/' ? '/index.html' : path)
-  } catch {
-    return res.writeHead(400).end()
+const modes = new Set(['local', 'community', 'public'])
+
+export function runtimeMode(argv = process.argv.slice(2), env = process.env) {
+  const cli = argv.find(value => value.startsWith('--mode='))?.slice('--mode='.length).trim().toLowerCase()
+  const configured = env.OPENZGCA_MODE?.trim().toLowerCase()
+  if (cli && configured && cli !== configured) throw new Error('--mode and OPENZGCA_MODE disagree')
+  const selected = configured || cli
+  if (selected && !modes.has(selected)) throw new Error('OPENZGCA_MODE must be local, community or public')
+  if (selected && selected !== 'public' && env.OPENZGCA_PUBLIC === '1') {
+    throw new Error('OPENZGCA_PUBLIC=1 conflicts with the selected runtime mode')
   }
-  if (!name.startsWith('/') || /[\\:\0]|\/\./.test(name)) return res.writeHead(404).end()
-  const file = await realpath(join(dist, name))
-  const rel = relative(dist, file)
-  if (isAbsolute(rel) || rel.startsWith('..')) return res.writeHead(404).end()
-  const meta = await stat(file)
-  if (!meta.isFile()) return res.writeHead(404).end()
-  res.writeHead(200, {
-    'Content-Type': types[extname(file).toLowerCase()] || 'application/octet-stream',
-    'Content-Length': meta.size,
-    'Cache-Control': /^\/assets\/[^/]+-[\w-]{8,}\./.test(name) ? 'public, max-age=31536000, immutable' : 'no-cache',
-  })
-  if (req.method === 'HEAD') return res.end()
-  await pipeline(createReadStream(file), res)
+  return selected || (env.OPENZGCA_PUBLIC === '1' ? 'public' : 'local')
 }
 
 export async function buildServer(root, config, request = fetch) {
   const dist = await realpath(join(root, 'dist'))
   const data = config ? join(root, '.local', 'public') : join(root, '.local')
   const auth = config ? createAuth(data, config, request) : null
-  const api = createApi(data, auth)
+  const api = createApi(data, auth, console, config ? 'public' : 'local')
   const host = config && new URL(config.origin).host
-  return createServer(async (req, res) => {
+  const server = createServer(async (req, res) => {
     res.setHeader('X-Content-Type-Options', 'nosniff')
     res.setHeader('Referrer-Policy', 'same-origin')
+    res.setHeader('X-Frame-Options', 'SAMEORIGIN')
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=()')
     res.setHeader('Cache-Control', 'no-store')
     try {
       if (config && (req.headers.host !== host ||
@@ -63,14 +50,40 @@ export async function buildServer(root, config, request = fetch) {
       res.writeHead(['ENOENT', 'ENOTDIR'].includes(error.code) ? 404 : 500).end()
     }
   })
+  server.headersTimeout = 15_000
+  server.requestTimeout = 300_000
+  return server
 }
 
 if (import.meta.main) {
-  const config = publicConfig(process.env)
+  const mode = runtimeMode()
+  const config = mode === 'public' ? publicConfig({ ...process.env, OPENZGCA_PUBLIC: '1' }) : null
   const port = Number(process.env.PORT || 4173)
   const host = config && process.env.HOST || '127.0.0.1'
-  const server = await buildServer(resolve(import.meta.dirname, '..'), config)
+  const root = resolve(import.meta.dirname, '..')
+  const server = mode === 'community' ? await buildCommunityServer(root) : await buildServer(root, config)
+  server.headersTimeout = 15_000
+  server.requestTimeout = 300_000
+  const label = mode === 'community' ? 'community' : config ? config.origin : 'local'
   server.listen(port, host, () => {
-    console.log(`OpenZGCA ${config ? config.origin : 'local'} listening at http://${host}:${server.address().port}`)
+    console.log(`OpenZGCA ${label} listening at http://${host}:${server.address().port}`)
   })
+  let closing = false
+  function shutdown(signal) {
+    if (closing) return
+    closing = true
+    console.log(`OpenZGCA ${label} shutting down (${signal})`)
+    const timer = setTimeout(() => {
+      server.closeAllConnections?.()
+      process.exitCode = 1
+    }, 10_000)
+    timer.unref()
+    server.close(error => {
+      clearTimeout(timer)
+      process.exitCode = error ? 1 : 0
+    })
+    server.closeIdleConnections?.()
+  }
+  process.once('SIGTERM', () => shutdown('SIGTERM'))
+  process.once('SIGINT', () => shutdown('SIGINT'))
 }

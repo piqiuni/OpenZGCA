@@ -31,10 +31,14 @@ def exercise(page, base, width):
                 kind='建模', place='gate', modelUrl=file, files=[dict(url=file, name='mesh.glb', openSource=True)])
     fixture = tm.Scene()
     fixture.add_geometry(tm.creation.box(extents=(3, 1, 2)), transform=np.diag([-1., 1., 1., 1.]))
-    page.route('**/api/tasks', lambda r: r.fulfill(json=[
+    rows = [
         task, {**task, 'id':'private', 'scope':'interior'},
-        {**task, 'id':'draft', 'status':'review'}, {**task, 'id':'closed', 'openSource':False}]))
-    page.route('**' + file, lambda r: r.fulfill(body=fixture.export(file_type='glb'), content_type='model/gltf-binary'))
+        {**task, 'id':'draft', 'status':'review'}, {**task, 'id':'closed', 'openSource':False}]
+    for route in ('**/api/tasks','**/api/community/tasks'):
+        page.route(route, lambda r: r.fulfill(json=rows))
+    model = fixture.export(file_type='glb')
+    for route in ('**' + file,'**' + file.replace('/api/','/api/community/',1)):
+        page.route(route, lambda r: r.fulfill(body=model, content_type='model/gltf-binary'))
     page.goto(base + '#print/c3-dorm')
     canvas = page.locator('#printStage canvas')
     canvas.wait_for()

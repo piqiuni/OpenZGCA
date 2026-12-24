@@ -6,6 +6,9 @@ release/
 .local/
 OpenZGCA-Contributions/
 receipt-*.json
+task-update-*.json
+.openzgca-identity.json
+.identity.cookies
 *.xlsx
 *.log
 *.blend

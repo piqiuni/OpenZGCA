@@ -1,8 +1,9 @@
 import { createHash, randomBytes, randomUUID, scrypt, timingSafeEqual } from 'node:crypto'
-import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { readSpaceBody } from './spaces.js'
+import { renameWithRetry } from './storage-layout.js'
 
 const derive = promisify(scrypt)
 const params = { N: 65536, r: 8, p: 2, maxmem: 96 * 1024 ** 2 }
@@ -58,7 +59,7 @@ export function createAccounts(root) {
       const temp = join(root,`${randomUUID()}.tmp`)
       try {
         await writeFile(temp,JSON.stringify(rows),{mode:0o600,flag:'wx'})
-        await rename(temp,file)
+        await renameWithRetry(temp,file)
       } finally {
         await rm(temp,{force:true})
       }
@@ -81,7 +82,18 @@ export function createAccounts(root) {
     if (!hash) return null
     const row = (await load()).find(item => item.sessions.some(s => s.hash === hash && s.expires > Date.now()))
     if (!row) return null
-    return {id:row.id,login:row.login,guest:false,account:true,accounts:true,local:false,reviewer:false}
+    return {id:row.id,login:row.login,guest:false,account:true,accounts:true,local:false,reviewer:row.reviewer===true}
+  }
+
+  // Only available to local provisioning. Public registrations never accept roles.
+  async function createReviewer(input) {
+    const {name,login,password} = credentials(input)
+    const salt = randomBytes(16).toString('hex')
+    const key = await derive(password,salt,64,params)
+    await update(rows => {
+      if (rows.some(row => row.name===name)) fail(409,'该用户名已注册')
+      rows.push({id:`account:${randomUUID()}`,name,login,salt,key:key.toString('hex'),sessions:[],reviewer:true})
+    })
   }
 
   async function route(req,res,action,user) {
@@ -95,10 +107,12 @@ export function createAccounts(root) {
       return
     }
     if (user.account) fail(409,'请先退出当前账号')
-    limit(user.id,10)
+    const client = user.id ? `id:${user.id}` : `ip:${req.socket.remoteAddress || 'unknown'}`
+    limit(`account:${client}`,10)
     const {name,login,password} = credentials(await readSpaceBody(req))
     const registering = action === 'register'
-    limit(registering ? 'register' : `login:${name}`,registering ? 12 : 6)
+    const attemptKey = `${registering ? 'register' : `login:${name}`}:${client}`
+    limit(attemptKey,registering ? 12 : 6)
     const existing = (await load()).find(item => item.name === name)
     if (registering && existing) fail(409,'该用户名已注册')
     const salt = existing?.salt ?? randomBytes(16).toString('hex')
@@ -117,8 +131,8 @@ export function createAccounts(root) {
       row.sessions = row.sessions.slice(-9)
       row.sessions.push({ hash:digest(token), expires:Date.now()+lifetime*1000 })
     })
-    if (!registering) attempts.delete(`login:${name}`)
+    if (!registering) attempts.delete(attemptKey)
     res.setHeader('Set-Cookie',cookie(token,lifetime))
   }
-  return { identity, route }
+  return { identity, route, createReviewer }
 }

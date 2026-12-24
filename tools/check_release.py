@@ -26,9 +26,15 @@ with tempfile.TemporaryDirectory(prefix='openzgca-package-') as root:
         assert 'dist/dorm/room.glb' not in package.namelist()
         assert 'dist/dorm/render.webp' in package.namelist()
         assert 'server/redact_media.py' in package.namelist()
+        assert 'server/start.js' in package.namelist()
+        assert 'server/guest.js' in package.namelist()
+        assert 'server/static.js' in package.namelist()
+        assert 'server/backup.js' in package.namelist()
+        assert 'server/storage-layout.js' in package.namelist()
         assert 'src/desk-config.js' in package.namelist()
+        assert 'src/floor-layout.js' in package.namelist()
         for path in package.namelist():
-            assert path in {'src/', 'src/desk-config.js'} or path.split('/')[0] in {
+            assert path in {'src/', 'src/desk-config.js', 'src/floor-layout.js'} or path.split('/')[0] in {
                 'dist', 'server', 'docs', 'licenses', 'README.md', 'package.json'
             }, path
             assert not any(part.startswith('.') for part in path.split('/')), path
@@ -36,6 +42,10 @@ with tempfile.TemporaryDirectory(prefix='openzgca-package-') as root:
                 content = package.read(path).lower()
                 assert b'c:\\projects\\' not in content and b'c:\\users\\' not in content, path
         package.extractall(root)
+    with ZipFile(Path(root) / 'dist' / 'templates' / 'asset-v1.zip') as kit:
+        contribute = kit.read('contribute.py')
+        assert b'def update_task(' in contribute
+        assert b'.identity.cookies' in contribute
     process, url = start(root)
     try:
         model_id, photo_id = test(root, url)

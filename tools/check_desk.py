@@ -15,8 +15,8 @@ def check(browser, base, width, height):
     errors = []
     page.on('pageerror', lambda error: errors.append(str(error)))
     page.route('**/api/**', lambda route: route.continue_() if route.request.method == 'GET' else route.abort())
-    page.set_default_timeout(45000)
-    page.goto(base + '/#desk')
+    page.set_default_timeout(90000)
+    page.goto(base + ('#desk' if '?' in base else '/#desk'))
     studio = page.locator('#deskStudio')
     ready = studio.locator('[data-submit]:enabled')
     ready.wait_for()
@@ -29,6 +29,16 @@ def check(browser, base, width, height):
 
     before = pixels()
     page.screenshot(path=Path(gettempdir()) / f'openzgca-desk-{width}.png')
+    changes = [('chairLift','8'),('backTilt','24'),('armLift','10'),('footrestSlide','32'),
+               ('monitorLift','12'),('monitorSide','-30'),('monitorDepth','12'),('monitorTilt','-18')]
+    current = before
+    for key,value in changes:
+        assert studio.locator(f'[name={key}]').is_enabled()
+        studio.locator(f'[name={key}]').fill(value)
+        changed = pixels()
+        assert min(ImageStat.Stat(ImageChops.difference(current, changed)).mean) > .03, key
+        current = changed
+    assert min(ImageStat.Stat(ImageChops.difference(before, current)).mean) > .1
     if base.startswith('https://'):
         assert studio.locator('[data-save]').inner_text() == '登录保存'
     studio.locator('[data-tab=objects]').click()
@@ -48,6 +58,11 @@ def check(browser, base, width, height):
     studio.locator('[data-finish=desktopColor]').nth(2).click()
     studio.locator('[name=chair]').uncheck()
     assert studio.locator('[name=chairAngle]').is_disabled()
+    assert studio.locator('[name=chairLift]').is_disabled()
+    assert studio.locator('[name=armLift]').is_disabled()
+    assert studio.locator('[name=footrestSlide]').is_disabled()
+    assert studio.locator('[name=monitorTilt]').is_enabled()
+    assert studio.locator('[name=monitorSide]').is_enabled()
     assert min(ImageStat.Stat(ImageChops.difference(before, pixels())).mean) > 1
     studio.locator('[data-layout=row3]').click()
     ready.wait_for()
@@ -62,7 +77,10 @@ def check(browser, base, width, height):
     nodes = json.loads(data[20:20+length])['nodes']
     assert sum(n.get('name', '').startswith('StationRoot_') for n in nodes) == 3
     assert sum(n.get('name', '').startswith('Accessory_') for n in nodes) == 5
-    assert not any(n.get('name', '').startswith('Chair_') for n in nodes)
+    names = [n.get('name', '') for n in nodes]
+    assert not any(name.startswith('Chair') for name in names)
+    assert sum(name.startswith('Carbon_Monitor') for name in names) == 3
+    assert sum(name.startswith('Silver_Monitor') for name in names) == 3
     page.reload()
     ready.wait_for()
     assert not studio.locator('[name=chair]').is_checked()

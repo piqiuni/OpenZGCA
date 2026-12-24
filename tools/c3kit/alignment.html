@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'self'; script-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'">
+<link rel="stylesheet" href="./alignment.css">
+<title>OpenZGCA · 楼层对齐</title>
+<header><strong>OpenZGCA</strong><h1 id="title"></h1><small>本机草稿</small></header>
+<main>
+  <section>
+    <canvas aria-label="楼层俯视图"></canvas>
+    <nav>
+      <button id="plus" title="放大" aria-label="放大"><i data-lucide="plus"></i></button>
+      <button id="minus" title="缩小" aria-label="缩小"><i data-lucide="minus"></i></button>
+      <button id="fit" title="楼层全景" aria-label="楼层全景"><i data-lucide="maximize"></i></button>
+      <button id="focus" title="聚焦本次模型" aria-label="聚焦本次模型"><i data-lucide="locate-fixed"></i></button>
+    </nav>
+    <footer><span>已有模型</span><span>本次模型</span>北 ↑ · 网格 1 m</footer>
+  </section>
+  <aside>
+    <h2>本次模型</h2>
+    <div class="row"><label>东向 X (m)<input type="number" id="x" step=".01"></label>
+      <label>南向 Z (m)<input type="number" id="z" step=".01"></label></div>
+    <div class="angle"><label>朝向 (°)<input type="number" id="yaw" step=".1" min="-180" max="180"></label>
+      <button id="left" title="逆时针 90°" aria-label="逆时针 90 度"><i data-lucide="rotate-ccw"></i></button>
+      <button id="right" title="顺时针 90°" aria-label="顺时针 90 度"><i data-lucide="rotate-cw"></i></button></div>
+    <input type="range" id="angle" min="-180" max="180" step=".1" aria-label="朝向">
+    <button id="reset"><i data-lucide="undo-2"></i>恢复初始位置</button>
+    <output id="status"></output>
+    <button id="save" disabled><i data-lucide="download"></i>导出位置给 Codex</button>
+    <hr><h2>同层参考</h2><small id="summary"></small><ul id="refs"></ul>
+  </aside>
+</main>
+<script src="./alignment-state.js"></script>
+<script src="./alignment-viewer.js" defer></script>
+</html>

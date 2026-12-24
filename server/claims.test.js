@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -71,6 +71,20 @@ test('public fields are validated even for reviewers and private locations stay 
     assert.equal((await call('admin', '', {...sample, ...input})).status, 400)
   }
   assert.equal((await call('admin')).claims.length, 0)
+})
+
+test('claims without a space filter list caller claims with linked task state', async t => {
+  const {root, call} = await setup(t)
+  const {claim} = await call('first', '', sample)
+  await writeFile(join(root, 'tasks.json'), JSON.stringify([
+    {id:'linked-task', claimId:claim.id, status:'review'},
+  ]))
+  const result = await call('first')
+  assert.equal(result.status, 200)
+  assert.equal(result.claims.length, 1)
+  assert.equal(result.claims[0].id, claim.id)
+  assert.equal(result.claims[0].taskId, 'linked-task')
+  assert.equal(result.claims[0].taskStatus, 'review')
 })
 
 test('only owner or reviewer can release a persisted place and make it available again', async t => {

@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto'
-import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { dormTemplate, floorShells, seedSpaces, storeys } from './space-seed.js'
 import { deskIndex } from './assets.js'
 import { redactMediaFile } from './media.js'
+import { renameWithRetry } from './storage-layout.js'
 
 const children = {
   zone: ['building', 'area'], building: ['floor', 'area'], floor: ['room', 'area'],
@@ -230,7 +231,7 @@ export function createSpaceStore(root) {
       }
     },
     // Called inside the same serialized write queue as task creation.
-    async write(id, action, body, user, images = []) {
+    async write(id, action, body, user, images = [], staged = null) {
       const { data, spaces } = await load()
       let proposal
       if (!id) {
@@ -279,15 +280,22 @@ export function createSpaceStore(root) {
           for (const image of images) {
             const key = randomUUID(), path = join(dir,key)
             pending.push(path)
-            await writeFile(path,new Uint8Array(await image.arrayBuffer()),{flag:'wx'})
-            const info = await redactMediaFile(path,image.name,image.type)
+            const prepared = staged?.get(image)
+            let info
+            if (prepared) {
+              await renameWithRetry(prepared.path,path)
+              info = prepared.redaction
+            } else {
+              await writeFile(path,new Uint8Array(await image.arrayBuffer()),{flag:'wx'})
+              info = await redactMediaFile(path,image.name,image.type)
+            }
             if (!info?.redacted || !info.exifStripped) fail(400,'照片处理失败，请使用有效的 JPG、PNG 或 WebP 图片')
             proposal.files.push({name:image.name,url:`/api/spaces/${proposal.id}/images/${key}`,
               size:info.size,redacted:true,exifStripped:true,openSource:false})
           }
         }
         await writeFile(temp, JSON.stringify(data, null, 2))
-        await rename(temp, index)
+        await renameWithRetry(temp, index)
       } catch (error) {
         await Promise.allSettled(pending.map(path => rm(path, { force: true })))
         throw error

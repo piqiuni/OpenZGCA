@@ -38,7 +38,13 @@ test('seed has unique stable IDs, valid parent order and private interiors', () 
   const unknown = spaces.get('palace-north')
   assert.equal(unknown.source, 'unknown')
   assert.match(unknown.name, /待核验/)
-  assert(!('center' in unknown || 'polygon' in unknown))
+  assert(inside(unknown.center,unknown.polygon))
+  for(const node of children('zone-nearby').filter(s=>s.source==='unknown')){
+    assert(inside(node.center,node.polygon),node.id)
+    assert(area(node.polygon)>0,node.id)
+  }
+  assert.equal(children('skyway').length,9)
+  assert.equal(spaces.get('sky-d5').elevation,8.6)
   assert(!spaces.has('c6'))
 })
 
@@ -61,9 +67,9 @@ test('reference geometry is in campus metres, with label points inside the outli
     assert(building.polygon.length >= 4, id)
   }
   assert.equal(spaces.get('tea').polygon, undefined)
-  assert.deepEqual(spaces.get('c2').polygon[0], [130.8,-142.3])
+  assert.deepEqual(spaces.get('c2').polygon[0], [133.043,-140.895])
   assert.deepEqual(spaces.get('d5').center, [-311.98312,-99.70223])
-  assert.deepEqual(spaces.get('d3').polygon[0], [-293.848,-209.15116])
+  assert.deepEqual(spaces.get('d3').polygon[0], [-294.23,-212.90516])
   assert(Math.abs(area(spaces.get('c9').polygon) - (60*34 + 9.46*24.4)) < .001)
 })
 
@@ -90,9 +96,9 @@ test('C2 follows the lobby and five repeated apartment levels, without door numb
     }
     // Sum of the twelve corridor lengths multiplied by their respective depths.
     assert(Math.abs(rooms.reduce((sum,r) => sum + area(r.polygon), 0) - 1863.0113) < .001)
-    assert.deepEqual(rooms[0].center, [90.71926,-123.0143])
-    assert.deepEqual(rooms[55].center, [139.47122,-136.67454])
-    assert.deepEqual(rooms[98].center, [159.1661,-97.64882])
+    assert.deepEqual(rooms[0].center, [92.96226,-121.6093])
+    assert.deepEqual(rooms[55].center, [141.71422,-135.26954])
+    assert.deepEqual(rooms[98].center, [161.4091,-96.24382])
     assert.deepEqual(rooms[0].polygon[1], rooms[1].polygon[0])
     assert(Math.abs(area(rooms[4].polygon) / area(rooms[0].polygon) - 1.4) < .0001)
   }

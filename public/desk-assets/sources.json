@@ -1,0 +1,151 @@
+{
+  "provider": "Poly Haven",
+  "license": "CC0 1.0 Universal",
+  "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "assets": [
+    {
+      "id": "alarm_clock_01",
+      "types": [
+        "clock"
+      ],
+      "file": "alarm_clock_01.glb",
+      "name": "Alarm Clock 01",
+      "authors": {
+        "Yann Kervran": "Rigging",
+        "James Ray Cock": "Modeling & Texturing"
+      },
+      "license": "CC0",
+      "source": "https://polyhaven.com/a/alarm_clock_01",
+      "bytes": 3016476
+    },
+    {
+      "id": "potted_plant_04",
+      "types": [
+        "cactus",
+        "succulent"
+      ],
+      "file": "potted_plant_04.glb",
+      "name": "Potted Plant 04",
+      "authors": {
+        "James Ray Cock": "All"
+      },
+      "license": "CC0",
+      "source": "https://polyhaven.com/a/potted_plant_04",
+      "bytes": 2119480
+    },
+    {
+      "id": "potted_plant_01",
+      "types": [
+        "plant"
+      ],
+      "file": "potted_plant_01.glb",
+      "name": "Potted Plant 01",
+      "authors": {
+        "Rico Cilliers": "All"
+      },
+      "license": "CC0",
+      "source": "https://polyhaven.com/a/potted_plant_01",
+      "bytes": 6321980
+    },
+    {
+      "id": "standing_picture_frame_01",
+      "types": [
+        "frame"
+      ],
+      "file": "standing_picture_frame_01.glb",
+      "name": "Standing Picture Frame 01",
+      "authors": {
+        "James Ray Cock": "All"
+      },
+      "license": "CC0",
+      "source": "https://polyhaven.com/a/standing_picture_frame_01",
+      "bytes": 683560
+    },
+    {
+      "id": "binder_notebook",
+      "types": [
+        "journal"
+      ],
+      "file": "binder_notebook.glb",
+      "name": "Binder Notebook",
+      "authors": {
+        "DaDrood": "All"
+      },
+      "license": "CC0",
+      "source": "https://polyhaven.com/a/binder_notebook",
+      "bytes": 1887996
+    },
+    {
+      "id": "gamepad",
+      "types": [
+        "console"
+      ],
+      "file": "gamepad.glb",
+      "name": "Gamepad",
+      "authors": {
+        "Josh Dean": "All"
+      },
+      "license": "CC0",
+      "source": "https://polyhaven.com/a/gamepad",
+      "bytes": 1319824
+    },
+    {
+      "id": "Camera_01",
+      "types": [
+        "camera"
+      ],
+      "file": "Camera_01.glb",
+      "name": "Camera 01",
+      "authors": {
+        "Rajil Jose Macatangay": "All"
+      },
+      "license": "CC0",
+      "source": "https://polyhaven.com/a/Camera_01",
+      "bytes": 2435964
+    },
+    {
+      "id": "tea_set_01",
+      "types": [
+        "tea"
+      ],
+      "file": "tea_set_01.glb",
+      "name": "Tea Set 01",
+      "authors": {
+        "James Ray Cock": "texturing",
+        "Rico Cilliers": "modeling",
+        "Jurita Burger": "graphic design"
+      },
+      "license": "CC0",
+      "source": "https://polyhaven.com/a/tea_set_01",
+      "bytes": 2275724
+    },
+    {
+      "id": "stationery_supplies",
+      "types": [
+        "pencils"
+      ],
+      "file": "stationery_supplies.glb",
+      "name": "Stationery Supplies",
+      "authors": {
+        "Mateusz Sadek": "All"
+      },
+      "license": "CC0",
+      "source": "https://polyhaven.com/a/stationery_supplies",
+      "bytes": 1979796
+    },
+    {
+      "id": "book_encyclopedia_set_01",
+      "types": [
+        "books"
+      ],
+      "file": "book_encyclopedia_set_01.glb",
+      "name": "Book Encyclopedia Set 01",
+      "authors": {
+        "John Malcolm": "All"
+      },
+      "license": "CC0",
+      "source": "https://polyhaven.com/a/book_encyclopedia_set_01",
+      "bytes": 3236272
+    }
+  ]
+}

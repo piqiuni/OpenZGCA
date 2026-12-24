@@ -8,7 +8,18 @@
     "build": "vite build",
     "preview": "vite preview",
     "start": "node server/start.js",
+    "start:community": "node server/start.js --mode=community",
+    "data:backup": "node server/backup.js backup",
+    "data:restore": "node server/backup.js restore",
+    "template:promote": "node tools/promote_template.mjs",
+    "test": "node --test server/*.test.js tools/*.test.js",
+    "check:start": "node tools/check_start.js",
+    "check:bundle": "node tools/check_bundle.mjs",
+    "check": "npm test && npm run build && npm run check:start && npm run check:bundle",
     "release": "node tools/release.js"
+  },
+  "engines": {
+    "node": ">=24"
   },
   "dependencies": {
     "2048-engine": "^0.1.1",
@@ -16,6 +27,8 @@
     "three": "0.180.0"
   },
   "devDependencies": {
+    "@gltf-transform/core": "4.5.1",
+    "esbuild": "0.28.2",
     "vite": "^7.3.8"
   }
 }

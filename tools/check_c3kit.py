@@ -16,6 +16,9 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 KIT = ROOT/'public'/'templates'/'c3-dorm-v1.zip'
 SCRIPTS = ['README.md','contribute.py','prepare.py','reference.py','review.py']
+ALIGNMENT = ['alignment.mjs','alignment-viewer.js','alignment.html','alignment.css',
+             'licenses/gltf-transform.txt','licenses/property-graph.txt','licenses/three.txt','licenses/lucide.txt']
+SCRIPTS = sorted(SCRIPTS + ALIGNMENT)
 SERVER = """
 import {createServer} from 'node:http'
 import {guestHandler,guestHost} from './server/guest.js'
@@ -120,7 +123,7 @@ def check(work, url):
             return response.read()
     assert all(t['id'] != receipt['id'] for t in json.loads(get('/api/tasks')))
     task = json.loads(get('/api/community/tasks'))[0]
-    assert task['id'] == receipt['id'] and task['status'] == 'review'
+    assert task['id'] == receipt['id'] and task['status'] == 'calibrate'
     assert task['spaceId'] == 'c3' and task['scope'] == 'interior' and not task['openSource']
     assert [f['name'] for f in task['files']] == list(kit.FILES[:2])
     for item in task['files']:
@@ -141,6 +144,10 @@ def check(work, url):
     prompt = general.with_suffix('.txt').read_text(encoding='utf-8')
     assert digest == json.loads(general.with_suffix('.json').read_text())['sha256']
     assert digest in prompt and 'asset-v1.zip' in prompt and 'c3-dorm' not in prompt
+    assert all(term in prompt for term in (
+        '横向四列对比拼接图','每两列为一组','左列是建模渲染图',
+        '右列是对应视频抽帧','整体俯视图','两组分别突出互补的关键结构或视角',
+        '独立于拼接图','不能只生成文件而不交付'))
     with zipfile.ZipFile(general) as archive:
         assert sorted(archive.namelist()) == SCRIPTS
         archive.extractall(work)

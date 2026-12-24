@@ -1,3 +1,8 @@
+import { c8Plan, c8Center } from '../src/maps/zgca/model/src/c8-plan.js'
+import { c5RoofOutline } from '../src/maps/zgca/model/src/c5-plan.js'
+import { regionFeatures } from '../src/maps/zgca/model/src/region-plan.js'
+import { stops } from '../src/maps/zgca/model/src/sky-plan.js'
+import { registerSpace } from '../src/maps/zgca/model/src/registration.js'
 // Snapshot of src/maps/zgca/model, in campus [x,z] metres, not geographic coordinates.
 // All outlines and labels are pending verification. Reference = model geometry;
 // template = repeated or inferred layout. Neither is an as-built survey.
@@ -57,13 +62,12 @@ const cSpaces = [
   ]),
   // tea.js models the storefront, not a complete C4 building perimeter.
   building(cZone, 'tea', 'C4 桥下茶舍', tea([4,-10])),
-  building(cZone, 'c5', 'C5', c5([30,-17]), [[0,-34],[60,-34],[60,0],[0,0]].map(c5)),
+  // C-zone roof trace preserves the visible north-west inset.
+  building(cZone, 'c5', 'C5', c5([30,-17]), c5RoofOutline.map(c5)),
   building(cZone, 'c7', 'C7', [8,-94], [
     [-15.5,-104.7],[32.5,-107.4],[51.6,-73.7],[25.6,-61.3],[14.9,-80.4],[-9.9,-76],
   ]),
-  building(cZone, 'c8', 'C8', [-57,-80], [
-    [-89.4,-95.5],[-26.7,-103.2],[-24,-74.4],[-48.1,-70.2],[-50.6,-56.3],[-76.3,-53.6],[-86.7,-61.7],
-  ]),
+  building(cZone, 'c8', 'C8', c8Center, c8Plan),
   building(cZone, 'c9', 'C9', c9([-30,-17]), [
     [-60,-34],[0,-34],[0,0],[-69.46,0],[-69.46,-24.4],[-60,-24.4],
   ].map(c9)),
@@ -151,7 +155,9 @@ const nearbySpaces = [
     rounded(rectangle(23.04,20.24),4.91).map(westPavilion).map(joy)),
   area(nearby, 'shop', '商场下沉庭院', joy([64.8,-36.35]), joyOpening.map(joy), -5.28),
   area(nearby, 'mall-lawn', '微风草坪', [428.4,220]),
-  { id:'palace-north', parentId:nearby, name:'故宫北院（待核验）', kind:'area', source:'unknown', indoor:false },
+  zone('skyway','空中天桥'),
+  ...stops.map(s=>({...area('skyway',s.id,s.name,s.center,null,s.elevation),source:'template'})),
+  ...regionFeatures.map(({id,name,kind,center,polygon})=>({id,name,kind,center,polygon,parentId:nearby,source:'unknown',indoor:false})),
 ]
 
 // c2/build.js + upper.js + rooms.js: corridor start/end in each wing's
@@ -208,10 +214,10 @@ export const floorShells = cSpaces.flatMap(building =>
     id:`${building.id}-f${i+1}`, parentId:building.id, kind:'floor', name:`${i+1} 层`,
     level:i+1, indoor:true, source:'unknown', shell:true, center:building.center,
     polygon:building.polygon,
-  })))
+  }))).map(registerSpace)
 
 export const seedSpaces = [
-  ...cSpaces, ...dSpaces, ...nearbySpaces,
+  ...cSpaces.map(registerSpace), ...dSpaces.map(registerSpace), ...nearbySpaces.map(s=>s.id==='mall-west'?registerSpace(s):s),
   ...floorShells.filter(s => s.parentId !== 'c2'),
-  ...[1,2,3,4,5,6].flatMap(floorSpaces),
+  ...[1,2,3,4,5,6].flatMap(floorSpaces).map(registerSpace),
 ]

@@ -8,4 +8,16 @@
 
 试移单个物件及其父组，隐藏环境，检查拼接边界、重复结构和回导后的层级、尺度与材质。用顶视图向我指出本次覆盖范围和留空位置。`merge.json` 仅用于本机后续合并，不加入上传文件或资产元数据。
 
-需要手动定位时，在 https://openzgca.resha.top/#align 选择目标楼层或室外，导入本机 GLB，在俯视图与三维图中拖动模型、调整朝向与高度。可同时放置多个片段，导出坐标 JSON 或合并 GLB。工具使用校园米制坐标，网页坐标 `[x,y,z]` 对应 Blender `[x,-z,y]`，`yaw` 为绕网页正 Y 轴的角度，对应 Blender 正 Z 轴。室内高度相对本层地面。楼层外轮廓仅供参考。只有用户核准后，才把所选片段的 `spaceId`、`point:[x,z]` 和 `yaw` 合入本次 `asset.json`，保留原有其他字段。高度和缩放留在本机合并记录中。合并 GLB 已含变换，不能重复应用坐标。C3 专用流程不创建 `asset.json`。
+### 室内投稿前在本机对齐
+
+确认 `asset.json` 的 `spaceId` 是实际楼层（如 `c8-f4`）。更新模型先核对既有校准和局部原点。只有能确定是同一片段且原点、朝向约定一致时，才可沿用其 `point` 与 `yaw` 作为起点。新工位不能套用整片办公区的坐标。保留原有其他字段。
+
+1. 运行 `python contribute.py inspect`，分析公共模板和已发布资产，在 `output/template-review.json` 记录复用决定。在 Blender 中编辑 `work.blend`，运行 `python contribute.py prepare` 导出 GLB 和预览。
+2. 需要本机预对齐时使用 Node.js 24，安装前先询问。运行 `python contribute.py align`，核对 `output/alignment.png` 与 `output/alignment.json` 中的楼层边界和参考位置。蓝绿色为同层公开参考，橙色为本次模型。仅有轮廓时，空白处不代表空地。
+3. 打开 `output/alignment.html` 拖动、旋转，导出位置后运行 `python contribute.py align import "文件路径"`。也可运行 `python contribute.py align move 0.5 0 -10` 向东挪半米、顺时针转 10 度。每次调整后刷新预览。
+4. 实测配准用 `python contribute.py align pairs anchors.json`。例如 `[[[0,0],[-1,1]],[[2,0],[-1,-1]]]`，每对为 GLB 局部 `[x,z]` 和校园 `[x,z]`。至少两对固定锚点，优先三对以上。单位为米，东为正 X，南为正 Z，逆时针为正角。核对拟合误差和朝向，不自动改变比例。
+5. 开始对齐后须运行 `python contribute.py align confirm` 或 `python contribute.py align defer`，按新版本码重新确认。预对齐不能代替服务端校准。上传后打开短时校准链接，确认原点、朝向、比例和高度后才进入审核；投稿人或审核员可在任务详情重新生成链接。提交的坐标不会直接覆盖已校准的公开布局。
+
+### 多片段和三维复核
+
+在 https://openzgca.resha.top/#align 选择目标楼层或室外，导入本机 GLB，在俯视图与三维图中拖动模型、调整朝向与高度。可同时放置多个片段，导出坐标 JSON 或合并 GLB。网页坐标 `[x,y,z]` 对应 Blender `[x,-z,y]`，`yaw` 为绕网页正 Y 轴的角度，对应 Blender 正 Z 轴。室内高度相对本层地面。楼层外轮廓仅供参考。多片段 JSON 不能直接作为单模型位置导入，请先核对目标片段和楼层。高度和缩放留在本机合并记录中。合并 GLB 已含变换，不能重复应用坐标。

@@ -1,4 +1,5 @@
 import { defineConfig } from 'vite'
+import { existsSync, realpathSync } from 'node:fs'
 import { resolve } from 'node:path'
 import localApi from './server/local.js'
 import { guestHandler, guestHost } from './server/guest.js'
@@ -6,7 +7,9 @@ import { guestHandler, guestHost } from './server/guest.js'
 const community = process.env.OPENZGCA_GUEST !== '0'
 function installGuest(server) {
   const { root, build } = server.config
-  server.middlewares.use(guestHandler(root,resolve(root,build.outDir)))
+  const output = resolve(root,build.outDir)
+  const dist = existsSync(output) ? realpathSync(output) : output
+  server.middlewares.use(guestHandler(root,dist))
 }
 
 const local = {
@@ -16,6 +19,7 @@ const local = {
   allowedHosts: community ? [guestHost] : [],
 }
 export default defineConfig({
+  define: { 'import.meta.env.OPENZGCA_COMMUNITY': JSON.stringify(community) },
   plugins: [community && {
     name:'openzgca-temporary-community',
     configureServer:installGuest,

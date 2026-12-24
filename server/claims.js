@@ -1,6 +1,7 @@
-import { randomUUID } from 'node:crypto'
-import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { createHash, randomBytes, randomUUID } from 'node:crypto'
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { renameWithRetry } from './storage-layout.js'
 
 function fail(status, message) {
   throw Object.assign(new Error(message), { status })
@@ -48,6 +49,7 @@ function present(row, place, user, proximity, done) {
 }
 
 export function createClaimStore(root, spaces, loadTasks) {
+  const digest = token => createHash('sha256').update(token).digest('hex')
   const file = join(root, 'claims.json')
   async function load() {
     try { return JSON.parse(await readFile(file, 'utf8')) }
@@ -61,7 +63,7 @@ export function createClaimStore(root, spaces, loadTasks) {
     const temp = join(root, `${randomUUID()}.tmp`)
     try {
       await writeFile(temp, JSON.stringify(rows, null, 2))
-      await rename(temp, file)
+      await renameWithRetry(temp, file)
     } catch (error) {
       await rm(temp, {force:true})
       throw error
@@ -77,6 +79,31 @@ export function createClaimStore(root, spaces, loadTasks) {
     return new Set((await loadTasks()).filter(t => t.claimId && t.status === 'done').map(t => t.claimId))
   }
   return {
+    async authorize(id, user) {
+      const rows = await load()
+      const row = rows.find(r => r.id === id && r.ownerId === user.id)
+      const tasks = await loadTasks()
+      const linked = tasks.find(task => task.claimId === id)
+      const receiptUpdate = Boolean(linked?.receiptHash)
+      if (!row || ((await completed()).has(id) && !receiptUpdate) ||
+          (linked && ['review','done'].includes(linked.status) && !receiptUpdate)) {
+        fail(409,'认领已失效、审核中或已完成')
+      }
+      const token = randomBytes(32).toString('hex')
+      row.grantHash = digest(token)
+      row.grantExpires = Date.now() + 30 * 86400000
+      await save(rows)
+      return token
+    },
+    async redeem(id, token, tasks) {
+      const row = (await load()).find(r => r.id === id)
+      if (!row || !/^[a-f0-9]{64}$/.test(token) || row.grantHash !== digest(token) ||
+          !(row.grantExpires > Date.now()) || tasks.some(t => t.grantHash === row.grantHash ||
+            (t.claimId === id && t.status === 'done'))) {
+        fail(409,'投稿授权已失效，请核对任务或从原认领处重新复制提示词')
+      }
+      return row
+    },
     async activeIds() {
       return new Set((await load()).map(row => row.id))
     },
@@ -87,17 +114,17 @@ export function createClaimStore(root, spaces, loadTasks) {
       const place = (await catalogue()).get(row.spaceId)
       return place ? present(row, place, user, 'same', false) : null
     },
-    async list(spaceId, user) {
+    async list(spaceId, user, all = false) {
       const places = await catalogue()
       const origin = places.get(spaceId)
       if (spaceId !== null && !origin) fail(404, '请选择公开区域或楼层')
       const done = await completed()
       const result = []
       for (const row of await load()) {
-        if (!origin && row.ownerId !== user.id) continue
+        if (!origin && !(all && user.reviewer) && row.ownerId !== user.id) continue
         const place = places.get(row.spaceId)
         if (!place) continue
-        const proximity = relation(origin, place)
+        const proximity = origin ? relation(origin, place) : 'same'
         if (proximity) result.push(present(row, place, user, proximity, done.has(row.id)))
       }
       const rank = { same:0, building:1, nearby:2 }

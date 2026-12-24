@@ -40,13 +40,21 @@ export function createAuth(root, { origin, client, secret, reviewers }, request 
   async function identity(req) {
     const sid = value(req, sessionName)
     if (!sid) return visitor
+    let session
     try {
-      const { id, login, expires } = JSON.parse(await readFile(sessionPath(sid), 'utf8'))
-      if (expires > Date.now()) return { id, login, local: false, reviewer: reviewers.has(login.toLowerCase()) }
-      await rm(sessionPath(sid), { force: true })
+      session = JSON.parse(await readFile(sessionPath(sid), 'utf8'))
     } catch (error) {
-      if (error.code !== 'ENOENT') throw error
+      if (error.code === 'ENOENT') return visitor
+      if (!(error instanceof SyntaxError)) throw error
+      await rm(sessionPath(sid), { force: true }).catch(() => {})
+      return visitor
     }
+    if (session && (typeof session.id === 'string' || Number.isSafeInteger(session.id)) &&
+        typeof session.login === 'string' &&
+        session.expires > Date.now()) {
+      return { id:session.id, login:session.login, local:false, reviewer:reviewers.has(session.login.toLowerCase()) }
+    }
+    await rm(sessionPath(sid), { force: true })
     return visitor
   }
 

@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import { createServer, request } from 'node:http'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
+import { createAccounts } from './accounts.js'
 import test from 'node:test'
 import { guestHandler, guestHost } from './guest.js'
 import { defaults, newItem } from '../src/desk-config.js'
@@ -39,6 +40,25 @@ async function fixture(t) {
 const register = '/api/account/register', login = '/api/account/login', logout = '/api/account/logout'
 const credentials = {username:'共建者_A',password:'test-only passphrase'}
 const claim = {spaceId:'c8-f4',nickname:'测试作者',name:'靠窗座位',description:'窗边第二排'}
+
+test('only a locally provisioned account can log in as a community reviewer',async t=>{
+  const {call,file,restart}=await fixture(t)
+  const guest=await call('/api/me')
+  const attempts=await call(register,guest.cookie,{...credentials,reviewer:true,role:'admin'})
+  assert.equal((await call('/api/me',attempts.cookie)).data.reviewer,false)
+  const accounts=createAccounts(dirname(file))
+  await assert.rejects(accounts.createReviewer(credentials),{status:409})
+  const reviewer={...credentials,username:'测试维护员'}
+  await accounts.createReviewer(reviewer)
+  restart()
+  const session=await call(login,guest.cookie,reviewer)
+  const me=(await call('/api/me',session.cookie)).data
+  assert.equal(me.reviewer,true)
+  assert.equal(me.local,false)
+  assert.ok((await call('/api/spaces',session.cookie)).data.desks)
+  await call(logout,session.cookie,{})
+  assert.equal((await call('/api/me',session.cookie)).data.reviewer,false)
+})
 
 test('desk designs follow the account across devices, stay private and reject stale edits', async t=>{
   const {call,restart} = await fixture(t)
