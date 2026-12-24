@@ -319,7 +319,7 @@ export function setupSpaces({ $, toast, close, tasks, locate, enterWalk, showDor
       return
     }
     id ??= current?.id
-    close()
+    close({ restore: false })
     $('campus')?.classList.remove('active')
     $('dorm')?.classList.remove('active')
     $('world')?.classList.remove('active')

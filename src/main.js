@@ -5,7 +5,7 @@ import { createElement,
   Check, ArrowLeft, Camera, ScanLine, MapPinned, FileDown, Layers, Copy, Eye, Printer, GalleryHorizontalEnd, Footprints } from 'lucide'
 import map from './maps/zgca/map.json'
 import { c8Center } from './maps/zgca/model/src/c8-plan.js'
-import { go, init, pickPoint, roomMode, stopPreview, toggleCampusWalk, stopCampusWalk } from './view/explorer.js'
+import { ensureCampus, go, init, pickPoint, roomMode, stopPreview, toggleCampusWalk, stopCampusWalk } from './view/explorer.js'
 import { setupTasks } from './tasks.js'
 import { setupClaims } from './claims.js'
 import { repairText } from './repair.js'
@@ -52,8 +52,19 @@ const printPlace = id => ({ dorm:'c3-dorm', gate:'zone-c', plaza:'c5', north:'c2
 const panel = $('panel')
 let active = home, timer, picking, start
 let viewer
-let deferViewer = false
+let viewerSceneLoaded = false
 const ensureViewer = () => viewer ??= init()
+function ensureBackdropScene() {
+  if (viewerSceneLoaded) return
+  if (!$('atlas').hidden || !$('featurePage').hidden || $('deskStudio').open ||
+      $('localAlignment').open || $('examplesDialog').open || $('printDialog').open) return
+  if (document.body.classList.contains('world-open')) return
+  if (location.hash && !/^#(?:campus|c3-dorm|c3-walk|c3-smart|c3-codex)(?:\/|\?|$)/.test(location.hash)) return
+  select(active).catch(err => {
+    console.error(err)
+    toast('场景载入失败，请稍后重试')
+  })
+}
 function syncWorkspaceState() {
   const hasFullOverlay = !$('featurePage').hidden || $('deskStudio').open || $('localAlignment').open || $('examplesDialog').open
   document.querySelector('main').inert = hasFullOverlay
@@ -73,7 +84,10 @@ async function openWorldPanel(hash = location.hash) {
         panel: $('worldPanel'),
         places: [home, ...overviewPlaces, ...map.places, ...landmarks.filter(l => l.id === 'palace-north')],
         select,
-        ensureViewer,
+        ensureViewer: async () => {
+          await ensureViewer()
+          await ensureCampus()
+        },
         openWalk: () => $('firstPerson').click(),
         openDorm: () => routeTo('#c3-walk'),
         openSmart: () => routeTo('#c3-smart'),
@@ -88,16 +102,14 @@ async function openWorldPanel(hash = location.hash) {
     })
     await worldPanelPromise
   }
-  if (active.id === 'dorm') await select(home, undefined, { keepTour: true })
+  if (!viewerSceneLoaded || active.id === 'dorm') await select(home, undefined, { keepTour: true })
   panel.hidden = true
   $('results').hidden = true
   worldPanelApi.open(hash)
   setActiveNav('world')
 }
-setFeatureCloseHandler(() => {
-  if (!deferViewer) return
-  deferViewer = false
-  ensureViewer()
+setFeatureCloseHandler(({ restore }) => {
+  if (restore) ensureBackdropScene()
 })
 const escapeHtml = value => String(value).replace(/[&<>"']/g, character => (
   { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[character]))
@@ -107,17 +119,18 @@ function toast(text) {
   $('toast').textContent = text
   timer = setTimeout(() => $('toast').hidden = true, 3300)
 }
-function close() {
-  closeFeaturePage()
+function close({ restore = true } = {}) {
+  const hadOverlay = !$('atlas').hidden || Boolean(panel.querySelector('#calibrationLoading,#calibrationBack'))
+  closeFeaturePage({ restore: false })
   hideWorldPanel()
   if (document.body.classList.contains('campus-walking')) stopCampusWalk()
-  if (!$('atlas').hidden || panel.querySelector('#calibrationLoading,#calibrationBack')) ensureViewer()
   atlas.hide()
   stopPreview()
   document.body.classList.remove('aligning')
   panel.hidden = true
   $('results').hidden = true
   setActiveNav(active.id === 'dorm' ? 'world' : 'campus')
+  if (restore && hadOverlay) ensureBackdropScene()
 }
 function show(title, html, back, overMap = false, standalone = false) {
   const activeNav = !$('atlas').hidden || $('spaces')?.classList.contains('active')
@@ -151,8 +164,12 @@ function select(p, point, options = {}) {
     panel.hidden = true
     $('results').hidden = true
   } else {
-    close()
+    close({ restore: false })
   }
+  viewerSceneLoaded = true
+  document.documentElement.classList.remove('route-non-campus')
+  document.documentElement.classList.toggle('route-room', p === dorm)
+  if (p !== dorm) ensureCampusChrome()
   if (landmarks.includes(p)) history.replaceState(null,'',location.pathname+location.search+'#campus/'+p.id)
   else if (p!==dorm && location.hash.startsWith('#campus/')) history.replaceState(null,'',location.pathname+location.search+'#campus')
   else if (p === dorm && !['#c3-smart','#c3-walk','#c3-codex'].includes(location.hash)) {
@@ -163,7 +180,7 @@ function select(p, point, options = {}) {
   $('place').textContent = p.name
   $('search').value = ''
   $('pointPin')?.remove()
-  if (point) {
+  if (point && p !== dorm) {
     const pin = document.createElement('span')
     pin.id = 'pointPin'
     pin.className = 'pin'
@@ -172,8 +189,10 @@ function select(p, point, options = {}) {
     pin.place = point
     $('pins').prepend(pin)
   }
-  for (const thumb of $('thumbs').children) thumb.classList.toggle('selected', thumb.id === `thumb-${p.id}`)
-  $(`thumb-${p.id}`)?.scrollIntoView({block:'nearest',inline:'nearest'})
+  if (campusChromeReady) {
+    for (const thumb of $('thumbs').children) thumb.classList.toggle('selected', thumb.id === `thumb-${p.id}`)
+    $(`thumb-${p.id}`)?.scrollIntoView({block:'nearest',inline:'nearest'})
+  }
   return go(point ? {...p,...point,point:true,...goOptions} : {...p,...goOptions})
 }
 function placeButton(p, parent) {
@@ -183,39 +202,47 @@ function placeButton(p, parent) {
   parent.append(b)
   return b
 }
-for (const p of [home,...overviewPlaces,...places.slice(1)]) {
-  if(p.overview){
-    const b=document.createElement('button')
-    b.id=`thumb-${p.id}`
-    b.className='overview-place'
-    b.innerHTML=`<i data-lucide="${p.icon}"></i>${p.name}`
-    b.onclick=()=>select(p)
-    $('thumbs').append(b)
-    continue
+let campusChromeReady = false
+function ensureCampusChrome() {
+  if (campusChromeReady) return
+  campusChromeReady = true
+  for (const p of [home,...overviewPlaces,...places.slice(1)]) {
+    if(p.overview){
+      const b=document.createElement('button')
+      b.id=`thumb-${p.id}`
+      b.className='overview-place'
+      b.innerHTML=`<i data-lucide="${p.icon}"></i>${p.name}`
+      b.onclick=()=>select(p)
+      $('thumbs').append(b)
+      continue
+    }
+    placeButton(p, $('thumbs')).id = `thumb-${p.id}`
+    if (p === home || p === dorm || p.id.startsWith('c2-')) continue
+    const pin = document.createElement('button')
+    pin.className = 'pin'
+    pin.place = p
+    pin.innerHTML = `<i data-lucide="map-pin"></i>${p.name}`
+    pin.onclick = () => select(p)
+    $('pins').append(pin)
   }
-  placeButton(p, $('thumbs')).id = `thumb-${p.id}`
-  if (p === home || p === dorm || p.id.startsWith('c2-')) continue
-  const pin = document.createElement('button')
-  pin.className = 'pin'
-  pin.place = p
-  pin.innerHTML = `<i data-lucide="map-pin"></i>${p.name}`
-  pin.onclick = () => select(p)
-  $('pins').append(pin)
-}
-for(const [id,name] of [['palace-north','故宫北院（估）'],['tennis','网球 / 羽毛球'],['se-1','东南建筑群'],['skyway-close','空中天桥']]){
-  const p=landmarks.find(item=>item.id===id)
-  const pin=document.createElement('button')
-  pin.className='pin region-pin'
-  pin.dataset.region=id
-  pin.hidden=true
-  pin.place=p
-  pin.textContent=name
-  pin.onclick=()=>select(p)
-  $('pins').append(pin)
+  for(const [id,name] of [['palace-north','故宫北院（估）'],['tennis','网球 / 羽毛球'],['se-1','东南建筑群'],['skyway-close','空中天桥']]){
+    const p=landmarks.find(item=>item.id===id)
+    const pin=document.createElement('button')
+    pin.className='pin region-pin'
+    pin.dataset.region=id
+    pin.hidden=true
+    pin.place=p
+    pin.textContent=name
+    pin.onclick=()=>select(p)
+    $('pins').append(pin)
+  }
+  icons($('thumbs'))
+  icons($('pins'))
 }
 const results = $('results')
 let floorPlaces=[]
 $('viewport').addEventListener('floorplaces',event=>{
+  ensureCampusChrome()
   floorPlaces=event.detail
   for (const pin of $('pins').querySelectorAll('[data-floor]')) pin.remove()
   for (const place of floorPlaces) {
@@ -230,6 +257,7 @@ $('viewport').addEventListener('floorplaces',event=>{
   if (!results.hidden) search()
 })
 function search() {
+  ensureCampusChrome()
   results.replaceChildren()
   const key = $('search').value.toLowerCase().trim()
   for(const p of landmarks) if ((key || p===c8Exterior || p.overview) && (p.name+p.id).toLowerCase().includes(key)) {
@@ -455,14 +483,14 @@ function bindWorkspaceDialogClose(dialog, triggerId) {
       setActiveNav(active.id === 'dorm' ? 'world' : 'campus')
     }
     if ($('atlas').hidden && $('featurePage').hidden && !$('deskStudio').open && !$('localAlignment').open &&
-        !$('examplesDialog').open) {
-      ensureViewer()
+        !$('examplesDialog').open && !$('printDialog').open) {
+      ensureBackdropScene()
     }
     syncWorkspaceState()
   })
 }
 async function openDesk(space,layout) {
-  closeFeaturePage()
+  closeFeaturePage({ restore: false })
   hideWorldPanel()
   stopCampusWalk()
   setActiveNav('navDesk')
@@ -479,7 +507,7 @@ async function openDesk(space,layout) {
   }
 }
 async function openAlignment(context) {
-  closeFeaturePage()
+  closeFeaturePage({ restore: false })
   hideWorldPanel()
   stopCampusWalk()
   setActiveNav('lab')
@@ -613,7 +641,6 @@ async function navigateHash(hash = location.hash) {
     return current()
   }
 
-  if (featureKeys.has(route) && !viewer) deferViewer = true
   prepareRoute(route)
 
   if (route === 'campus') {
@@ -633,10 +660,7 @@ async function navigateHash(hash = location.hash) {
   } else if (route === 'examples') {
     const examples = await getExamples()
     if (!current()) return
-    if (!viewer) {
-      await openCampus(home)
-      if (!current()) return
-    }
+    $('loading').hidden = true
     bindWorkspaceDialogClose($('examplesDialog'), 'studio')
     const opening = examples.open()
     syncWorkspaceState()
@@ -645,13 +669,19 @@ async function navigateHash(hash = location.hash) {
   } else if (route === 'print') {
     const print = await getPrint()
     if (!current()) return
-    if (!viewer || parts[1] === 'c3-dorm') {
-      await openCampus(parts[1] === 'c3-dorm' ? dorm : home)
-      if (!current()) return
-    }
+    active = parts[1] === 'c3-dorm' ? dorm : home
+    document.documentElement.classList.toggle('route-room', active === dorm)
+    document.body.classList.toggle('room', active === dorm)
+    $('loading').hidden = true
+    bindWorkspaceDialogClose($('printDialog'))
     await print.openPrint(parts[1])
     if (current()) setActiveNav(active.id === 'dorm' ? 'navDorm' : 'campus')
   } else if (route === 'c3-dorm' || route === 'c3-smart' || route === 'c3-walk' || route === 'c3-codex') {
+    document.documentElement.classList.add('route-room')
+    document.documentElement.classList.remove('route-non-campus')
+    document.body.classList.add('room')
+    $('loading').hidden = false
+    $('loading').textContent = '正在载入宿舍模型'
     if (!await openCampus(dorm)) return
     if (route === 'c3-smart' && !$('roomModes').hidden) roomMode('smart')
     else if (route === 'c3-walk' && !$('roomModes').hidden) roomMode('walk')
@@ -666,6 +696,8 @@ async function navigateHash(hash = location.hash) {
     const token = parts[1]?.match(/^[a-f0-9]{64}$/)?.[0]
     if (token) {
       setActiveNav('spaces')
+      await ensureViewer()
+      if (!current()) return
       await tasks.calibrate(token)
     } else await openCampus(home)
   } else if (featureKeys.has(route)) {

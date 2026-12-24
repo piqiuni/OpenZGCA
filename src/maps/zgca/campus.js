@@ -4,7 +4,7 @@ export function bindCampus({
   light: { renderer, scene, materials, light, prepareReflections, region, surfacesReady, loadDetailSurfaces, lite },
   geometry: { model, finish, setViewerLite },
   site: { campusSteps, wind },
-  context: { districtSteps, deferredDistrictSteps },
+  context: { districtSteps, deferredDistrictSteps, loadDeferredDistrictSteps },
   indirect: { bakeCourts },
   marks: { loadMarks },
   garden: { leafMap },
@@ -21,14 +21,16 @@ export function bindCampus({
       async function runSteps(steps) {
         for (const step of steps) {
           step()
-          if (performance.now() - lastYield > 25) {
+          if (performance.now() - lastYield > 45) {
             await yieldFrame()
             lastYield = performance.now()
           }
         }
       }
       setViewerLite?.(lite)
-      await Promise.all([lite ? surfacesReady : loadDetailSurfaces(), loadMarks()])
+      const marksReady = loadMarks()
+      if (lite) await marksReady
+      else await Promise.all([loadDetailSurfaces(), marksReady])
       materials(leafMap())
       await progress('正在搭建教学楼和庭院')
       await runSteps(campusSteps)
@@ -42,7 +44,7 @@ export function bindCampus({
       let lighting = { time: 0, season: 1 }
       light(lighting.time, lighting.season, true)
       const flagAnchor = new T.Vector3(0, 8, 12)
-      let deferredLoading, fullDistrictReady = !deferredDistrictSteps
+      let deferredLoading, fullDistrictReady = !(deferredDistrictSteps || loadDeferredDistrictSteps)
       const terrain = {
         scene,
         source: model,
@@ -63,8 +65,9 @@ export function bindCampus({
           if (fullDistrictReady) return Promise.resolve()
           if (deferredLoading) return deferredLoading
           deferredLoading = (async () => {
+            const steps = loadDeferredDistrictSteps ? await loadDeferredDistrictSteps() : deferredDistrictSteps()
             lastYield = performance.now()
-            await runSteps(deferredDistrictSteps())
+            await runSteps(steps)
             finish({ merge: true, lite })
             animations = prepareViewer(model, renderer.getContext())
             fullDistrictReady = true
@@ -94,6 +97,7 @@ export function bindCampus({
           region(camera)
         },
       }
+      if (lite) surfacesReady.then(() => terrain.redraw?.())
       if (!fullDistrictReady) setTimeout(() => terrain.ensureFullDistrict(), 80)
       return terrain
     })().catch(error => {

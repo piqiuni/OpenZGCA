@@ -313,10 +313,6 @@ export async function refreshModels(catalogue,knownRows) {
   }
   floorPlaces=floors
   if (!floors.length && activeFloor) clearFloor()
-  const scheduleIdle = window.requestIdleCallback || (fn => setTimeout(fn, 800))
-  scheduleIdle(() => {
-    for (const item of entries.slice(0,3)) prepareLayout(item.modelUrl).catch(()=>{})
-  })
   host.dispatchEvent(new CustomEvent('floorplaces',{detail:floors}))
   if (current?.floor) {
     const updated=floors.find(p=>p.id===current?.id)
@@ -429,6 +425,7 @@ export async function captureExample(point, task) {
 export async function previewModel(url, point, transform) {
   stopPreview()
   const version = previewVersion
+  if (!terrain) await loadCampus()
   if (!terrain) throw new Error('请等待校园加载完成')
   const result = await loadContribution(url)
   if (version !== previewVersion) { dispose(result); return }
@@ -441,6 +438,7 @@ export async function previewModel(url, point, transform) {
 export async function previewModelBytes(bytes, point, transform) {
   stopPreview()
   const version = previewVersion
+  if (!terrain) await loadCampus()
   if (!terrain) throw new Error('请等待校园加载完成')
   const result = await parseContribution(bytes)
   if (version !== previewVersion) { dispose(result); return }
@@ -802,6 +800,10 @@ export function roomMode(value) {
   walk?.setMode(mode)
   if (walking) walk?.lock()
   if (leaving) { restoreQuality(); reset() }
+  if (mode === 'still') {
+    const still = $('still')
+    if (!still.getAttribute('src') && still.dataset.src) still.src = still.dataset.src
+  }
   $('still').hidden = mode !== 'still'
   if (mode === 'still') $('loading').hidden = true
   $('tools').hidden = mode === 'still' || walking
@@ -837,10 +839,6 @@ export async function go(place) {
   if (activeFloor && !place.floor) clearFloor()
   campusWalk?.stop()
   current = place
-  if (place.id === 'dorm') {
-    const still = $('still')
-    if (!still.getAttribute('src') && still.dataset.src) still.src = still.dataset.src
-  }
   if (renderer && host.clientWidth > 0 && (renderer.domElement.clientWidth !== host.clientWidth || renderer.domElement.clientHeight !== host.clientHeight)) size()
   host.removeAttribute('data-scene')
   if (place.id === 'dorm' && import.meta.env.OPENZGCA_RENDER_ONLY) {
@@ -955,8 +953,13 @@ export async function init() {
       clampCampusCamera()
       redraw()
     }
-    if (current?.id !== 'dorm') await loadCampus()
   } catch (err) { error(err) }
+}
+
+export async function ensureCampus() {
+  if (!renderer) await init()
+  if (!terrain) await loadCampus()
+  return terrain
 }
 
 export async function toggleCampusWalk(options={}) {
@@ -1054,7 +1057,7 @@ async function buildCampus() {
     const {createScene} = await import('../maps/zgca/scene.js')
     terrain = await createScene(map, async msg => {
       if (current?.id !== 'dorm') $('loading').textContent = msg
-      await new Promise(resolve => setTimeout(resolve, 16))
+      await new Promise(resolve => setTimeout(resolve, 0))
     })
     terrain.redraw = () => redraw()
     terrain.scene.add(community,indoor)

@@ -225,7 +225,7 @@ const broadSize=small?1024:2048
 let broadMap=null
 const coverage={broadShadow:uniform(null),broadMatrix:uniform(new T.Matrix4()),detailOn:uniform(false)}
 const shadows=T.ShaderChunk.lights_fragment_begin.replace('getShadow( directionalShadowMap','campusShadow( directionalShadowMap')
-const SDF_SIZE=256,SDF_MIN_X=-3200,SDF_SPAN_X=6200,SDF_MIN_Z=-2600,SDF_SPAN_Z=6200
+const SDF_SIZE=128,SDF_MIN_X=-3200,SDF_SPAN_X=6200,SDF_MIN_Z=-2600,SDF_SPAN_Z=6200
 function createBoundarySdf(){
  const data=new Uint8Array(SDF_SIZE*SDF_SIZE*4)
  for(let j=0;j<SDF_SIZE;j++){

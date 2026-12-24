@@ -6,6 +6,7 @@
   <meta name="theme-color" content="#ffffff">
   <title>OpenZGCA · 北京中关村学院</title>
   <link rel="icon" href="/mark.svg">
+  <script>(()=>{const r=(location.hash||'').replace(/^#/,'').split(/[/?]/)[0]||'campus';if(['c3-dorm','c3-walk','c3-smart','c3-codex'].includes(r))document.documentElement.classList.add('route-room');else if(r!=='campus'&&r!=='world')document.documentElement.classList.add('route-non-campus')})()</script>
   <link rel="stylesheet" href="/src/style.css">
 </head>
 <body>
@@ -74,7 +75,7 @@
     <aside id="smartHome" aria-label="智能家居演示" hidden></aside>
     <div id="pins"></div>
     <img id="still" hidden alt="宿舍漫游与智能家居体验剖面渲染图" data-src="/dorm/render.webp">
-    <div id="loading" role="status">正在载入校园</div>
+    <div id="loading" role="status" hidden></div>
     <section id="finder" class="campus-only">
       <div class="surface searchbox">
         <i data-lucide="search"></i>

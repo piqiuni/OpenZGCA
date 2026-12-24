@@ -1,6 +1,5 @@
 import {at,box,outlineBlock,poly,section,span,slab,pole,batches,face} from './geometry.js'
 import {regionFeatures} from './region-plan.js'
-import {palaceNorth} from './palaceNorth.js'
 import terrain from './registered-ground.json' with {type:'json'}
 
 const customNorth=new Set(['palace-north','north-a','north-b','north-c','north-east'])
@@ -39,7 +38,6 @@ export function regionModel(raw=false){
   }
  }
  if(raw)return
- palaceNorth()
  // Replace source ribbons after generating the kerbs and markings.
  for(const [key,b] of batches)if(b.k==='road'&&!key.startsWith('Detail roads')&&!key.startsWith('Palace roads')&&!key.startsWith('Outer roads'))batches.delete(key)
  for(const [kind,color,y,points] of terrain){
