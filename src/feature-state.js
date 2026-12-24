@@ -1,5 +1,5 @@
-export const featureKeys = new Set(['studio', 'play', 'lab'])
-export const allChannelKeys = new Set(['world', 'studio', 'play', 'lab'])
+export const featureKeys = new Set(['studio', 'play', 'lab', 'print-hub'])
+export const allChannelKeys = new Set(['world', 'studio', 'play', 'lab', 'print-hub'])
 
 let closeHandler = null
 
@@ -8,13 +8,17 @@ export function setFeatureCloseHandler(handler) {
 }
 
 export function featureKeyFromHash(hash = location.hash) {
-  const key = hash.replace(/^#/, '').split('?')[0]
+  const key = hash.replace(/^#/, '').split('?')[0].split('/')[0]
   return featureKeys.has(key) ? key : ''
 }
 
 export function setActiveNav(id) {
+  const mapped = id === 'print-hub' ? 'navPrint' : id
   const buttons = document.querySelectorAll('body > header nav button')
-  for (const button of buttons) button.classList.toggle('active', button.id === id)
+  for (const button of buttons) {
+    if (button.closest('.nav-menu')) continue
+    button.classList.toggle('active', button.id === mapped)
+  }
 }
 
 export function openFeaturePage(key) {
@@ -22,7 +26,7 @@ export function openFeaturePage(key) {
   if (!root || !featureKeys.has(key)) return null
   if (root.hidden) {
     const current = document.querySelector('body > header nav button.active')?.id
-    root.dataset.returnTo = current && !allChannelKeys.has(current) ? current : 'campus'
+    root.dataset.returnTo = current && !allChannelKeys.has(current) && current !== 'navPrint' ? current : 'campus'
   }
   root.hidden = false
   document.querySelector('main').inert = true

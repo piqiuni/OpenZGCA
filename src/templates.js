@@ -57,8 +57,8 @@ function page(key, work, setup) {
   const root = openFeaturePage(key)
   if (!root) return
   if (root.childElementCount) root.dispatchEvent(new Event('featurepage-dispose'))
-  const route = location.hash.replace(/^#/, '').split('?')[0]
-  if (route !== key) history.replaceState(null, '', location.pathname + location.search + `#${key}`)
+  const baseRoute = location.hash.replace(/^#/, '').split('?')[0].split('/')[0]
+  if (baseRoute !== key) history.replaceState(null, '', location.pathname + location.search + `#${key}`)
   root.innerHTML = `<div class="fp-shell">
     <div class="fp-head">
       <div><small>${key.toUpperCase()}</small><h1>${info.name}</h1><p>${info.summary}</p></div>
@@ -896,6 +896,7 @@ function studioHub(callbacks) {
       if (key === 'examples' && !examplesLoaded) loadExamples()
     }
     tabs.forEach(b => { b.onclick = () => selectTab(b.dataset.studioTab) })
+    if (callbacks.initialTab && panels.has(callbacks.initialTab)) selectTab(callbacks.initialTab)
 
     root.querySelectorAll('[data-desk-launch]').forEach(b => {
       b.onclick = () => { closeFeaturePage(); callbacks.openDesk(undefined, b.dataset.deskLaunch) }
@@ -1110,6 +1111,7 @@ export function studio(_show, openDesk, openPrompt, improve, uploadTemplate, mod
     openSpace: extra.openSpace,
     visit: extra.visit,
     ensureViewer: extra.ensureViewer,
+    initialTab: extra.initialTab,
   })
 }
 
@@ -1160,6 +1162,7 @@ export function lab(startScan, openAlignment = () => {}, callbacks = {}) {
       for (const [k, el] of panels) el.hidden = k !== key
     }
     tabs.forEach(b => { b.onclick = () => selectTab(b.dataset.labTab) })
+    if (callbacks.initialTab && panels.has(callbacks.initialTab)) selectTab(callbacks.initialTab)
 
     root.querySelector('#labAlignLaunch').onclick = () => { closeFeaturePage(); openAlignment() }
     root.querySelector('#labScanLaunch').onclick = () => { closeFeaturePage(); startScan() }
@@ -1193,7 +1196,7 @@ function savedPlayPresets() {
   }
 }
 
-export function play() {
+export function play(initialItem = null) {
   page('play', `<div class="play-shelf" role="list" aria-label="校园游戏目录">
       ${playGames.map((g, i) => `<button type="button" role="listitem" class="play-game-card${i === 0 ? ' active' : ''}" data-play-id="${g.id}" style="--card-accent:${g.accent || '#087b67'}">
         <span class="play-card-top"><b>${g.category}</b><small>${g.source || ''}</small></span>
@@ -1508,7 +1511,12 @@ export function play() {
 
     refreshPresets()
     renderClues()
-    selectGame(playGames[0])
+    if (initialItem === 'pr') {
+      root.querySelector('#playPrGuide').click()
+    } else {
+      const target = initialItem && playGames.find(g => g.id === initialItem)
+      selectGame(target || playGames[0])
+    }
     root.addEventListener('featurepage-dispose', () => unmountActive(), { once: true })
   })
 }

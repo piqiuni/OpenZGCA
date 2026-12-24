@@ -15,17 +15,56 @@
       <div class="nav-primary" role="group" aria-label="主要导航">
         <button id="campus" class="active"><i data-lucide="map"></i>校园探索</button>
         <button id="spaces"><i data-lucide="layers"></i>共建地图<span id="tasksBadge" class="nav-badge" hidden></span></button>
+        <button id="navDesk" title="工位定制"><i data-lucide="monitor"></i>工位定制</button>
+        <button id="navDorm" title="宿舍漫游与智能家居体验"><i data-lucide="box"></i>宿舍漫游</button>
+        <button id="navPrint" title="3D 打印中心（学院 / 宿舍 / 工位）"><i data-lucide="printer"></i>3D 打印</button>
       </div>
-      <div class="nav-tools" role="group" aria-label="核心频道">
-        <button id="world" title="三维校园漫游与导览">World</button>
-        <button id="studio" title="3D 创作与模板中心">Studio</button>
-        <button id="play" title="校园游戏中心">Play</button>
-        <button id="lab" title="3D 资产质检与实验台">Lab</button>
+      <div class="nav-channels" role="group" aria-label="核心频道">
+        <div class="nav-dd" data-channel="world">
+          <button id="world" aria-haspopup="menu" aria-expanded="false" title="三维校园漫游与导览">World<i data-lucide="chevron-down" class="dd-caret"></i></button>
+          <div class="nav-menu" role="menu" hidden>
+            <button role="menuitem" data-route="#world"><span>三维导览与光照</span><small>自动飞越与昼夜季节</small></button>
+            <button role="menuitem" data-route="#campus"><span>校园全景探索</span><small>三维校园自由浏览</small></button>
+            <button role="menuitem" data-action="walk"><span>第一视角步行</span><small>地面沉浸漫步</small></button>
+            <button role="menuitem" data-route="#c3-walk"><span>宿舍漫游</span><small>C3 室内漫游体验</small></button>
+            <button role="menuitem" data-route="#c3-smart"><span>智能家居演示</span><small>联动灯光窗帘与门锁</small></button>
+            <button role="menuitem" data-route="#campus/skyway-close"><span>空中天桥全线</span><small>C–D 连廊全景视角</small></button>
+          </div>
+        </div>
+        <div class="nav-dd" data-channel="studio">
+          <button id="studio" aria-haspopup="menu" aria-expanded="false" title="3D 创作与模板中心">Studio<i data-lucide="chevron-down" class="dd-caret"></i></button>
+          <div class="nav-menu" role="menu" hidden>
+            <button role="menuitem" data-route="#desk"><span>工位定制</span><small>在线配置并一键投稿</small></button>
+            <button role="menuitem" data-route="#print-hub"><span>3D 打印中心</span><small>学院组合 · 宿舍 · 工位</small></button>
+            <button role="menuitem" data-route="#studio/templates"><span>公开模板目录</span><small>下载与二次创作</small></button>
+            <button role="menuitem" data-route="#studio/guide"><span>建模向导与任务书</span><small>直传 GLB 与 AI 提示词</small></button>
+            <button role="menuitem" data-route="#studio/examples"><span>共建示例对比</span><small>前后变化滑块展厅</small></button>
+          </div>
+        </div>
+        <div class="nav-dd" data-channel="play">
+          <button id="play" aria-haspopup="menu" aria-expanded="false" title="校园游戏中心">Play<i data-lucide="chevron-down" class="dd-caret"></i></button>
+          <div class="nav-menu" role="menu" hidden>
+            <button role="menuitem" data-route="#play/merge-2048"><span>数字叠叠 (2048)</span><small>书桌电脑同款益智</small></button>
+            <button role="menuitem" data-route="#play/star-miner"><span>星岩采集</span><small>抓钩采矿街机</small></button>
+            <button role="menuitem" data-route="#play/campus-pairs"><span>校园翻牌</span><small>地标记忆配对</small></button>
+            <button role="menuitem" data-route="#play/campus-find"><span>限时找图</span><small>按线索识别地标</small></button>
+            <button role="menuitem" data-route="#play/pr"><span>贡献新游戏 (PR)</span><small>插件注册规范</small></button>
+          </div>
+        </div>
+        <div class="nav-dd" data-channel="lab">
+          <button id="lab" aria-haspopup="menu" aria-expanded="false" title="3D 资产质检与实验台">Lab<i data-lucide="chevron-down" class="dd-caret"></i></button>
+          <div class="nav-menu" role="menu" hidden>
+            <button role="menuitem" data-route="#lab/inspector"><span>GLB 3D 质检台</span><small>线框/法线/居中贴地</small></button>
+            <button role="menuitem" data-route="#lab/align"><span>本地对齐（进阶）</span><small>楼层与坐标配准</small></button>
+            <button role="menuitem" data-route="#lab/scan"><span>单件扫描与 AI 建模</span><small>环拍规范与提交</small></button>
+          </div>
+        </div>
       </div>
     </nav>
     <button class="account" id="account" title="账户与登录" aria-label="账户与登录" disabled><i data-lucide="monitor"></i><span>连接中</span></button>
     <button id="add" class="primary"><i data-lucide="plus"></i>参与共建</button>
   </header>
+  <div id="mobileNavSheet" class="mobile-nav-sheet" hidden></div>
   <dialog id="examplesDialog" aria-labelledby="examplesTitle"></dialog>
   <dialog id="deskStudio" aria-labelledby="deskTitle"></dialog>
   <dialog id="localAlignment" aria-labelledby="localAlignTitle"></dialog>
@@ -109,6 +148,7 @@
         <div class="printMeasure">成品尺寸 · X × Y × Z<output id="printDims" for="printModel printSize"></output></div>
         <p id="printNote"></p>
         <button id="printDownload" class="primary" disabled><i data-lucide="file-down"></i>下载 STL</button>
+        <button type="button" id="openPrintHub" class="secondary"><i data-lucide="printer"></i>打开 3D 打印中心（可组合 / 宿舍 / 工位）</button>
       </form>
     </div>
   </dialog>

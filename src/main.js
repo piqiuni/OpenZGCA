@@ -159,7 +159,7 @@ function select(p, point, options = {}) {
     history.replaceState(null,'',location.pathname+location.search+'#c3-dorm')
   }
   document.body.classList.toggle('room', p === dorm)
-  setActiveNav(keepTour ? 'world' : p === dorm ? 'world' : 'campus')
+  setActiveNav(keepTour ? 'world' : p === dorm ? 'navDorm' : 'campus')
   $('place').textContent = p.name
   $('search').value = ''
   $('pointPin')?.remove()
@@ -465,16 +465,16 @@ async function openDesk(space,layout) {
   closeFeaturePage()
   hideWorldPanel()
   stopCampusWalk()
-  setActiveNav('studio')
+  setActiveNav('navDesk')
   try {
     const { openStudio } = await import('./desk-studio.js')
     const dialog = $('deskStudio')
-    bindWorkspaceDialogClose(dialog, 'studio')
+    bindWorkspaceDialogClose(dialog, 'navDesk')
     await openStudio(dialog,tasks,space,layout)
     syncWorkspaceState()
   } catch (error) {
     console.error(error)
-    setActiveNav(active.id==='dorm'?'world':'campus')
+    setActiveNav(active.id==='dorm'?'navDorm':'campus')
     toast('工位编辑器载入失败，请刷新后重试')
   }
 }
@@ -530,20 +530,30 @@ const getExamples = async () => {
   return examplesApi
 }
 const tools = {
-  lab: async () => (await import('./templates.js')).lab(tasks.scan, openAlignment, {
+  lab: async initialTab => (await import('./templates.js')).lab(tasks.scan, openAlignment, {
     openDesk,
     openPrompt,
     improve: tasks.improve,
     uploadTemplate: tasks.uploadTemplate,
     model: tasks.model,
+    initialTab,
   }),
-  play: async () => (await import('./templates.js')).play(),
-  studio: async () => (await import('./templates.js')).studio(
+  play: async initialItem => (await import('./templates.js')).play(initialItem),
+  studio: async initialTab => (await import('./templates.js')).studio(
     show, openDesk, openPrompt, tasks.improve, tasks.uploadTemplate, tasks.model, tasks.scan, openAlignment, {
       openSpace: id => atlas.open(id),
       visit: point => select(home, point),
       ensureViewer,
+      initialTab,
     }),
+  'print-hub': async initialLevel => {
+    const { openPrintHub } = await import('./print-hub.js')
+    await openPrintHub(initialLevel, {
+      openDesk,
+      openLegacyPrint: id => routeTo(`#print/${id}`),
+      tasks,
+    })
+  },
 }
 
 function closeRouteDialogs(route) {
@@ -640,7 +650,7 @@ async function navigateHash(hash = location.hash) {
       if (!current()) return
     }
     await print.openPrint(parts[1])
-    if (current()) setActiveNav(active.id === 'dorm' ? 'world' : 'campus')
+    if (current()) setActiveNav(active.id === 'dorm' ? 'navDorm' : 'campus')
   } else if (route === 'c3-dorm' || route === 'c3-smart' || route === 'c3-walk' || route === 'c3-codex') {
     if (!await openCampus(dorm)) return
     if (route === 'c3-smart' && !$('roomModes').hidden) roomMode('smart')
@@ -659,7 +669,7 @@ async function navigateHash(hash = location.hash) {
       await tasks.calibrate(token)
     } else await openCampus(home)
   } else if (featureKeys.has(route)) {
-    await tools[route]()
+    await tools[route](parts[1])
   } else {
     await openCampus(home)
   }
@@ -685,7 +695,13 @@ function runRoute(hash = location.hash) {
 
 $('brand').onclick = $('campus').onclick = () => routeTo('#campus')
 $('spaces').onclick = () => routeTo('#spaces')
-$('world').onclick = () => routeTo('#world')
+$('navDesk').onclick = () => routeTo('#desk')
+$('navDorm').onclick = () => routeTo('#c3-walk')
+$('navPrint').onclick = () => routeTo('#print-hub')
+if ($('openPrintHub')) $('openPrintHub').onclick = () => {
+  if ($('printDialog').open) $('printDialog').close()
+  routeTo('#print-hub')
+}
 $('add').onclick = () => {
   prepareRoute('spaces')
   setActiveNav('spaces')
@@ -696,6 +712,133 @@ $('add').onclick = () => {
   })
 }
 $('printIt').onclick = () => routeTo(`#print/${printPlace(active.id)}`)
-for (const name of Object.keys(tools)) $(name).onclick = () => routeTo(`#${name}`)
-window.addEventListener('hashchange', () => runRoute())
+
+// Desktop hover dropdowns + mobile bottom-sheet drawer for World / Studio / Play / Lab
+const mobileSheet = $('mobileNavSheet')
+const isTouchOrNarrow = () =>
+  window.matchMedia('(hover: none), (pointer: coarse)').matches || window.innerWidth <= 860
+let openDropdown = null
+let closeDdTimer = null
+
+function closeDropdowns() {
+  clearTimeout(closeDdTimer)
+  if (!openDropdown) return
+  const { trigger, menu } = openDropdown
+  menu.hidden = true
+  trigger.setAttribute('aria-expanded', 'false')
+  openDropdown = null
+}
+
+function positionMenu(trigger, menu) {
+  const rect = trigger.getBoundingClientRect()
+  menu.style.top = `${Math.round(rect.bottom + 4)}px`
+  menu.style.left = `${Math.round(rect.left)}px`
+  menu.hidden = false
+  const mRect = menu.getBoundingClientRect()
+  const maxLeft = window.innerWidth - mRect.width - 10
+  if (mRect.left > maxLeft) menu.style.left = `${Math.max(10, Math.round(maxLeft))}px`
+}
+
+function closeMobileSheet() {
+  if (!mobileSheet || mobileSheet.hidden) return
+  mobileSheet.hidden = true
+  mobileSheet.replaceChildren()
+}
+
+function runMenuItem(item) {
+  closeDropdowns()
+  closeMobileSheet()
+  if (item.dataset.route) return routeTo(item.dataset.route)
+  if (item.dataset.action === 'walk') {
+    if (active.id === 'dorm') return routeTo('#c3-walk')
+    return $('firstPerson').click()
+  }
+}
+
+function openMobileChannelSheet(channel, trigger, menu) {
+  closeDropdowns()
+  const title = trigger.textContent.trim()
+  const items = [...menu.querySelectorAll('button')]
+  const scrim = document.createElement('div')
+  scrim.className = 'mobile-nav-scrim'
+  scrim.onclick = closeMobileSheet
+  const drawer = document.createElement('div')
+  drawer.className = 'mobile-nav-drawer'
+  drawer.innerHTML = `<div class="mobile-nav-handle"></div>
+    <div class="mobile-nav-head"><h3>${escapeHtml(title)}</h3>
+      <button type="button" data-sheet-close aria-label="关闭菜单"><i data-lucide="x"></i></button></div>
+    <button type="button" class="mobile-nav-primary" data-sheet-home>进入 ${escapeHtml(title)} 主页 <span>→</span></button>
+    <div class="mobile-nav-list"></div>`
+  const list = drawer.querySelector('.mobile-nav-list')
+  for (const src of items) {
+    const b = document.createElement('button')
+    b.type = 'button'
+    if (src.dataset.route) b.dataset.route = src.dataset.route
+    if (src.dataset.action) b.dataset.action = src.dataset.action
+    b.innerHTML = src.innerHTML
+    b.onclick = () => runMenuItem(b)
+    list.append(b)
+  }
+  drawer.querySelector('[data-sheet-close]').onclick = closeMobileSheet
+  drawer.querySelector('[data-sheet-home]').onclick = () => {
+    closeMobileSheet()
+    routeTo(`#${channel}`)
+  }
+  mobileSheet.replaceChildren(scrim, drawer)
+  mobileSheet.hidden = false
+  icons(mobileSheet)
+}
+
+for (const dd of document.querySelectorAll('.nav-dd')) {
+  const channel = dd.dataset.channel
+  const trigger = dd.querySelector(':scope > button')
+  const menu = dd.querySelector(':scope > .nav-menu')
+  if (!trigger || !menu) continue
+
+  const openMenu = () => {
+    clearTimeout(closeDdTimer)
+    if (openDropdown && openDropdown.menu !== menu) closeDropdowns()
+    positionMenu(trigger, menu)
+    trigger.setAttribute('aria-expanded', 'true')
+    openDropdown = { trigger, menu }
+  }
+  const scheduleClose = () => {
+    clearTimeout(closeDdTimer)
+    closeDdTimer = setTimeout(closeDropdowns, 150)
+  }
+
+  dd.addEventListener('pointerenter', e => {
+    if (e.pointerType === 'mouse' && !isTouchOrNarrow()) openMenu()
+  })
+  dd.addEventListener('pointerleave', e => {
+    if (e.pointerType === 'mouse' && !isTouchOrNarrow()) scheduleClose()
+  })
+  menu.addEventListener('pointerenter', () => clearTimeout(closeDdTimer))
+  menu.addEventListener('pointerleave', e => {
+    if (e.pointerType === 'mouse') scheduleClose()
+  })
+  menu.querySelectorAll('button').forEach(btn => {
+    btn.onclick = () => runMenuItem(btn)
+  })
+  trigger.onclick = () => {
+    if (isTouchOrNarrow()) return openMobileChannelSheet(channel, trigger, menu)
+    closeDropdowns()
+    routeTo(`#${channel}`)
+  }
+}
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') {
+    closeDropdowns()
+    closeMobileSheet()
+  }
+})
+window.addEventListener('resize', () => {
+  closeDropdowns()
+  if (!isTouchOrNarrow()) closeMobileSheet()
+})
+window.addEventListener('hashchange', () => {
+  closeDropdowns()
+  closeMobileSheet()
+  runRoute()
+})
 runRoute(location.hash || '#campus')

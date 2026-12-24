@@ -76,6 +76,7 @@ export async function openStudio(dialog,tasks,space,layout) {
       </div>
       <div class="ds-actions">
         <button class="secondary" data-export><i data-lucide="download"></i>导出 GLB</button>
+        <button class="secondary" data-print-desk title="前往 3D 打印中心导出工位 STL">3D 打印</button>
         <button class="primary" data-submit>参与共建<i data-lucide="arrow-right"></i></button>
       </div>
     </div>
@@ -424,6 +425,11 @@ export async function openStudio(dialog,tasks,space,layout) {
     } finally { if (message.isConnected) lock(false) }
   }
   find('[data-export]').onclick = () => exportModel(false)
+  find('[data-print-desk]').onclick = () => {
+    try { localStorage.setItem(draftKey, JSON.stringify(snapshot())) } catch {}
+    dialog.close()
+    location.hash = '#print-hub/desk'
+  }
   find('[data-submit]').onclick = () => exportModel(true)
   find('[data-undo]').onclick = undoHistory
   find('[data-redo]').onclick = redoHistory
