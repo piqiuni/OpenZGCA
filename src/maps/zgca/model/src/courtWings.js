@@ -6,10 +6,11 @@ import {letters,outsideOpening} from './buildings.js'
 // Survey from the rotated roof image. Coordinates refer to the glazing
 // lines. Eave depth, upper panels and plant heights are photographic estimates.
 export const c7Plan=[[-15.5,-104.7],[32.5,-107.4],[51.6,-73.7],[25.6,-61.3],[14.9,-80.4],[-9.9,-76]]
-export const c8Plan=[[-89.4,-95.5],[-26.7,-103.2],[-24,-74.4],[-48.1,-70.2],[-50.6,-56.3],[-76.3,-53.6],[-86.7,-61.7]]
+import {c8Plan,c8DoorInset,c8Angle,c8Center} from './c8-plan.js'
+export {c8Plan}
 const tile='e6e1da',copper='af6c4c',cap='f1ece5',alu='595957',frame='303539',dark='353f46'
 const glazing=['425869','516679','405967','4c6274','425d67']
-const levels=[0,4.65,9.32,13.92,18.52]
+import { courtLevels as levels } from './court-levels.js'
 
 // C7's vestibule follows the central aisle, not the angle of the outer skin.
 const cs=Math.cos(-.09),sn=Math.sin(-.09)
@@ -133,12 +134,10 @@ function folded(w,white){
 }
 
 function elevation(w,id,index,portal){
- // Seen from the stair the limestone gable is broadside on the inner
- // return of C8. Its long outer flank recedes towards the sports field.
- const wing=index===3
+ const wing=id==='C7'&&index===3
  const warm=id==='C7'&&index===5
- const terrace=id==='C8'&&(index===4||index===5)
- const facing=id==='C7'?index>=2:index>0&&index<6
+ const terrace=id==='C8'&&index===2
+ const facing=id==='C7'?index>=2:index===1||index===2
  const upper=warm?'ba805f':tile
  const gap=portal===null?null:[portal-2.45,portal+2.45]
  const n=Math.max(2,Math.round((w-(wing?1.6:0))/(wing?1.39:1.596)))
@@ -297,6 +296,36 @@ function roof(x,z,a,w,d){
  })
 }
 
+// Roof zones traced in C8's local frame. Heights and equipment details are estimates.
+function c8Roof(){
+ at(...c8Center,c8Angle,()=>{
+  roofStrip([-30,-12.56],[9,-12.56],3.96)
+  roofStrip([-30,13.77],[9,13.77],2.24)
+  roofStrip([-29.95,-.58],[-19.6,-.58],6.78)
+  const coping=(x,z,w,d)=>{
+   box(x,18.78,z,w,2.04,d,'c2bcb1')
+   box(x,20.82,z,w+.08,.14,d+.08,'f3f0e9')
+  }
+  // Open service well, with a return around the court-side equipment bay.
+  for(const z of [-4.76,4.53])coping(-3.16,z,33.44,1.08)
+  for(const x of [-19.34,13.02])coping(x,-.115,1.08,8.21)
+  coping(-2,8.9,.65,7.66)
+  coping(-15.97,12.41,27.25,.64)
+  coping(-29.91,8.9,.64,7.66)
+  slab(-3.16,18.82,-.115,31.25,8.18,'b9b6ad','roof',3)
+  for(const x of [7.35,7.85])beam([x,19.03,-4.2],[x,19.03,3.99],.15,'e8e3db')
+  for(let i=0;i<3;i++){
+   const z=6.38+i*2.19
+   box(-5.61,18.8,z,5.48,1.33,1.95,'b6b7b2')
+   for(const x of [-6.84,-4.38]){
+    pole(x,20.13,z,.78,.08,'555d60',16)
+    pole(x,20.21,z,.13,.06,'c9cbc6',8)
+    for(let j=0;j<3;j++)at(x,z,PI*j/3,()=>slab(0,20.23+j*.002,0,1.45,.065,'929994'))
+   }
+  }
+ })
+}
+
 // Cut the two real slabs crossed by the return flight from the study room.
 function stairOpening(plan,y){
  let well
@@ -325,7 +354,7 @@ export function courtWings(){
    span(p,q,w=>{
     let x=null
     if(i===4&&door)x=Math.hypot(door[0]-p[0],door[1]-p[1])-w/2
-    if(i===2&&!door)x=0
+    if(i===2&&!door)x=w/2-c8DoorInset
     elevation(w,id,i,x)
     box(0,18.787,-.112,w,.502,.219,'d3d1cb')
     if(id==='C7'?i===2:i===1){
@@ -335,16 +364,12 @@ export function courtWings(){
     }
    })
   }
-  roofJoints(plan,18.79,door?-.056:-.122)
+  roofJoints(plan,18.79,door?-.056:c8Angle)
   if(door){
    roof(8.4,-94.56,-.112,29.7,8.1)
    roofStrip([-12.43,-102.19],[24.61,-104.34],3.03)
    roofStrip([-8.99,-79.63],[13.58,-83.74],3.06)
   }
-  else{
-   roof(-58.89,-84.01,-.122,32.25,9.51)
-   roofStrip([-86.34,-92.36],[-46.79,-97.23],3.42)
-   roofStrip([-83.19,-67.68],[-48.59,-72.64],3.51)
-  }
+  else c8Roof()
  }
 }

@@ -349,20 +349,25 @@ function terrace(id,outline,body,entry,style=0){
   }
  })
 }
+import {offsets} from './registration.js'
 function pavilions(){
  // Roof shapes follow the aerial image. Building numbers follow the
  // current community map, starting at the northeast corner with D1.
  section('D9')
  place(755,864,-.47,()=>pavilion(34.2,60.5,17.1,'D9',2))
  section('D4')
- place(686,713,0,()=>pavilion(34,46.5,17.1,'D4',0))
+ at(...offsets.d4,0,()=>place(686,713,0,()=>pavilion(34,46.5,17.1,'D4',0)))
  section('D3')
+ at(...offsets.d3,0,()=>{
  terrace('D3',[[648,535],[724,507],[752,556],[724,572],[724,633],[648,633]],[
   [686,584,0,34,45.5],[720,543,-.4,18,19]],1,1)
  place(686,584,PI,d3Hall)
+ })
  section('D2')
+ at(...offsets.d2,0,()=>{
  terrace('D2',[[816,444],[911,351],[950,391],[897,452],[914,491],[854,520]],[
   [883,418,-.776,58,25],[866,476,-.47,24,27]],0,2)
+ })
  section('D5')
  place(871,631,-.471,()=>{
   for(let s of [-1,1])at(27.36*s,0,0,()=>pavilion(32.8,59.6,17.1,s===1?'D5':'',1,true))
@@ -409,6 +414,7 @@ function pavilions(){
   }
  })
  section('D8')
+ at(...offsets.d8,0,()=>{
  terrace('D8',[[838,765],[904,732],[932,792],[904,878],[850,862],[836,844],[843,798]],[
   [878,777,-.465,30,27],[880,827,.28,30,35]],1,0)
  place(885,819,.28,()=>{
@@ -417,9 +423,10 @@ function pavilions(){
    slab(i*2,19.92,j*1.87,1.92,1.81,pick(['35464f','3f515f','404f55']),'glass')
   }
  })
+ })
  for(const [i,id] of ['D1','D6','D7'].entries()){
   section(id)
-  place(1056,448+i*151,PI/2,()=>pavilion(55.5,34,17.1,id,i%2?1:2))
+  at(...(id==='D6'?offsets.d6:[0,0]),0,()=>place(1056,448+i*151,PI/2,()=>pavilion(55.5,34,17.1,id,i%2?1:2)))
  }
 }
 
@@ -586,16 +593,8 @@ function landscape(){
 // radii and the two stair landings are estimates from the site imagery.
 // The shorter connection turns into the forecourt facing D5. The junction
 // is shared, including its exact end coordinates, with the continuous deck.
-const walkLevel=9.32, throughWidth=7.5, branchWidth=5.2
-const junction=point(790,446)
-const westWalk=[
- point(918,331),point(893,345),point(813,425),junction,
- point(770,461),point(752,469),point(695,487),point(663,499),
- point(645,507),point(636,518),point(633,534),point(631,627),
- point(630,715),point(629,737),point(631,753),point(636,772),
- point(647,793),point(710,900)
-]
-const hallWalk=[junction,point(811,462),point(819,477)]
+import { deck as walkLevel, westWalk, hallWalk, dLinks } from './sky-plan.js'
+const throughWidth=7.5, branchWidth=5.2, junction=hallWalk[0]
 // Align each stair with its final span so the top tread meets the full
 // deck cross-section without an open wedge below either handrail.
 function stairFoot(stations,run){
@@ -607,6 +606,14 @@ const walks=[
  {stations:westWalk,foot:stairFoot(westWalk,22.69),width:throughWidth,stair:5.2,through:true},
  {stations:hallWalk,foot:stairFoot(hallWalk,21.46),width:branchWidth,stair:4.56,through:false}
 ]
+export const dzoneWalks={
+ deck:walkLevel,
+ spans:[...walks.map(({stations,width})=>({points:stations,width})),
+   ...dLinks.map(({points,w,end})=>({points,width:w,end}))],
+ ramps:walks.map(({stations,foot,width,stair})=>({
+  from:foot,to:stations.at(-1),width:stair||width
+ })),
+}
 function underWalk(x,z,clearance){
  for(const {stations,foot,width,stair} of walks){
   for(let j=0;j<stations.length;j++){
@@ -652,6 +659,7 @@ function venueSign(){
 }
 function highline(){
  section('D high line')
+ for(const {points,w} of dLinks)for(let i=1;i<points.length;i++)bridge(points[i-1],points[i],w,walkLevel,true,false)
  for(const {stations,foot,width,stair,through} of walks){
   for(let i=1;i<stations.length;i++)bridge(stations[i-1],stations[i],width,walkLevel,true,through)
   stairs(foot,stations.at(-1),stair,0,walkLevel,true)

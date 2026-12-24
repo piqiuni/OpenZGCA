@@ -1,9 +1,10 @@
 import * as T from 'three'
+import {registered} from '../src/registration.js'
 import * as g from '../src/geometry.js'
 export const { at, span, to } = g
 export const PI = Math.PI,
-  A = [130.8, -142.3, 0.15175],
-  B = [80.9, -124.1, 1.2]
+  A = [...registered('c2',[130.8,-142.3]), 0.15175],
+  B = [...registered('c2',[80.9,-124.1]), 1.2]
 export const height = (n) => (n === 1 ? 0.082 : 4.6 + (n - 2) * 3.66)
 export const world = ([u, v, a], x, z) => [
   u + x * Math.cos(a) - z * Math.sin(a),
@@ -155,8 +156,8 @@ export function materials(texture, prefix) {
     vec2 light=texture2D(c2Field,(p.xz-vec2(72.,-160.))/128.).rg;
     vec3 n=normalize(nC2);
     float y=p.y-${(prefix === 'lobby' ? height(1) : height(3)).toFixed(3)};
-    vec2 uv=mat2(.9885,-.1512,.1512,.9885)*(p.xz-vec2(130.8,-142.3));
-    if(uv.y>34.+.55*(uv.x-4.) && uv.x<16.) uv=mat2(.362,-.932,.932,.362)*(p.xz-vec2(80.9,-124.1));
+    vec2 uv=mat2(.9885,-.1512,.1512,.9885)*(p.xz-vec2(${A[0]},${A[1]}));
+    if(uv.y>34.+.55*(uv.x-4.) && uv.x<16.) uv=mat2(.362,-.932,.932,.362)*(p.xz-vec2(${B[0]},${B[1]}));
     float soft=.53+.4*light.r+.095*dot(n,vec3(.65,.8,-.4));
     soft*=1.-.24*light.g*(1.-smoothstep(.22,1.3,y));
     soft*=.81+.19*smoothstep(0.,.48,abs(y-2.66));

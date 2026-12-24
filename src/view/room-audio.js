@@ -1,5 +1,9 @@
-import welcome from './welcome.wav?inline'
-import sleep from './sleep.wav?inline'
+import welcome from './welcome.wav'
+import sleep from './sleep.wav'
+
+const OVERLAY_SELECTOR = '#atlas:not([hidden]),#featurePage:not([hidden]),#deskStudio[open],#localAlignment[open],#examplesDialog[open],#printDialog[open]'
+const occluded = () => typeof document !== 'undefined' && (document.hidden ||
+  !!document.querySelector?.(OVERLAY_SELECTOR))
 
 // Root, third, fifth and colour tone for each bar, in MIDI pitches.
 const songs = [
@@ -9,9 +13,18 @@ const songs = [
 ]
 
 export function roomAudio() {
-  let ctx, bus, timer, voice, lastSong
+  let ctx, bus, timer, voice, lastSong, playing = false
   function volume() {
     if (bus) bus.gain.setTargetAtTime(voice ? .18 : .8,ctx.currentTime,.12)
+  }
+  function playVoice(clip) {
+    if (clip !== voice || occluded()) return
+    clip.play().catch(()=>{
+      if (voice === clip) {
+        voice = null
+        volume()
+      }
+    })
   }
   function speak(src) {
     voice?.pause()
@@ -21,7 +34,7 @@ export function roomAudio() {
       clip.onended = () => {
         if (voice === clip) { voice = null; volume() }
       }
-      clip.play().catch(clip.onended)
+      playVoice(clip)
     }
     volume()
   }
@@ -36,9 +49,15 @@ export function roomAudio() {
     tone.start(time)
     tone.stop(time+2.85)
   }
+  function resume() {
+    if (occluded() || ctx?.state !== 'suspended') return
+    const pending = ctx.resume()
+    pending?.catch?.(()=>{})
+  }
   function start() {
+    if (occluded()) return
     ctx ??= new AudioContext()
-    ctx.resume()
+    resume()
     bus = ctx.createGain()
     bus.connect(ctx.destination)
     bus.gain.value = 0
@@ -64,20 +83,55 @@ export function roomAudio() {
   }
   function stop() {
     clearTimeout(timer)
-    if (!bus) return
-    const old = bus
-    bus = null
-    old.gain.setTargetAtTime(0,ctx.currentTime,.045)
-    setTimeout(()=>old.disconnect(),300)
+    timer = null
+    if (bus) {
+      const old = bus
+      bus = null
+      old.gain.setTargetAtTime(0,ctx.currentTime,.045)
+      setTimeout(()=>old.disconnect(),300)
+    }
+    if (ctx?.state === 'running') {
+      const suspended = ctx.suspend()
+      suspended?.catch?.(()=>{})
+    }
+  }
+  function syncAudio() {
+    if (occluded()) {
+      if (bus) stop()
+      voice?.pause()
+      return
+    }
+    if (playing) {
+      if (!bus && window.AudioContext) start()
+      else resume()
+    }
+    if (voice?.paused) playVoice(voice)
+  }
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange',syncAudio)
+    document.addEventListener('openzgca-visibility',syncAudio)
   }
   return {
-    update(action,state) {
-      if (action==='home' || (action==='door' && state.door)) speak(welcome)
+    update(action,state,{arrival=false}={}) {
+      playing = !!state.speaker
+      if (arrival) speak(welcome)
       else if (action==='sleep') speak(sleep)
       else if (['away','reset','wake'].includes(action) || (action==='press' && state.autoAway)) speak()
+      else if (!state.speaker && action==='speaker') speak()
+      if (occluded()) {
+        if (bus) stop()
+        voice?.pause()
+        return
+      }
       if (!state.speaker) stop()
       else if (!bus && window.AudioContext) start()
+      else resume()
+      if (voice?.paused) playVoice(voice)
     },
-    close() { speak(); stop() },
+    close() {
+      playing = false
+      speak()
+      stop()
+    },
   }
 }

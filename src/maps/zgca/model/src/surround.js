@@ -1,4 +1,5 @@
 import {cycleShop} from './joyCycle.js'
+import {offsets} from './registration.js'
 import {joyEntry} from './joyEntry.js'
 import {joyPose,joyVoid} from './joyPlan.js'
 import {joyCourt} from './joyCourt.js'
@@ -110,12 +111,6 @@ function streetTree(x,z,h,y,type=0){
  }
  tree(x,z,u>210&&v>50?canopyHeight(x,z,h,y):h,y,type,0)
 }
-function drive(a,b,w,y){
- span(a,b,L=>{
-  slab(0,y-.008,0,L+.3,w+3.35,'d4d1ca','pave',5)
-  slab(0,y,0,L+.46,w,'adaaad','road',8)
- })
-}
 function grove(x,z,w,d,a,n){
  at(x,z,a,()=>{
   const edge=[]
@@ -137,8 +132,8 @@ function homes(){
  // bearings. Centres are inset from the roof traces to clear the road.
  for(const [x,z,w,d,n,a,b] of [
   [-91,76,35,14,12,.67,0],[-44,81,44,14,11,.67,1],[-74,132,44,14,12,.67,0],
-  [-92,179,36,14,11,.67,1],[14,94,57,14,12,.67,0],[64,117,29,14,12,.67,1],
-  [35,144,29,14,11,.67,0],[-7,154,58,15,10,.67,1],[-26,185,58,15,10,.67,1],
+  [-92,179,36,14,11,.67,1],[14,94,57,14,12,.67,0],[65.887,118.182,29,14,12,.67,1],
+  [30.874,140.102,29,14,11,.67,0],[-7,154,58,15,10,.67,1],[-21.874,188.898,58,15,10,.67,1],
   [165,183,60,16,15,.996,0],[140,207,62,15,10,.996,1],[114,230,55,15,10,.996,1],
   [92,255,54,15,10,.996,1],[71,280,54,15,10,.996,1]
  ])residence(x,z,w,d,n,a,b,true)
@@ -146,21 +141,17 @@ function homes(){
  for(const [x,z,w,d,n,a,b] of [
   [202,236,47,16,15,.996,0],[220,287,29,16,14,.996,0],[167,271,44,15,13,.996,0],
   [187,309,30,15,13,.996,0],[124,326,42,16,12,.996,0],[15,291,66,15,14,1,0],
-  [-65,253,41,14,14,1,0],[-93,275,56,15,14,1,1],[-40,313,70,15,12,1,0],
+  [-65,253,41,14,14,1,0],[-93,275,56,15,14,1,1],[-44.955,312.523,70,15,12,1,0],
   [-65,339,61,15,12,1,1]
  ])residence(x,z,w,d,n,a,b)
 
- // The internal lane bends between the two estates. The spine, the
- // junction and every external street are built by the district model.
- const route=[[-133,196],[-87,211],[-58,216],[-24,224],[8,237],[40,260]]
- for(let i=1;i<route.length;i++)drive(route[i-1],route[i],7.4,.031+i*.001)
 
  // Feicui Shuyuan, north court. Three staggered bands (5 / 4 / 5)
  // lie across the diagonal street behind D9. Heights are estimates.
  section('Feicui · north court')
  for(const [x,z,w] of [
-  [-515,-76,57],[-542,-61,57],[-570,-42,57],[-596,-23,57],[-624,-5,53],
-  [-479,-20,55],[-511,3,52],[-549,28,57],[-585,52,57],
+  [-515,-76,57],[-542,-61,57],[-570,-42,57],[-593.989,-28.308,57],[-624,-5,53],
+  [-479,-20,55],[-511,3,52],[-548.523,23.045,57],[-585,52,57],
   [-435,34,56],[-463,58,57],[-490,80,57],[-517,100,57],[-540,116,42]
  ])residence(x,z,w,14,10,.978,false)
 }
@@ -655,7 +646,8 @@ function forecourt(){
   section('Joy City · HUAWEI')
   huawei()
   section('Joy City · West pavilion')
-  luna()
+  const [dx,dz]=offsets['mall-west'],c=Math.cos(joyPose[2]),s=Math.sin(joyPose[2])
+  at(dx*c+dz*s,dz*c-dx*s,0,luna)
   joyCourt(joy)
   shopSquare()
   section('Joy City · South plaza')

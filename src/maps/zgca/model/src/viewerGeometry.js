@@ -19,6 +19,8 @@ function treadVisibility(stairs,gl){
  let activeCamera=null,active=null,confirmed=false
  const pending=[]
  for(const m of stairs){
+  if(m.userData._treadWrapped)continue
+  m.userData._treadWrapped=true
   m.renderOrder=2
   m.onBeforeRender=(renderer,scene,cam)=>{
    if(!activeCamera||cam!==activeCamera||!m.userData.checkVisibility)return

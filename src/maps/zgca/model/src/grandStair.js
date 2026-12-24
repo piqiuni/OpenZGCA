@@ -166,15 +166,19 @@ function treadMaterial(dx,dy,tag,center){
  const c=X-x,s=Z-z
  for(const id of ['beltSlope','beltFlat']){
   const m=mats[tag+id]=mats.comb.clone()
-  m.customProgramCacheKey=()=>tag+id
+  const slope=id==='beltSlope'?dy:0
+  m.customProgramCacheKey=()=>'escalator-belt'
   m.onBeforeCompile=shader=>{
    shader.uniforms.treadPhase=phase
-   const slope=id==='beltSlope'?dy:0
-   shader.vertexShader='uniform float treadPhase;\n'+shader.vertexShader.replace('#include <begin_vertex>',
-    '#include <begin_vertex>\n'+
-    'float lane=dot(position.xz-vec2('+x.toFixed(6)+','+z.toFixed(6)+'),vec2('+(-s).toFixed(8)+','+c.toFixed(8)+'));\n'+
-    'float progress=lane<0.0?treadPhase:1.0-treadPhase;\n'+
-    'transformed+=vec3('+(c*dx).toFixed(8)+','+slope.toFixed(8)+','+(s*dx).toFixed(8)+')*progress;')
+   shader.uniforms.beltOrigin={value:new T.Vector2(x,z)}
+   shader.uniforms.beltSide={value:new T.Vector2(-s,c)}
+   shader.uniforms.beltStep={value:new T.Vector3(c*dx,slope,s*dx)}
+   shader.vertexShader='uniform float treadPhase;\nuniform vec2 beltOrigin, beltSide;\nuniform vec3 beltStep;\n'+
+    shader.vertexShader.replace('#include <begin_vertex>',
+     '#include <begin_vertex>\n'+
+     'float lane=dot(position.xz-beltOrigin,beltSide);\n'+
+     'float progress=lane<0.0?treadPhase:1.0-treadPhase;\n'+
+     'transformed+=beltStep*progress;')
   }
  }
 }

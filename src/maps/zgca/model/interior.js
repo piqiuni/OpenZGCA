@@ -24,6 +24,7 @@ function inC2({ x, z, y }) {
 }
 export function install(terrain) {
   const meshes = []
+  let shown = true
   function finish(n) {
     const first = g.model.children.length
     g.finish()
@@ -107,10 +108,18 @@ export function install(terrain) {
   const update = terrain.update
   terrain.update = (time, camera) => {
     const { x, y, z } = camera.position
-    for (const [m, n] of meshes)
-      m.visible = x > 61 && x < 210 && z > -168 && z < -64 && y > height(n) - 2.6 && y < height(n) + 6.58
-    doors.show(camera.position)
-    lifts.show(camera.position)
+    if (x > 61 && x < 210 && z > -168 && z < -64 && y < 30) {
+      shown = true
+      for (const [m, n] of meshes)
+        m.visible = y > height(n) - 2.6 && y < height(n) + 6.58
+      doors.show(camera.position)
+      lifts.show(camera.position)
+    } else if (shown) {
+      for (const [m] of meshes) m.visible = false
+      doors.show(camera.position)
+      lifts.show(camera.position)
+      shown = false
+    }
     update(time, camera)
   }
   terrain.hidePin = (item, pose) =>

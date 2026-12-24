@@ -1,4 +1,4 @@
-import { createIcons, Lightbulb, LampCeiling, LampDesk, Blinds, Wind, AirVent, Speaker,
+import { createElement, Lightbulb, LampCeiling, LampDesk, Blinds, Wind, AirVent, Speaker,
   ShowerHead, DoorOpen, House, LogOut, Sunrise, Moon, RotateCcw, Thermometer, Droplets,
   Fingerprint, Zap, Bluetooth, Power } from 'lucide'
 import { createSmartScene } from './smart-scene.js'
@@ -10,6 +10,17 @@ const icon = name => `<i data-lucide="${name}"></i>`
 const scenes = [['home','house','回家'],['away','log-out','离家'],['wake','sunrise','起床'],['sleep','moon','睡眠']]
 const rules = [['autoHome','开门且双灯关闭','执行回家'],['autoAway','按下门磁按键','执行离家']]
 const commands = [['desk','打开书桌灯'],['ac','打开空调'],['curtain','合上窗帘'],['speaker','播放音乐']]
+const icons = { Lightbulb, LampCeiling, LampDesk, Blinds, Wind, AirVent, Speaker,
+  ShowerHead, DoorOpen, House, LogOut, Sunrise, Moon, RotateCcw, Thermometer, Droplets,
+  Fingerprint, Zap, Bluetooth, Power }
+
+function renderIcons(root, available) {
+  for (const placeholder of root.querySelectorAll('i[data-lucide]')) {
+    const name = placeholder.dataset.lucide.replace(/(^|-)([a-z])/g,(_,__,letter)=>letter.toUpperCase())
+    const icon = available[name]
+    if (icon) placeholder.replaceWith(createElement(icon))
+  }
+}
 
 export function setupSmartHome(scene, redraw) {
   const model = createSmartScene(scene,redraw)
@@ -53,9 +64,8 @@ export function setupSmartHome(scene, redraw) {
     .filter(id => model.anchors[id]).map(id =>
       `<button data-action="${id}" title="${devices[id][0]}" aria-label="${devices[id][0]}" hidden>
         ${icon(devices[id][1])}<span>${devices[id][2]}</span></button>`).join('')
-  createIcons({ icons:{ Lightbulb, LampCeiling, LampDesk, Blinds, Wind, AirVent, Speaker,
-    ShowerHead, DoorOpen, House, LogOut, Sunrise, Moon, RotateCcw, Thermometer, Droplets,
-    Fingerprint, Zap, Bluetooth, Power } })
+  renderIcons(panel,icons)
+  renderIcons(pins,icons)
   const status = panel.querySelector('.sh-status')
   const scroll = panel.querySelector('.sh-scroll')
   const toggles = [...panel.querySelectorAll('[aria-pressed][data-action], [role=switch]'), ...pins.children]
@@ -68,7 +78,7 @@ export function setupSmartHome(scene, redraw) {
     for (const button of toggles) {
       const id = button.dataset.action
       const on = state[id]
-      button.setAttribute(button.role === 'switch' ? 'aria-checked' : 'aria-pressed', on)
+      button.setAttribute(button.getAttribute('role') === 'switch' ? 'aria-checked' : 'aria-pressed', on)
       const sub = button.querySelector('small')
       if (sub && devices[id]) sub.textContent = on
         ? ({purifier:'最爱模式', speaker:'播放中', ac:'制冷 26 °C', heater:'1,500 W', door:'门已开', curtain:'已拉开'}[id] || '已开启')
@@ -81,9 +91,11 @@ export function setupSmartHome(scene, redraw) {
   }
 
   function act(action,arriving=false) {
+    const arrival = action === 'door' && !state.door && state.autoHome &&
+      (arriving === true || (!state.main && !state.hall))
     state = applyAction(state, action,arriving)
     render()
-    audio.update(action,state)
+    audio.update(action,state,{arrival})
     return state.message
   }
   panel.onclick = pins.onclick = event => {
@@ -115,21 +127,31 @@ export function setupSmartHome(scene, redraw) {
       }
     },
     project(camera, w, h) {
+      const portrait = globalThis.matchMedia?.('(max-width:850px) and (orientation:portrait)')?.matches ?? false
+      const landscape = globalThis.matchMedia?.('(max-height:590px) and (orientation:landscape)')?.matches ?? false
       const compact = w < 620
       const occupied = []
       const width = compact ? 38 : 80
+      const minY = portrait || landscape ? 16 : 92
+      const maxY = h - (portrait || landscape ? 68 : 12)
+      const candidates = []
       for (const pin of pins.children) {
         const v = model.anchors[pin.dataset.action].clone().project(camera)
-        const x = (1 + v.x)*w/2, y = (1 - v.y)*h/2
-        const lift = [0, 46, 92].find(offset => y-offset > 92 &&
+        candidates.push({pin,x:(1 + v.x)*w/2,y:(1 - v.y)*h/2,depth:v.z})
+      }
+      candidates.sort((a,b) => a.depth-b.depth)
+      for (const {pin,x,y,depth} of candidates) {
+        const lift = [0, 46, 92].find(offset => y-offset >= minY &&
           !occupied.some(([a,b]) => Math.abs(a-x)<width && Math.abs(b-y+offset)<44))
-        pin.hidden = Math.abs(v.z) > 1 || x < width/2 || x > w-width/2 || y > h-10 ||
-          (x > w-110 && y < 280 && !compact) || (compact && y > h-58) || lift == null
+        const topTools = !portrait && !landscape && x > w-110 && y < 280
+        pin.hidden = Math.abs(depth) > 1 || x < width/2 || x > w-width/2 || y > maxY ||
+          topTools || lift == null
         if (!pin.hidden) {
           occupied.push([x,y-lift])
           pin.style.left = `${x}px`
           pin.style.top = `${y-lift}px`
           pin.style.setProperty('--lift', `${lift}px`)
+          pin.style.zIndex = String(Math.round((10-depth)*100))
         }
       }
     },

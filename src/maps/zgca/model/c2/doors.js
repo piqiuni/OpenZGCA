@@ -37,7 +37,9 @@ export function createDoors() {
   }
   const names = { room: '宿舍门', glass: '玻璃正门', gate: '闸机门' }
   const doors = [],
-    active = new Set()
+    active = new Set(),
+    byFloor = new Map()
+  let lastNear = true
   function add(frame, n, type, half, hinge) {
     const y = height(n),
       root = mount(frame, y)
@@ -48,7 +50,7 @@ export function createDoors() {
       root.add(leaf)
       return { side, leaf }
     })
-    doors.push({
+    const door = {
       frame,
       n,
       y,
@@ -61,7 +63,11 @@ export function createDoors() {
       time: 0,
       goal: 0,
       dir: 1,
-    })
+    }
+    doors.push(door)
+    let floor = byFloor.get(n)
+    if (!floor) byFloor.set(n, (floor = []))
+    floor.push(door)
   }
   add(entrance, 1, 'glass', 1.274)
   for (const [n, [x, z, w]] of Object.entries(gateRows)) {
@@ -126,9 +132,12 @@ export function createDoors() {
   return {
     action,
     blocked(x, z, feet) {
-      for (const d of doors) {
-        if (!closeTo(d, x, z, feet, 1.92)) continue
-        if (contact(d, ...local(d.frame, x, z), d.angle)) return true
+      for (const [n, floor] of byFloor) {
+        if (!(Math.abs(feet - height(n)) < 0.63)) continue
+        for (const d of floor) {
+          if (!closeTo(d, x, z, feet, 1.92)) continue
+          if (contact(d, ...local(d.frame, x, z), d.angle)) return true
+        }
       }
       return false
     },
@@ -154,6 +163,13 @@ export function createDoors() {
       return true
     },
     show(p) {
+      if (p.x <= 61 || p.x >= 210 || p.z <= -168 || p.z >= -64 || p.y > 30) {
+        if (!lastNear) return
+        for (const d of doors) if (d.type !== 'glass') d.root.visible = false
+        lastNear = false
+        return
+      }
+      lastNear = true
       for (const d of doors)
         d.root.visible =
           d.type === 'glass' ||

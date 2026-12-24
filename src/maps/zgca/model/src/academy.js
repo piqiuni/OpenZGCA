@@ -1,6 +1,7 @@
 import {DoubleSide,MeshBasicMaterial} from 'three'
 import {at,span,section,box,plane,slab,face,pole,beam,path,block,label,text,canvas,mats,PI,tau} from './geometry.js'
 
+import {c8Door,c8Angle} from './c8-plan.js'
 // Photographic studies of 5301, the C7 assembly and the exhibition rooms.
 // Seating counts, internal routes and placement of the C8 rooms are estimates.
 // Draw every screen and exhibition board from scratch without event photos.
@@ -780,5 +781,5 @@ export function academy(foliage){
  pennant()
  at(8,-84,-.09,switchback)
  section('C8 · exhibition')
- at(-36.05,-72.3,-Math.atan2(4.2,24.1),()=>exhibition(foliage))
+ at(...c8Door,c8Angle,()=>exhibition(foliage))
 }

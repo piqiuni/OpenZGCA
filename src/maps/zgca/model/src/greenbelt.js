@@ -241,11 +241,6 @@ function outerOrchards(){
 export function greenbelt(){
  seed=2603
  walks.length=0
- horizon()
- farms()
- canal()
-
  westGarden()
  dGarden()
- outerOrchards()
 }

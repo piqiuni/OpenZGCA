@@ -30,5 +30,11 @@ export function requestRenderer() {
   renderer.shadowMap.enabled = true
   renderer.shadowMap.autoUpdate = false
   renderer.shadowMap.type = T.PCFSoftShadowMap
+  canvas.addEventListener('webglcontextlost', event => {
+    event.preventDefault()
+  })
+  canvas.addEventListener('webglcontextrestored', () => {
+    renderer.shadowMap.needsUpdate = true
+  })
   return renderer
 }

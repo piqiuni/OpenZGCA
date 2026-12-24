@@ -1,9 +1,11 @@
 .walking footer{display:none}
-.walking #viewport canvas{touch-action:none}
+.walking #viewport canvas{touch-action:none;cursor:inherit}
+.walking #viewport.look-dragging canvas{cursor:grabbing}
 #walkControls{position:absolute;inset:0;pointer-events:none;user-select:none}
 #walkControls button{pointer-events:auto;touch-action:none;background:#fffffff5;box-shadow:0 2px 9px #0b272837;border-radius:8px;min-height:42px;padding:0 13px;font-size:13px;font-weight:600}
 #walkControls button:is(:active,[aria-pressed=true]){background:var(--accent);color:white}
-.walk-stick,.walk-motion,.walk-actions,#walkControls output,#walkControls [data-bath]{position:absolute}
+#walkControls [data-freelook][aria-pressed=true]{background:var(--accent);color:white}
+.walk-stick,.walk-motion,.walk-actions,#walkControls output,.walk-interact,.walk-look-zone{position:absolute}
 .walk-stick,.walk-actions{bottom:var(--gap);gap:6px}
 .walk-stick{pointer-events:auto;touch-action:none;left:var(--gap);display:grid;place-items:center;width:114px;height:114px;background:#0b252854;border:2px solid #ffffffac;border-radius:50%;cursor:grab}
 .walk-stick b{width:44px;height:44px;border-radius:50%;background:#fffffff2;box-shadow:0 3px 7px #0b272850;pointer-events:none}
@@ -50,7 +52,11 @@
 #deskGames button:hover,#deskGames [aria-pressed=true]{color:white;background:#087b67}
 #deskGames [data-restart]{margin-left:auto}
 @media(max-width:790px){.walk-rest{top:68px;right:12px}#walkControls .walk-rest button{padding:0 9px;min-height:36px}}
-#walkControls [data-bath]{transform:translate(-50%,-50%);background:#075f54;color:white}
+.walk-interact{transform:translate(-50%,-50%);display:flex;align-items:center;gap:8px;padding:7px 12px 7px 8px;border:1px solid #ffffff55;border-radius:8px;background:#123832eb;color:white;box-shadow:0 4px 16px #0b27284a;white-space:nowrap;z-index:5;pointer-events:auto;cursor:pointer}
+.walk-interact:is(:hover,:focus-visible){outline:2px solid #ffffffb8;outline-offset:2px}
+.walk-look-zone{display:none}
+.walk-interact kbd{display:grid;place-items:center;width:28px;height:28px;border-radius:6px;background:white;color:#0a554c;box-shadow:inset 0 -2px #bfd3cf;font:700 15px/1 system-ui,sans-serif}
+.walk-interact span{font-size:13px;font-weight:650}
 #walkControls output{bottom:135px;left:50%;transform:translateX(-50%);background:#142c2de8;color:white;padding:10px 15px;border-radius:6px;width:max-content;max-width:88%;font-size:13px}
 @media(max-width:680px){
   .walk-motion{bottom:calc(var(--gap) + 96px);right:calc(var(--gap) + 49px)}

@@ -1,6 +1,7 @@
-import {at,section,box,plane,pole,span,face,beam,slab,poly,block,label,text,rnd,tint,pick,PI,tau,path,mats} from './geometry.js'
+import {at,section,box,plane,pole,span,face,beam,slab,poly,block,outlineBlock,label,text,rnd,tint,pick,PI,tau,path,mats} from './geometry.js'
 import {lite,roofJoints} from './courtDetail.js'
 import {bed,hedge,shrub,tree,shade,lamp,bench} from './garden.js'
+import {c5RoofOutline} from './c5-plan.js'
 const ivory='eee6da',limestone='dfddda',bronze='b77851',copper='cb8a5f',steel='4b4946',black='2c343a'
 const panes=['375262','405864','426176','354953','4b6172','3b5969']
 const brass=['c38b68','cf9469','b87951','d19e78','c48c63']
@@ -240,14 +241,17 @@ function terraceEnd(){
   })
  })
 }
-function roof(w,d,Y,side){
+function roof(w,d,Y,side,outline){
  const west=side<0
- slab(0,Y,-d/2,w-.36,d-.36,'fafafa','roof',9.6)
- roofJoints([[-w/2,-d],[w/2,-d],[w/2,0],[-w/2,0]],Y,0)
- for(let s of [-1,1]){
-  box(s*(w/2-.21),Y,-d/2,.35,.66,d,'c1bcb1')
-  box(0,Y,-d/2+s*(d/2-.22),w,.66,.35,'d9d2c4')
-  box(0,Y+.65,-d/2+s*(d/2-.22),w,.08,.47,'f1ece7')
+ const plan=outline||[[-w/2,-d],[w/2,-d],[w/2,0],[-w/2,0]]
+ poly(plan,Y,'fafafa','roof',0,9.6)
+ roofJoints(plan,Y,0)
+ for(let i=0;i<plan.length;i++){
+  const a=plan[i],b=plan[(i+1)%plan.length],length=Math.hypot(b[0]-a[0],b[1]-a[1])
+  at((a[0]+b[0])/2,(a[1]+b[1])/2,Math.atan2(b[1]-a[1],b[0]-a[0]),()=>{
+   box(0,Y,0,length,.66,.35,'c1bcb1')
+   box(0,Y+.65,0,length,.08,.47,'f1ece7')
+  })
  }
  // The long service enclosures are offset on the two roofs. The plant
  // groups are diagrammatic; counts and profiles are not surveyed.
@@ -304,25 +308,36 @@ function cornerReturns(w,d){
   }
  }
 }
+import {registered} from './registration.js'
 export function c5(){
  for(let s of [1,-1]){
   section(s===1?'C5-1':'C9')
   let w=60,d=34
-  at(s*12,0,-ang*s,()=>at(s*w/2,0,0,()=>{
-   if(s===1){
-    box(0,.01,-d/2,w-.34,9.23,d-.34,'433f40')
-    box(0,13.61,-d/2,w-.34,4.64,d-.34,'433f40')
-    block(0,-d/2,w+.26,d+.26,9.24)
-    block(0,-d/2,w+.26,d+.26,19.39,13.61,false)
+  at(...registered(s===1?'c5':'c9',[s*12,0]),-ang*s,()=>at(s*w/2,0,0,()=>{
+   const outline=s===1?c5RoofOutline.map(([x,z])=>[x-w/2,z]):null
+   if(outline){
+    poly(outline,9.24,'433f40','solid',9.23)
+    poly(outline,18.25,'433f40','solid',4.64)
+    outlineBlock(outline,19.39)
+    for(let i=0;i<outline.length;i++){
+     const end=outline[i],start=outline[(i+1)%outline.length]
+     const length=Math.hypot(end[0]-start[0],end[1]-start[1])
+     const angle=Math.atan2(end[1]-start[1],end[0]-start[0])
+     at((start[0]+end[0])/2,(start[1]+end[1])/2,angle,()=>{
+      mainFront(length,1,i!==4,false,i===4?1:0)
+     })
+     box(end[0],0,end[1],.35,19.1,.35,'bdb8ae')
+    }
    }else{
     box(0,.01,-d/2,w-.34,18.24,d-.34,'433f40')
     block(0,-d/2,w+.26,d+.26,19.39)
+    mainFront(w,s)
+    at(0,-d,PI,()=>mainFront(w,-s,true,false,s))
+    for(let j of [-1,1])at(j*w/2,-d/2,-j*PI/2,()=>mainFront(d,j,true,true,s))
+    cornerReturns(w,d)
+    roof(w,d,18.37,s)
    }
-   mainFront(w,s)
-   at(0,-d,PI,()=>mainFront(w,-s,true,false,s))
-   for(let j of [-1,1])at(j*w/2,-d/2,-j*PI/2,()=>mainFront(d,j,true,true,s))
-   cornerReturns(w,d)
-   roof(w,d,18.37,s)
+   if(outline)roof(w,d,18.37,s,outline)
    if(s<0)terraceEnd()
    at(-s*w/2,-d*.5,s*PI/2,()=>{
     for(let j=0;j<7;j++)box(-12+j*4,0,.31,.51,9,.51,'b88459')
@@ -343,10 +358,12 @@ export function c5(){
  section('C5 · pergola')
  for(let j=0;j<20;j++){
   let z=.3-j*1.79,w=24+z*Math.tan(ang)*2+.13
-  box(0,18.29,z,w,.71,j===0||j===19?1.6:.52,j%3?'dfc7af':'e5d2ba')
-  if(j===0||j===19)box(0,19,z,w,.112,1.72,'eedece')
+  span([-w/2,z],registered('c5',[w/2,z]),length=>{
+   box(0,18.29,0,length,.71,j===0||j===19?1.6:.52,j%3?'dfc7af':'e5d2ba')
+   if(j===0||j===19)box(0,19,0,length,.112,1.72,'eedece')
+  })
  }
- for(let s of [-1,1])at(s*12,0,-s*ang,()=>{
+ for(let s of [-1,1])at(...registered(s===1?'c5':'c9',[s*12,0]),-s*ang,()=>{
   box(.03,18.19,-17,1.48,.9,34,'efe4d5')
   box(0,8.92,-17,1.39,.7,34,'e3d5be')
  })

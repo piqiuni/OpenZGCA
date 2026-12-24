@@ -1,23 +1,83 @@
 import {avenues,atRoad,onRoad,opening,nodes} from './streetGrid.js'
-import {at,face,slab,poly,section,PI,paths,obstacles} from './geometry.js'
+import {at,face,slab,poly,section,PI,paths,obstacles,viewerLite} from './geometry.js'
 import {lamp,tree} from './garden.js'
+import {canalAxis,regionFeatures} from './region-plan.js'
+
+const banks=regionFeatures.filter(f=>f.water).map(f=>f.polygon)
+function inside(o,x,z){
+ let dx=x-o.x,dz=z-o.z
+ return Math.abs(dx*o.c+dz*o.s)<o.w+2.25&&Math.abs(dz*o.c-dx*o.s)<o.d+2.25
+}
+function indexGrid(grid,items,size){
+ for(const o of items){
+  const hx=Math.abs(o.c)*o.w+Math.abs(o.s)*o.d+2.25
+  const hz=Math.abs(o.s)*o.w+Math.abs(o.c)*o.d+2.25
+  const x0=Math.floor((o.x-hx)/size),x1=Math.floor((o.x+hx)/size)
+  const z0=Math.floor((o.z-hz)/size),z1=Math.floor((o.z+hz)/size)
+  for(let x=x0;x<=x1;x++)for(let z=z0;z<=z1;z++){
+   const key=x+','+z
+   let cell=grid.get(key)
+   if(!cell)grid.set(key,cell=[])
+   cell.push(o)
+  }
+ }
+}
+function besideWater(x,z){
+ for(const bank of banks){
+  let inside=false
+  for(const [i,[u,v]] of bank.entries()){
+   const [a,b]=bank.at(i-1)
+   if((v>z)!==(b>z)&&x<u+(a-u)*(z-v)/(b-v))inside=!inside
+  }
+  if(inside)return true
+ }
+ return canalAxis.some(([u,v],i)=>{
+  if(!i)return false
+  const [a,b]=canalAxis[i-1],dx=u-a,dz=v-b
+  const t=Math.max(0,Math.min(1,((x-a)*dx+(z-b)*dz)/(dx*dx+dz*dz)))
+  return Math.hypot(x-a-dx*t,z-b-dz*t)<10
+ })
+}
 
 const sides=[-1,1],tracks=[0,...sides]
 
+function roadHit(list,x,z,buffer=0,skip=-1){
+ for(const {rows,width,id} of list){
+  if(skip===id)continue
+  const w=width/2+buffer
+  for(const {a,c,s,l} of rows){
+   const u=x-a[0],v=z-a[1],d=u*c+v*s
+   if(d>=-buffer&&d<=l+buffer&&Math.abs(v*c-u*s)<w)return true
+  }
+ }
+ return false
+}
+function isNode(nodeList,p){
+ if(nodeList.includes(p))return true
+ const [x,z]=p
+ return nodeList.some(([u,v])=>Math.hypot(u-x,v-z)<1.2)
+}
+function isOpening(nodeList,x,z,extra=0,isExtra=false){
+ if(isExtra){
+  return nodeList.some(([u,v])=>Math.hypot(u-x,v-z)<11+extra)
+ }
+ return opening(x,z,extra)
+}
 // Each arm has one crossing. Check the full width, including both landings,
 // before placing the stop bar, median nose and break in the kerb.
-function crossings(run){
+function crossings(run,allRuns,nodeList,isExtra=false){
  const result=[]
+ const hitOther=(x,z,b)=>isExtra?roadHit(allRuns,x,z,b,run.id):onRoad(x,z,b,run.id)
  for(const row of run.rows)for(const dir of sides){
   const node=dir>0?row.a:row.b
-  if(!nodes.includes(node))continue
+  if(!isNode(nodeList,node))continue
   const start=dir>0?row.from:row.from+row.l
-  for(let d=19.6;d<row.l-3.2;d+=.25){
+  for(let d=isExtra?12:19.6;d<row.l-3.2;d+=isExtra?.5:.25){
    const t=start+dir*d
    let free=true
    for(let i=-6;i<=6;i++){
     const [x,z]=atRoad(run,t,i*run.width/12)
-    if(opening(x,z,2.5)||onRoad(x,z,3,run.id)){free=false;break}
+    if(isOpening(nodeList,x,z,isExtra?1.5:2.5,isExtra)||hitOther(x,z,isExtra?1.8:3)){free=false;break}
    }
    if(!free)continue
    const end=t+dir*3.8
@@ -28,7 +88,7 @@ function crossings(run){
  return result
 }
 
-function markings(run,{row,node,t,dir},lanes,y){
+function markings(run,{row,node,t,dir},lanes,y,allRuns=avenues){
  const h=run.width/2
  const [x,z,a]=atRoad(run,t)
  at(x,z,a+(dir>0?0:PI),()=>{
@@ -39,9 +99,11 @@ function markings(run,{row,node,t,dir},lanes,y){
  })
  // In an incoming driver's frame +X is forward and +Z is right.
  const u=-dir*row.c,v=-dir*row.s,turns=new Set()
- for(const other of avenues)for(const r of other.rows){
+ for(const other of allRuns)for(const r of other.rows){
   if(r===row)continue
-  const s=r.a===node?1:r.b===node?-1:0
+  const sameA=r.a===node||Math.hypot(r.a[0]-node[0],r.a[1]-node[1])<1.2
+  const sameB=r.b===node||Math.hypot(r.b[0]-node[0],r.b[1]-node[1])<1.2
+  const s=sameA?1:sameB?-1:0
   if(!s)continue
   turns.add(s*(u*r.c+v*r.s)>.82?0:Math.sign(s*(u*r.s-v*r.c)))
  }
@@ -101,6 +163,10 @@ function kerb(p,q,s,lo,hi,cut,h,y,pave,step){
  wall(q.point(l,top),p.point(l,top),pave,'948e87')
  if(left===lo)wall(p.point(l,top),p.point(r,top),pave,'a7a098')
  if(right===hi)wall(q.point(r,top),q.point(l,top),pave,'a7a098')
+ if(viewerLite){
+  band(p,q,inner,outer,top,'c0bcb6')
+  return
+ }
  // Infill each 14 mm joint with mortar. Split even a single joint or
  // drain grille if it straddles a bend.
  function stone(start,finish,color,d=inner,e=outer,level=top){
@@ -122,12 +188,19 @@ function kerb(p,q,s,lo,hi,cut,h,y,pave,step){
  }
 }
 
-function draw(run,vehicle){
- const {width,rows,length,id}=run,h=width*.5,y=.078+id*.004,pave=.043+id*.003
- const lanes=width>=24?3:width>=16?2:1
- const stops=crossings(run)
+function draw(run,vehicle,blockedAt,opts={}){
+ const isExtra=Boolean(opts.isExtra)
+ const tier=opts.tier||'detail'
+ const outer=tier==='outer'
+ const allRuns=opts.allRuns||avenues
+ const nodeList=opts.nodeList||nodes
+ const hitOther=(x,z,b)=>isExtra?roadHit(allRuns,x,z,b,run.id):onRoad(x,z,b,run.id)
+ const {width,rows,length,id}=run,h=width*.5,y=isExtra?(outer?.068:.076):.09,pave=isExtra?.036:.043
+ const lanes=width>=22?3:width>=14?2:1
+ const stops=outer?[]:crossings(run,allRuns,nodeList,isExtra)
  const reserved=(lo,hi)=>stops.some(c=>hi>c.lo&&lo<c.hi)
- const n=Math.ceil(length/2.28),step=length/n
+ const bayStep=isExtra?(outer?12:4.5):2.28
+ const n=Math.max(1,Math.ceil(length/bayStep)),step=length/n
  // Merge consecutive bays before tessellating. A gate can interrupt one
  // kerb independently of the other. No bay may straddle a crossing.
  const spans=[],last={}
@@ -135,11 +208,11 @@ function draw(run,vehicle){
   const lo=j*step,hi=j===n-1?length:(j+1)*step,t=(lo+hi)/2
   if(reserved(lo,hi))continue
   const [x,z]=atRoad(run,t)
-  if(opening(x,z,step/2)||onRoad(x,z,3,id))continue
+  if(!outer&&(isOpening(nodeList,x,z,step/2,isExtra)||hitOther(x,z,isExtra?2.2:3)))continue
   for(const s of tracks){
-   if(s){
+   if(s&&!outer){
     const [u,v]=atRoad(run,t,s*h)
-    if(opening(u,v,step/2)||onRoad(u,v,2,id))continue
+    if(isOpening(nodeList,u,v,step/2,isExtra)||hitOther(u,v,isExtra?1.5:2))continue
    }
    if(last[s]?.hi===lo)last[s].hi=hi
    else spans.push(last[s]={lo,hi,s})
@@ -149,12 +222,14 @@ function draw(run,vehicle){
   const p=rows[Math.max(i-1,0)],q=rows[Math.min(i,rows.length-1)]
   const f=1+p.c*q.c+p.s*q.s
   const [x,z]=i===0?p.a:p.b
+  if(f<.08)return station(i?p.from+p.l:0,x,z,-q.s,q.c)
   return station(i?p.from+p.l:0,x,z,-(p.s+q.s)/f,(p.c+q.c)/f)
  }
+ const sw=outer?1.8:2.8
  let prev=edge(0)
  rows.forEach(({a,b,c,s:sin,from,l},i)=>{
   const next=edge(i+1),end=from+l
-  const walk=band(prev,next,-h-2.8,h+2.8,pave,'dedbd5','pave')
+  const walk=band(prev,next,-h-sw,h+sw,pave,'dedbd5','pave')
   const road=band(prev,next,-h,h,y,'aaa9a9','road')
   for(const j of [0,2]){
    wall(walk[j],walk[j+1],-.08,'aba89f')
@@ -162,8 +237,8 @@ function draw(run,vehicle){
   }
   // A sharp corner at a junction is inside the unmarked area. Its long
   // mitre must not drag a stop line or a kerb back across the crosswalk.
-  const startNormal=nodes.includes(a)?{nx:-sin,nz:c}:prev
-  const endNormal=nodes.includes(b)?{nx:-sin,nz:c}:next
+  const startNormal=isNode(nodeList,a)?{nx:-sin,nz:c}:prev
+  const endNormal=isNode(nodeList,b)?{nx:-sin,nz:c}:next
   function cut(t){
    if(t===from)return prev
    if(t===end)return next
@@ -179,9 +254,10 @@ function draw(run,vehicle){
     if(width>=20)median(p,q,lo,hi,y)
     else for(const side of sides)band(p,q,side*.073,side*.163,y+.009,'dcb053','line')
     // Clip only at bends. Dashes keep their phase from the road origin.
-    for(let t=4+Math.ceil((left-5.34)/6.4)*6.4;t-1.34<right;t+=6.4){
-     if(t-1.34<lo||t+1.34>hi)continue
-     const a=Math.max(left,t-1.34),b=Math.min(right,t+1.34)
+    const dashPeriod=outer?10:6.4,dashHalf=outer?2.1:1.34
+    for(let t=4+Math.ceil((left-dashPeriod+dashHalf)/dashPeriod)*dashPeriod;t-dashHalf<right;t+=dashPeriod){
+     if(t-dashHalf<lo||t+dashHalf>hi)continue
+     const a=Math.max(left,t-dashHalf),b=Math.min(right,t+dashHalf)
      if(b-a<1e-7)continue
      for(const side of sides)for(let j=1;j<lanes;j++){
       const d=side*h*j/lanes
@@ -194,18 +270,17 @@ function draw(run,vehicle){
   }
   prev=next
  })
- for(const stop of stops)markings(run,stop,lanes,y+.009)
- for(let t=8,j=0;t<length-7;t+=13.2,j++){
+ for(const stop of stops)markings(run,stop,lanes,y+.009,allRuns)
+ if(outer)return
+ const propStep=isExtra?18:13.2
+ for(let t=8,j=0;t<length-7;t+=propStep,j++){
   const [x,z,a]=atRoad(run,t)
-  if(reserved(t-1,t+1)||opening(x,z,4)||onRoad(x,z,6,id))continue
+  if(reserved(t-1,t+1)||isOpening(nodeList,x,z,isExtra?2.5:4,isExtra)||hitOther(x,z,isExtra?3.5:6))continue
   for(const s of sides){
    const [u,v]=atRoad(run,t,s*(h+2.15))
-   if(onRoad(u,v,1.6)||opening(u,v,3))continue
-   const inside=o=>{
-    let dx=u-o.x,dz=v-o.z
-    return Math.abs(dx*o.c+dz*o.s)<o.w+2.25&&Math.abs(dz*o.c-dx*o.s)<o.d+2.25
-   }
-   if(obstacles.some(inside)||paths.some(inside))continue
+   if(roadHit(allRuns,u,v,1.6)||opening(u,v,isExtra?2:3)||besideWater(u,v))continue
+   const blocked=blockedAt?blockedAt(u,v):obstacles.some(o=>inside(o,u,v))||paths.some(o=>inside(o,u,v))
+   if(blocked)continue
    at(u,v,a+(s>0?PI:0),()=>{
     if(j%4===1)lamp(0,0,.058,7.6)
     else{
@@ -215,7 +290,7 @@ function draw(run,vehicle){
     }
    })
   }
-  if((j+id)%8===1&&!reserved(t-9,t+9)){
+  if(vehicle&&!isExtra&&(j+id)%8===1&&!reserved(t-9,t+9)){
    const s=j%3===1?1:-1
    const [u,v]=atRoad(run,t,s*h*(1-.5/lanes))
    vehicle(u,v,a+(s===1?0:PI),['d9d9d4','727b85','333942','f0f0ec','515d6a'][j%5])
@@ -224,5 +299,54 @@ function draw(run,vehicle){
 }
 export function streets(vehicle){
  section('District streets')
- for(const run of avenues)draw(run,vehicle)
+ const grid=new Map(),size=12
+ indexGrid(grid,obstacles,size)
+ indexGrid(grid,paths,size)
+ const blockedAt=(x,z)=>{
+  const cell=grid.get(Math.floor(x/size)+','+Math.floor(z/size))
+  return !!cell?.some(o=>inside(o,x,z))
+ }
+ for(const run of avenues)draw(run,vehicle,blockedAt)
+}
+export function extraStreets(specs,vehicle,sectionName='Detail roads'){
+ section(sectionName)
+ const runs=[]
+ const counts=new Map()
+ for(let idx=0;idx<specs.length;idx++){
+  const {width,points,tier='detail'}=specs[idx]
+  if(!points||points.length<2)continue
+  const clean=[points[0]]
+  for(let i=1;i<points.length;i++){
+   if(Math.hypot(points[i][0]-clean.at(-1)[0],points[i][1]-clean.at(-1)[1])>.8)clean.push(points[i])
+  }
+  if(clean.length<2)continue
+  const rows=[]
+  let length=0
+  for(let i=1;i<clean.length;i++){
+   const a=clean[i-1],b=clean[i],l=Math.hypot(b[0]-a[0],b[1]-a[1])
+   rows.push({a,b,c:(b[0]-a[0])/l,s:(b[1]-a[1])/l,l,from:length})
+   length+=l
+  }
+  if(length<4)continue
+  runs.push({width,route:clean,rows,length,id:1000+idx,tier})
+  for(const p of clean){
+   const k=Math.round(p[0]/3)+','+Math.round(p[1]/3)
+   const e=counts.get(k)||{p,n:0}
+   e.n++
+   counts.set(k,e)
+  }
+ }
+ const extraNodes=[...nodes]
+ for(const e of counts.values())if(e.n>=2)extraNodes.push(e.p)
+ const allRuns=[...avenues,...runs]
+ const grid=new Map(),size=12
+ indexGrid(grid,obstacles,size)
+ indexGrid(grid,paths,size)
+ const blockedAt=(x,z)=>{
+  const cell=grid.get(Math.floor(x/size)+','+Math.floor(z/size))
+  return !!cell?.some(o=>inside(o,x,z))
+ }
+ for(const run of runs){
+  draw(run,vehicle,blockedAt,{isExtra:true,tier:run.tier,allRuns,nodeList:extraNodes})
+ }
 }

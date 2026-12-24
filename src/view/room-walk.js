@@ -1,10 +1,18 @@
 import * as T from 'three'
-import { createIcons, ArrowUpFromLine, PersonStanding, LocateFixed, DoorOpen, Lightbulb, LampCeiling, House, LogOut, Gamepad2, Armchair, BedSingle, PackageOpen, SlidersHorizontal, LampDesk, Blinds, Wind, AirVent, Speaker, ShowerHead, Sunrise, Moon } from 'lucide'
+import { createElement, ArrowUpFromLine, PersonStanding, LocateFixed, DoorOpen, Lightbulb, LampCeiling, House, LogOut, Gamepad2, Armchair, BedSingle, PackageOpen, SlidersHorizontal, LampDesk, Blinds, Wind, AirVent, Speaker, ShowerHead, Sunrise, Moon, Crosshair } from 'lucide'
 import { devices } from './smart-state.js'
 import { createWalker } from './walker.js'
 import { roomItems } from './room-items.js'
 import { deskGames } from './desk-games.js'
 import './room-walk.css'
+
+function renderIcons(root, icons) {
+  for (const placeholder of root.querySelectorAll('i[data-lucide]')) {
+    const name = placeholder.dataset.lucide.replace(/(^|-)([a-z])/g,(_,__,letter)=>letter.toUpperCase())
+    const icon = icons[name]
+    if (icon) placeholder.replaceWith(createElement(icon))
+  }
+}
 
 // Floor plan in metres, with a small clearance around the viewer.
 export function canStand(x,z,open,entry=false) {
@@ -101,7 +109,7 @@ function bathroom(scene,avatar) {
   const light = new T.PointLight(0xfff5de,1,2.4)
   light.position.set(4.9,2.23,1.96)
   scene.add(light)
-  const target = new T.WebGLRenderTarget(384,472)
+  const target = new T.WebGLRenderTarget(256,320)
   target.texture.repeat.x = -1
   target.texture.offset.x = 1
   const reflected = new T.PerspectiveCamera(60,.606/.746,.1,12)
@@ -109,14 +117,24 @@ function bathroom(scene,avatar) {
   const mirror = new T.Mesh(new T.PlaneGeometry(.606,.746),new T.MeshBasicMaterial({map:target.texture}))
   mirror.rotation.y = Math.PI/2
   mirror.position.set(3.87,1.475,1.905)
+  mirror.visible = false
   scene.add(mirror)
   for (const sign of [-1,1]) {
     box(scene,trim,3.87,1.475+sign*.38,1.905,.026,.016,.638)
     box(scene,trim,3.87,1.475,1.905+sign*.311,.026,.75,.016)
   }
+  const direction = new T.Vector3()
+  const lastMirrorPos = new T.Vector3()
+  const lastMirrorDir = new T.Vector3()
+  let lastMirrorTime = -Infinity
   mirror.onBeforeRender = function(renderer,scene,camera) {
     const {x,y,z} = camera.position
-    if (x<3.9 || x>6.2 || z<1.12 || camera.getWorldDirection(direction).x>0) return
+    camera.getWorldDirection(direction)
+    if (x<3.9 || x>6.2 || z<1.12 || direction.x>0) return
+    const now = performance.now()
+    if (now-lastMirrorTime < 80 &&
+        camera.position.distanceToSquared(lastMirrorPos) < 1e-4 &&
+        direction.dot(lastMirrorDir) > .9999) return
     // Position the eye behind the glass and use its edges as the near plane.
     const distance = x-3.87
     reflected.position.set(3.87-distance,y,z)
@@ -130,25 +148,33 @@ function bathroom(scene,avatar) {
     try {
       renderer.setRenderTarget(target)
       renderer.render(scene,reflected)
+      lastMirrorPos.copy(camera.position)
+      lastMirrorDir.copy(direction)
+      lastMirrorTime = now
     } finally {
       renderer.setRenderTarget(previous)
       mirror.visible = true
       avatar.head.visible = visible
     }
   }
-  const direction = new T.Vector3()
-  return {door,face,light}
+  return {door,face,light,mirror}
 }
 
-export function createRoomWalk(scene,camera,host,redraw,home) {
+export function createRoomWalk(scene,camera,host,redraw,home,onViewChange=()=>{}) {
   const hall = landing(scene)
   const passable = (x,z)=>canStand(x,z,open && slideProgress>.9,home().canEnter)
   const avatar = createWalker(scene)
-  const {door,face,light} = bathroom(scene,avatar)
+  const {door,face,light,mirror} = bathroom(scene,avatar)
   host.tabIndex = -1
   const games = deskGames(scene,redraw,host,()=>{
     hud.hidden = games.active || !active
-    if (active) { resize();look();host.focus({preventScroll:true}) }
+    if (active) {
+      if (games.active) {
+        host.style.cursor = ''
+        host.classList.remove('look-dragging')
+      }
+      resize();look();host.focus({preventScroll:true})
+    }
   })
   const hud = document.createElement('div')
   hud.id = 'walkControls'
@@ -161,6 +187,7 @@ export function createRoomWalk(scene,camera,host,redraw,home) {
         `<button data-move="Key${key}" aria-pressed="false">${key}<small>${label}</small></button>`).join('')}
     </div>
     <div class="walk-motion">${button('data-view','person-standing','切换第一 / 第三人称 (V)')}
+    <button data-freelook aria-pressed="false" title="鼠标自由视角（按 Esc 退出）" aria-label="鼠标自由视角"><i data-lucide="crosshair"></i></button>
     ${button('data-jump','arrow-up-from-line','跳跃 (空格)')}</div>
     <div class="walk-actions">
     ${button('data-device="main"','lightbulb','吸顶灯','主灯')}
@@ -168,8 +195,8 @@ export function createRoomWalk(scene,camera,host,redraw,home) {
     ${button('data-device="home"','house','回家','回家')}
     ${button('data-device="away"','log-out','离家','离家')}
     ${button('data-start','locate-fixed','回到入口')}</div>
-    ${button('data-bath','door-open','卫生间门','<span>开门</span>')}
-    ${button('data-entry hidden','door-open','入户门','<span>开门</span>')}
+    <div class="walk-look-zone" aria-hidden="true"></div>
+    <div class="walk-interact" role="button" tabindex="0" hidden><kbd>F</kbd><span></span></div>
     <div class="walk-rest">
       ${button('data-rest="sit"','armchair','坐到书桌前 (C)','坐下')}
       ${button('data-rest="lie"','bed-single','躺到床上 (B)','躺卧')}
@@ -181,10 +208,13 @@ export function createRoomWalk(scene,camera,host,redraw,home) {
       ${[['home','house','回家'],['away','log-out','离家'],['wake','sunrise','起床'],['sleep','moon','睡眠']].map(([id,icon,label])=>button(`data-device="${id}"`,icon,label,label)).join('')}
       ${Object.entries(devices).map(([id,[title,icon,label]])=>button(`data-device="${id}"`,icon,title,id==='door'?'入户门':label)).join('')}
     </div><div class="item-list" hidden></div><button data-return hidden></button><output hidden></output>`
-  createIcons({icons:{ArrowUpFromLine,PersonStanding,LocateFixed,DoorOpen,Lightbulb,LampCeiling,House,LogOut,Gamepad2,Armchair,BedSingle,PackageOpen,SlidersHorizontal,LampDesk,Blinds,Wind,AirVent,Speaker,ShowerHead,Sunrise,Moon}})
-  const entry = hud.querySelector('[data-entry]')
+  renderIcons(hud,{ArrowUpFromLine,PersonStanding,LocateFixed,DoorOpen,Lightbulb,LampCeiling,House,LogOut,Gamepad2,Armchair,BedSingle,PackageOpen,SlidersHorizontal,LampDesk,Blinds,Wind,AirVent,Speaker,ShowerHead,Sunrise,Moon,Crosshair})
+  const prompt = hud.querySelector('.walk-interact')
+  const promptLabel = prompt.querySelector('span')
   const quick = hud.querySelector('[data-quick]')
   const shortcuts = hud.querySelector('.quick-home')
+  const itemList = hud.querySelector('.item-list')
+  const freelook = hud.querySelector('[data-freelook]')
   function showQuick(visible) {
     shortcuts.hidden = !visible
     quick.setAttribute('aria-expanded',String(visible))
@@ -192,10 +222,8 @@ export function createRoomWalk(scene,camera,host,redraw,home) {
   }
   quick.onclick=()=>showQuick(shortcuts.hidden)
   hud.querySelector('[data-items]').addEventListener('click',()=>showQuick(false))
-  entry.onclick=()=>gesture('door')
-  const bath = hud.querySelector('[data-bath]')
   const output = hud.querySelector('output')
-  let active = false, open = false, yaw, pitch, drag, timer, frame, last
+  let active = false, open = false, yaw, pitch, drag, timer, frame, last, currentTarget
   const keys = new Set()
   const pad = hud.querySelector('.walk-pad')
   const held = new Map()
@@ -221,7 +249,7 @@ export function createRoomWalk(scene,camera,host,redraw,home) {
   // The camera can turn independently of the body when sitting or lying down.
   function clampLook() {
     if (rest==='lie') {
-      yaw=T.MathUtils.clamp(yaw,.25,Math.PI-.25)
+      yaw=T.MathUtils.clamp(yaw,-Math.PI+.25,-.25)
       pitch=T.MathUtils.clamp(pitch,-.17,1.48)
     } else if (rest==='sit') {
       yaw=T.MathUtils.clamp(yaw,-1.34,1.34)
@@ -267,11 +295,25 @@ export function createRoomWalk(scene,camera,host,redraw,home) {
   }
   function approach(dt) {
     const {points,bed,computer} = route
-    if (player.x>7.03 && !home().canEnter) return false
-    if (player.x<=7.03 && player.z>1.12 && player.x>4.4 && slideProgress<.95) return false
+    if (player.x>7.03 && !home().canEnter) {
+      if (!home().doorOpen) {
+        route = null
+        controls()
+        message('入户门已关闭，已停止前往')
+      }
+      return false
+    }
+    if (player.x<=7.03 && player.z>1.12 && player.x>4.4 && slideProgress<.95) {
+      if (!open) {
+        route = null
+        controls()
+        message('卫生间门已关闭，已停止前往')
+      }
+      return false
+    }
     const [x,z] = points[0] || [player.x,player.z]
     const dx=x-player.x,dz=z-player.z,d=Math.hypot(dx,dz)
-    const target = d>.04 ? Math.atan2(-dx,-dz) : bed?Math.PI/2:0
+    const target = d>.04 ? Math.atan2(-dx,-dz) : bed?-Math.PI/2:0
     const angle = Math.atan2(Math.sin(target-yaw),Math.cos(target-yaw))
     yaw += angle*Math.min(1,dt*9)
     pitch += ((bed && !points.length ? .48 : -.2)-pitch)*Math.min(1,dt*7)
@@ -302,8 +344,8 @@ export function createRoomWalk(scene,camera,host,redraw,home) {
   let third = false, height = 0, speedY = 0, phase = 0, reach = 0, stickId, center
   const aliases = {ArrowUp:'KeyW',ArrowDown:'KeyS',ShiftRight:'ShiftLeft'}
   function resize() {
-    const horizontal = 91 * Math.PI/180
-    camera.fov = T.MathUtils.clamp(T.MathUtils.radToDeg(2*Math.atan(Math.tan(horizontal/2)/camera.aspect)),53,71)
+    const horizontal = 105 * Math.PI/180
+    camera.fov = T.MathUtils.clamp(T.MathUtils.radToDeg(2*Math.atan(Math.tan(horizontal/2)/camera.aspect)),62,80)
     if (games.active) camera.fov = T.MathUtils.radToDeg(2*Math.atan(Math.max(.215,.29/camera.aspect)/.59))
     camera.updateProjectionMatrix()
   }
@@ -337,23 +379,28 @@ export function createRoomWalk(scene,camera,host,redraw,home) {
     const s=T.MathUtils.smoothstep(sit,0,1), l=T.MathUtils.smoothstep(lie,0,1)
     avatar.root.position.y = height-.35*s-.39*crouch+.69*l
     avatar.root.position.z -= .09*s
-    avatar.root.rotation.set((l-prone)*Math.PI/2,l?Math.PI/2:s?0:yaw,0,'YXZ')
-    if (l) avatar.root.position.lerp(new T.Vector3(.92,.69,1.98),l)
+    avatar.root.rotation.set((l-prone)*Math.PI/2,l?-Math.PI/2:s?0:yaw,0,'YXZ')
+    if (l) avatar.root.position.lerp(new T.Vector3(2.48,.69,1.98),l)
     if (prone) {
       avatar.root.translateY(-1.25*prone)
       avatar.root.position.y = .18*prone
     }
     camera.position.copy(player)
-    camera.position.z += .88*l-.09*s
-    camera.position.y = 1.59 + height-.35*s-.75*l-.46*crouch-1.29*prone
+    camera.position.z -= .09*s
+    const eyeY = 1.59 + height-.35*s-.46*crouch-1.29*prone
+    camera.position.set(
+      T.MathUtils.lerp(camera.position.x,1.02,l),
+      T.MathUtils.lerp(eyeY,.91,l),
+      T.MathUtils.lerp(camera.position.z,1.98,l),
+    )
     camera.rotation.set(pitch,yaw,0,'YXZ')
     avatar.root.visible = true
     let first = true
     if (third && rest) {
       first = false
-      if (lying) camera.position.set(1.8,2.31,1.16)
+      if (lying) camera.position.set(1.72,2.35,.55)
       else camera.position.set(3.37,1.84,1.18)
-      camera.lookAt(lying ? 1.8 : 2.33,lying ? .63 : .96,lying ? 1.98 : .7)
+      camera.lookAt(lying ? 1.72 : 2.33,lying ? .63 : .96,lying ? 1.98 : .7)
     } else if (third) {
       // Pull the camera forward before it can cross a wall in the narrow corridor.
       const dx = Math.sin(yaw), dz = Math.cos(yaw)
@@ -366,7 +413,8 @@ export function createRoomWalk(scene,camera,host,redraw,home) {
       if (!first) {
         camera.position.x += distance*dx
         camera.position.z += distance*dz
-        camera.position.y = Math.min(2.29,1.59+height+distance*.38)
+        const eye = 1.59-.35*s-.46*crouch-1.29*prone
+        camera.position.y = Math.max(.2,Math.min(2.29,eye+height+distance*.38))
         camera.rotation.x = pitch - Math.min(.51,distance*.53)
       }
     }
@@ -397,6 +445,9 @@ export function createRoomWalk(scene,camera,host,redraw,home) {
     route = null
     low = rest = ''
     sit = lie = crouch = prone = 0
+    third = false
+    view.setAttribute('aria-pressed','false')
+    onViewChange(true)
     controls()
     yaw = Math.PI/2
     pitch = -.28
@@ -410,8 +461,6 @@ export function createRoomWalk(scene,camera,host,redraw,home) {
     const {x,z} = player
     if (open && z > 1.12 && z < 1.61 && x > 4.63 && x < 5.4) return message('请先离开门口')
     open = !open
-    bath.querySelector('span').textContent = open ? '关门' : '开门'
-    bath.setAttribute('aria-pressed',open)
     gesture()
   }
   function gesture(action) {
@@ -428,11 +477,19 @@ export function createRoomWalk(scene,camera,host,redraw,home) {
   function switchView() {
     third = !third
     view.setAttribute('aria-pressed',third)
+    onViewChange(!third)
     look()
   }
   function move(dt) {
+    const previousSlide = slideProgress
     slideProgress = T.MathUtils.clamp(slideProgress+(open?1:-1)*dt*2,0,1)
     door.position.x = 5.01+.68*T.MathUtils.smoothstep(slideProgress,0,1)
+    if (slideProgress !== previousSlide) {
+      const starts = previousSlide === 0 || previousSlide === 1
+      const finishes = slideProgress === 0 || slideProgress === 1
+      if (starts || finishes) redraw(true)
+      else redraw()
+    }
     const blend = (value,on,seconds)=>T.MathUtils.clamp(value+(on?1:-1)*dt/seconds,0,1)
     sit = blend(sit,rest==='sit',.62)
     lie = blend(lie,rest==='lie',.94)
@@ -450,8 +507,12 @@ export function createRoomWalk(scene,camera,host,redraw,home) {
     const dx = (side*Math.cos(yaw)-forward*Math.sin(yaw))*step
     const dz = (-side*Math.sin(yaw)-forward*Math.cos(yaw))*step
     const p = player, x = p.x, z = p.z
-    if (passable(p.x+dx,p.z)) p.x += dx
-    if (passable(p.x,p.z+dz)) p.z += dz
+    const steps = Math.max(1,Math.ceil(Math.hypot(dx,dz)/.06))
+    const sx = dx/steps, sz = dz/steps
+    for (let i=0;i<steps;i++) {
+      if (passable(p.x+sx,p.z)) p.x += sx
+      if (passable(p.x,p.z+sz)) p.z += sz
+    }
     const travel = Math.hypot(p.x-x,p.z-z)
     phase += travel*6.8
     reach = Math.max(0,reach-dt*1.72)
@@ -474,11 +535,25 @@ export function createRoomWalk(scene,camera,host,redraw,home) {
       frame = requestAnimationFrame(tick)
     }
   }
-  function stop() {
+  function cancelInput() {
+    for (const source of [...held.keys()]) {
+      if (typeof source !== 'number') continue
+      for (const button of pad.children) {
+        if (button.hasPointerCapture?.(source)) button.releasePointerCapture(source)
+      }
+    }
     releaseKeys()
     releaseStick()
+    if (drag) {
+      if (host.hasPointerCapture?.(drag.id)) host.releasePointerCapture(drag.id)
+      drag = null
+    }
+    host.classList.remove('look-dragging')
+    host.style.cursor = ''
+  }
+  function stop() {
+    cancelInput()
     height = speedY = reach = 0
-    drag = null
     cancelAnimationFrame(frame)
     frame = null
     slideProgress = Number(open)
@@ -486,8 +561,38 @@ export function createRoomWalk(scene,camera,host,redraw,home) {
     if (active && yaw != null) look()
   }
   let pendingCtrl = false
+  const overlayOpen = () =>
+    !!document.querySelector('dialog[open],body.mapping,#panel:not([hidden]),#atlas:not([hidden]),#featurePage:not([hidden]),#deskStudio[open],#localAlignment[open],#examplesDialog[open]')
   window.addEventListener('blur',()=>{ pendingCtrl=false;stop() })
-  window.addEventListener('focus',()=>{ if (active) animate() })
+  function syncOverlay() {
+    if (!active) return
+    if (overlayOpen()) {
+      if (document.pointerLockElement === host) document.exitPointerLock?.()
+      stop()
+    } else animate()
+  }
+  window.addEventListener('focus',syncOverlay)
+  document.addEventListener('openzgca-visibility',syncOverlay)
+  document.addEventListener('openzgca-navigate',()=>{
+    if (!active) return
+    if (document.pointerLockElement === host) document.exitPointerLock?.()
+    stop()
+  })
+  freelook.onclick = () => {
+    if (document.pointerLockElement === host) document.exitPointerLock?.()
+    else host.requestPointerLock?.()
+  }
+  document.addEventListener('pointerlockchange',()=>{
+    const locked = document.pointerLockElement === host
+    freelook.setAttribute('aria-pressed',String(locked))
+    if (!locked) host.style.cursor = ''
+  })
+  window.addEventListener('mousemove',e=>{
+    if (!active || games.active || document.pointerLockElement !== host) return
+    yaw -= e.movementX * .0024
+    pitch = T.MathUtils.clamp(pitch - e.movementY * .0024,-1.55,1.45)
+    look()
+  })
   function keyName(e) {
     if (/^Key[WASDZ]$/.test(e.code)) return e.code
     if (/^[wasdz]$/i.test(e.key)) return 'Key'+e.key.toUpperCase()
@@ -507,14 +612,26 @@ export function createRoomWalk(scene,camera,host,redraw,home) {
     if (!e.code?.startsWith('Control')) pendingCtrl = false
     if (!active || e.altKey || e.metaKey || e.target.isContentEditable ||
         e.target.closest?.('input,textarea,select')?.getClientRects().length ||
-        document.querySelector('dialog[open],body.mapping,#panel:not([hidden])')) return
+        overlayOpen()) {
+      if (overlayOpen()) cancelInput()
+      return
+    }
     const key = keyName(e)
     if (e.ctrlKey && !key.startsWith('Control')) return
     if (games.active) return games.keydown(e,key)
-    if (key==='Escape') showQuick(false)
+    if (key==='Escape') {
+      const openMenu = !shortcuts.hidden || !itemList.hidden
+      showQuick(false)
+      items.close()
+      if (openMenu) {
+        e.preventDefault()
+        e.stopImmediatePropagation()
+      }
+      return
+    }
     if (key.startsWith('Control')) { if (!e.repeat) pendingCtrl=true; return }
     if (key==='KeyZ' && !e.repeat) return stance('prone')
-    if (!['KeyW','KeyA','KeyS','KeyD','ArrowLeft','ArrowRight','ShiftLeft','Space','KeyV','KeyE','KeyC','KeyB','KeyG'].includes(key)) return
+    if (!['KeyW','KeyA','KeyS','KeyD','ArrowLeft','ArrowRight','ShiftLeft','Space','KeyV','KeyE','KeyF','KeyC','KeyB','KeyG'].includes(key)) return
     e.preventDefault()
     // A held key can resume with a repeat event after Edge returns focus.
     if (/^(Key[WASD]|ArrowLeft|ArrowRight|ShiftLeft)$/.test(key)) return press(e.code && e.code!=='Unidentified' ? e.code : key,key)
@@ -525,7 +642,7 @@ export function createRoomWalk(scene,camera,host,redraw,home) {
     if (key === 'KeyB') return posture(rest==='lie'?'stand':'lie')
     if (key === 'KeyG') return posture('computer')
     if ((rest || route || low) && key === 'KeyE') return posture('stand')
-    if (key === 'KeyE') return interact(0,0)
+    if (key === 'KeyF') return activateInteraction()
   },true)
   window.addEventListener('keyup',e => {
     if (held.delete(e.code && e.code!=='Unidentified' ? e.code : keyName(e))) updateKeys()
@@ -575,95 +692,175 @@ export function createRoomWalk(scene,camera,host,redraw,home) {
   view.onclick = switchView
   hud.querySelector('[data-jump]').onclick = jump
   hud.querySelector('[data-start]').onclick = start
-  bath.onclick = toggle
   for (const b of hud.querySelectorAll('[data-device]')) b.onclick = () => gesture(b.dataset.device)
-  const ray = new T.Raycaster()
+  const lookDirection = new T.Vector3(), screenPoint = new T.Vector3()
+  const fixedTargets = [
+    {
+      point:new T.Vector3(7.31,1.25,.81),radius:1.85,
+      label:()=>home().doorOpen?'关上入户门':'打开入户门',
+      run:()=>gesture('door'),
+    },
+    {
+      point:new T.Vector3(5.01,1.32,1.45),radius:1.32,
+      label:()=>open?'关上卫生间门':'打开卫生间门',
+      run:toggle,
+    },
+    {
+      point:new T.Vector3(2.36,1.08,.31),radius:1.18,
+      label:()=>'使用电脑',
+      run:()=>posture('computer'),
+    },
+    {
+      point:new T.Vector3(1.74,.71,1.98),radius:1.5,
+      label:()=>'躺到床上',
+      run:()=>posture('lie'),
+    },
+    {
+      point:new T.Vector3(.48,2.2,1.02),radius:1.42,
+      label:()=>'切换空调',
+      run:()=>gesture('ac'),
+    },
+    {
+      point:new T.Vector3(5.67,2.18,2),radius:1.08,
+      label:()=>'切换热水器',
+      run:()=>gesture('heater'),
+    },
+    {
+      point:new T.Vector3(3.17,.82,.42),radius:1.02,
+      label:()=>'切换空气净化器',
+      run:()=>gesture('purifier'),
+    },
+  ]
+  function nearestInteraction() {
+    if (!active || games.active) return null
+    if (rest || route || low) return {
+      screenOnly:true,label:()=>'起身',run:()=>posture('stand'),
+    }
+    camera.getWorldDirection(lookDirection)
+    let best = null, score = Infinity
+    for (const target of [...fixedTargets,...items.targets()]) {
+      const dx=target.point.x-player.x, dz=target.point.z-player.z
+      const distance=Math.hypot(dx,dz)
+      if (distance>target.radius) continue
+      const range=screenPoint.copy(target.point).sub(camera.position).length()
+      if (range<.04 || range>3.4) continue
+      const facing=screenPoint.normalize().dot(lookDirection)
+      if (facing<-.08) continue
+      const next=distance/target.radius+(1-facing)*.56
+      if (next<score) {
+        score=next
+        best=target
+      }
+    }
+    return best
+  }
+  function updateInteraction() {
+    currentTarget = nearestInteraction()
+    if (!currentTarget) {
+      prompt.hidden = true
+      return
+    }
+    promptLabel.textContent = currentTarget.label()
+    if (currentTarget.screenOnly) {
+      prompt.hidden = false
+      prompt.style.left = `${host.clientWidth/2}px`
+      prompt.style.top = `${host.clientHeight*.56}px`
+      return
+    }
+    screenPoint.copy(currentTarget.point).project(camera)
+    if (screenPoint.z > 1) {
+      prompt.hidden = true
+      return
+    }
+    const x=(1+screenPoint.x)*host.clientWidth/2
+    const y=(1-screenPoint.y)*host.clientHeight/2
+    prompt.hidden = false
+    prompt.style.left = `${T.MathUtils.clamp(x,62,host.clientWidth-62)}px`
+    prompt.style.top = `${T.MathUtils.clamp(y,122,host.clientHeight-142)}px`
+  }
+  function activateInteraction() {
+    currentTarget = nearestInteraction()
+    currentTarget?.run()
+  }
+  prompt.onclick = event => { event.stopPropagation(); activateInteraction() }
+  prompt.onkeydown = event => {
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault()
+      activateInteraction()
+    }
+  }
+  function requestLook() {
+    if (active && !games.active) host.focus({preventScroll:true})
+  }
   host.addEventListener('pointerdown',e => {
-    if (!active || games.active || e.button !== 0) return
+    if (!active || games.active || e.button !== 0 || e.target.closest?.('button,[role=button]')) return
     host.focus({preventScroll:true})
+    const dismissed = !shortcuts.hidden || !itemList.hidden
     showQuick(false)
     items.close()
+    const rect=host.getBoundingClientRect()
+    drag = {id:e.pointerId,x:e.clientX,y:e.clientY,yaw,pitch,width:rect.width,height:rect.height,
+      moved:false,dismissed}
     host.setPointerCapture(e.pointerId)
-    drag = {id:e.pointerId,x:e.clientX,y:e.clientY,yaw,pitch}
+    host.classList.add('look-dragging')
+    e.preventDefault()
   })
   host.addEventListener('pointermove',e => {
-    if (drag?.id !== e.pointerId) return
-    const speed = Math.PI/Math.max(460,host.clientWidth*.72)
-    yaw = drag.yaw + (e.clientX-drag.x)*speed
-    pitch = T.MathUtils.clamp(drag.pitch+(e.clientY-drag.y)*speed,-1.55,1.45)
+    if (!active || games.active) return
+    if (!drag) {
+      host.style.cursor = 'grab'
+      return
+    }
+    if (drag.id !== e.pointerId) return
+    const dx=e.clientX-drag.x
+    const dy=e.clientY-drag.y
+    if (Math.hypot(dx,dy)>5) drag.moved=true
+    const speed = Math.PI / Math.max(700, drag.width * 0.95)
+    yaw = drag.yaw + dx*speed
+    pitch = T.MathUtils.clamp(drag.pitch+dy*speed,-1.55,1.45)
     look()
   })
-  host.addEventListener('pointercancel',() => drag = null)
-  host.addEventListener('pointerup',e => {
+  const releaseLook = e => {
     if (drag?.id !== e.pointerId) return
-    const click = Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<6
-    drag = null
-    if (!click) return
-    const rect = host.getBoundingClientRect()
-    interact(2*(e.clientX-rect.left)/rect.width-1,1-2*(e.clientY-rect.top)/rect.height)
-  })
-  function interact(x,y) {
-    if (x===0 && y===0 && !entry.hidden) return gesture('door')
-    ray.setFromCamera({x,y},camera)
-    const hit = ray.intersectObjects(scene.children.filter(o => o.visible && o !== avatar.root)).find(h => h.object.visible && h.object.isMesh)
-    const mat = hit?.object.material?.name
-    if (hit?.object.userData.item) items.pick(hit.object.userData.item)
-    else if (hit?.object.userData.device) items.device(hit.object.userData.device)
-    else if (hit && hit.point.x>5.12 && hit.point.x<5.75 && hit.point.y<.86 && hit.point.z<.62 && /^(metal|glass|_defaultMat)/.test(mat)) items.device('洗衣机')
-    else if (mat==='HouseRevision_BrushedSteel' && hit.point.x<4.5) items.device('厨房水龙头')
-    else if (mat==='Revision_Steel' && hit.point.x<4.05 && hit.point.z>1.9) items.device('洗手池')
-    else if (hit?.object === games.screen || mat==='Props_Screen') posture('computer')
-    else if (mat==='AC_shell') gesture('ac')
-    else if (mat==='Reinforced_FFFFFF') gesture('desk')
-    else if (mat?.startsWith('Props_') && hit.point.x>3) gesture('purifier')
-    else if (hit && hit.point.x>5.6 && hit.point.z>1.55 && hit.point.y>2.18 && mat?.startsWith('Bespoke')) gesture('heater')
-    else if (hit?.object.material?.name === 'Chair_neutral') posture('sit')
-    else if (hit && hit.point.x>.8 && hit.point.x<2.8 && hit.point.z>1.4 && hit.point.y<.8) posture('lie')
-    else if (hit?.object.parent === door) toggle()
-    else if (hit?.object.userData.action) gesture(hit.object.userData.action)
-    else if (x===0 && y===0 && !bath.hidden) toggle()
+    const tap=!drag.moved && !drag.dismissed && e.type==='pointerup'
+    drag=null
+    host.classList.remove('look-dragging')
+    host.style.cursor=''
+    if (host.hasPointerCapture(e.pointerId)) host.releasePointerCapture(e.pointerId)
+    if (tap && e.type==='pointerup') activateInteraction()
   }
+  host.addEventListener('pointerup',releaseLook)
+  host.addEventListener('pointercancel',releaseLook)
+  host.addEventListener('pointerleave',()=>{ if (!drag) host.style.cursor='' })
   return {
     resize,
+    isFirstPerson: () => !third,
     setMode(mode) {
       games.close()
       items.stop()
       items.putBack()
       items.close()
       active = mode === 'walk'
+      mirror.visible = active
       hall.visible = active
       games.screen.visible = active
       face.visible = !active && mode !== 'full'
       light.visible = active || mode === 'full'
       hud.hidden = !active
       document.body.classList.toggle('walking',active)
+      if (!active) {
+        prompt.hidden = true
+        currentTarget = null
+        if (document.pointerLockElement===host) document.exitPointerLock()
+      }
       stop()
       avatar.root.visible = false
       output.hidden = true
       if (active) start()
     },
     project() {
-      const threshold = new T.Vector3(7.31,1.24,.81)
-      const relative = threshold.clone().sub(camera.position)
-      threshold.project(camera)
-      const nearDoor = Math.abs(player.x-7.31)<.72 && Math.abs(player.z-.81)<.45
-      entry.hidden = relative.dot(camera.getWorldDirection(new T.Vector3()))<=0 ||
-        (!nearDoor && (relative.length()>2.3 || Math.abs(threshold.x)>.93 || Math.abs(threshold.y)>.88 || Math.abs(threshold.z)>1))
-      if (!entry.hidden) {
-        entry.style.left = `${nearDoor ? host.clientWidth/2 : T.MathUtils.clamp((1+threshold.x)*host.clientWidth/2,65,host.clientWidth-65)}px`
-        entry.style.top = `${nearDoor ? host.clientHeight*.55 : T.MathUtils.clamp((1-threshold.y)*host.clientHeight/2,125,host.clientHeight-160)}px`
-        const label = home().doorOpen?'关入户门':'开入户门'
-        if (entry.lastChild.textContent!==label) entry.lastChild.textContent=label
-      }
-      const v = new T.Vector3(5.01,1.5,1.36)
-      const offset = v.clone().sub(camera.position)
-      const ahead = offset.dot(camera.getWorldDirection(new T.Vector3()))
-      v.project(camera)
-      const x = (1+v.x)*host.clientWidth/2, y = (1-v.y)*host.clientHeight/2
-      bath.hidden = player.x>7.03 || ahead < .06 || offset.length() > 2.3 || Math.abs(v.z)>1 || x<48 || x>host.clientWidth-48 || y<90 || y>host.clientHeight-110 ||
-        (host.clientWidth < 681 && x > host.clientWidth-100 && y > host.clientHeight-180)
-      bath.style.left = `${x}px`
-      bath.style.top = `${y}px`
+      updateInteraction()
     },
+    lock:requestLook,
   }
 }

@@ -1,0 +1,22 @@
+.campus-walking footer,.campus-walking #finder,.campus-walking #pins{display:none}
+.campus-walking #tools>*:not(.first-person-tools),.campus-walking #tools .first-person-tools>*:not(#firstPerson){display:none}
+body.room #firstPerson{display:none}
+#firstPerson[aria-pressed=true]{background:var(--accent);color:#fff}
+#campusWalkHud{position:absolute;inset:0;z-index:8;pointer-events:none;user-select:none}
+#campusWalkHud .cw-look-zone{position:absolute;inset:16%;border:1px solid #ffffff38;border-radius:18px;opacity:.55}
+#campusWalkHud .cw-hint{position:absolute;left:50%;top:var(--gap);transform:translateX(-50%);display:flex;align-items:center;gap:8px;max-width:calc(100% - 32px);padding:7px 8px 7px 12px;border:1px solid #ffffff45;border-radius:8px;background:#0b332eb8;color:#fff;box-shadow:var(--shadow);font-size:12px;line-height:1.35;pointer-events:auto}
+#campusWalkHud .cw-hint[hidden]{display:none}
+#campusWalkHud .cw-hint button{flex:none;width:28px;height:28px;min-height:0;padding:0;border-radius:6px;background:#ffffff22;color:#fff;font-size:18px;line-height:1}
+#campusWalkHud .cw-hint button:hover{background:#ffffff38}
+#campusWalkHud .cw-exit{position:absolute;right:var(--gap);bottom:var(--gap);pointer-events:auto;min-height:44px;padding:0 16px;border-radius:8px;background:#0b332ee8;color:#fff;box-shadow:var(--shadow)}
+#campusWalkHud .cw-exit:hover{background:var(--accent)}
+.campus-walking #viewport canvas{cursor:grab;touch-action:none}
+#campusWalkHud .cw-pad{position:absolute;left:var(--gap);bottom:var(--gap);display:none;grid-template-columns:repeat(3,46px);gap:5px;pointer-events:auto}
+#campusWalkHud .cw-pad button{height:46px;border-radius:8px;background:#fffffff2;box-shadow:var(--shadow);font-weight:700}
+#campusWalkHud .cw-pad button:is(:active,[aria-pressed=true]){background:var(--accent);color:#fff}
+#campusWalkHud .cw-pad [data-move=KeyW]{grid-column:2}
+#campusWalkHud .cw-pad [data-move=KeyA]{grid-column:1;grid-row:2}
+#campusWalkHud .cw-pad [data-move=KeyS]{grid-column:2;grid-row:2}
+#campusWalkHud .cw-pad [data-move=KeyD]{grid-column:3;grid-row:2}
+@media(pointer:coarse){#campusWalkHud .cw-pad{display:grid}}
+@media(max-width:520px){#campusWalkHud .cw-hint{top:10px;font-size:11px}}

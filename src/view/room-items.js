@@ -1,5 +1,9 @@
 import * as T from 'three'
 
+const OVERLAY_SELECTOR = '#atlas:not([hidden]),#featurePage:not([hidden]),#deskStudio[open],#localAlignment[open],#examplesDialog[open],#printDialog[open]'
+const occluded = () => typeof document === 'undefined' || document.hidden ||
+  !!document.querySelector?.(OVERLAY_SELECTOR)
+
 // C3 is exported in world coordinates, batched by material. Split only the
 // index buffers so movable parts share the original normals, UVs and vertices.
 export function roomItems(scene, grip, redraw, message, hud, gesture) {
@@ -9,7 +13,11 @@ export function roomItems(scene, grip, redraw, message, hud, gesture) {
     group.name = name
     group.position.set(x,y,z)
     scene.add(group)
-    const entry = {name,group,home:group.position.clone(),angle,open:false}
+    const entry = {
+      name,group,home:group.position.clone(),angle,open:false,
+      anchor:new T.Vector3(x,Math.max(.58,y+.18),z),
+      radius:angle ? .92 : .72,
+    }
     items.push(entry)
     return entry
   }
@@ -77,9 +85,12 @@ export function roomItems(scene, grip, redraw, message, hud, gesture) {
     }
   }
   for (const zone of ['Kitchen','Furnishings']) {
-    for (const mesh of [...scene.getObjectByName(zone).children]) {
-      const geo = mesh.geometry, mat = mesh.material.name
-      if (!/^(Bespoke_|HouseRevision_BrushedSteel|Revision_|Refined_)/.test(mat)) continue
+    const group = scene.getObjectByName(zone)
+    if (!group) continue
+    for (const mesh of [...group.children]) {
+      const geo = mesh?.geometry, mat = mesh?.material?.name
+      if (!mesh?.isMesh || !geo?.index || !mat ||
+        !/^(Bespoke_|HouseRevision_BrushedSteel|Revision_|Refined_)/.test(mat)) continue
       const pos = geo.attributes.position, ids = geo.index.array
       const parts = new Map()
       for (let i=0;i<ids.length;i+=3) {
@@ -102,7 +113,10 @@ export function roomItems(scene, grip, redraw, message, hud, gesture) {
         entry.group.add(part)
       }
       if (parts.has(undefined)) geo.setIndex(parts.get(undefined))
-      else mesh.removeFromParent()
+      else {
+        mesh.removeFromParent()
+        geo.dispose()
+      }
     }
   }
   const menu = hud.querySelector('[data-items]')
@@ -115,35 +129,243 @@ export function roomItems(scene, grip, redraw, message, hud, gesture) {
   stripe.position.z = .002
   washer.add(stripe)
   const devices = new Map()
-  function device(label,mesh) {
+  let spinFrame = 0
+  function stopSpin() {
+    cancelAnimationFrame(spinFrame)
+    spinFrame = 0
+  }
+  function spin(now=performance.now()) {
+    spinFrame = 0
+    if (!washer.visible || occluded()) return
+    washer.rotation.z = now*.004
+    redraw()
+    spinFrame = requestAnimationFrame(spin)
+  }
+  function startSpin() {
+    if (!spinFrame && washer.visible && !occluded()) spinFrame = requestAnimationFrame(spin)
+  }
+  function device(label,mesh,options={}) {
     scene.add(mesh)
     mesh.visible = false
     mesh.userData.device = label
+    const verbs = options.verbs || ['开启','关闭']
+    const labels = options.labels || verbs.map(verb=>`${verb}${label}`)
     const button = document.createElement('button')
-    button.textContent = `开启${label}`
+    button.textContent = labels[0]
+    button.setAttribute('aria-pressed','false')
     list.append(button)
     button.onclick = ()=>{
-      mesh.visible = !mesh.visible
-      button.textContent = (mesh.visible?'关闭':'开启')+label
-      message(`${label}已${mesh.visible?'开启':'关闭'}`)
+      const on = !mesh.visible
+      mesh.visible = on
+      button.textContent = labels[Number(on)]
+      button.setAttribute('aria-pressed',String(on))
+      message(options.message?.(on) || `${label}已${on?'开启':'关闭'}`)
       list.hidden = true
       menu.setAttribute('aria-expanded','false')
-      if (mesh===washer && mesh.visible) spin()
+      if (mesh===washer) {
+        if (on) startSpin()
+        else stopSpin()
+      }
+      options.onChange?.(on)
       redraw()
     }
-    devices.set(label,button)
-  }
-  function spin() {
-    if (!washer.visible) return
-    washer.rotation.z = performance.now()*.004
-    redraw()
-    requestAnimationFrame(spin)
+    devices.set(label,{button,mesh,options,anchor:options.anchor || new T.Vector3()})
   }
   function tap(label,x,y,z,h) {
     const stream = new T.Mesh(new T.CylinderGeometry(.007,.012,h,12),water)
     stream.position.set(x,y,z)
-    device(label,stream)
+    device(label,stream,{anchor:new T.Vector3(x,y,z),radius:.9})
   }
+
+  const dropletGeometry = new T.SphereGeometry(.014,6,4)
+  function createShower() {
+    const group = new T.Group()
+    group.name = 'ShowerWater'
+    const source = new T.Vector3(4.9,1.69,2.31)
+    const drops = []
+    let frame = 0
+    for (let i=0;i<34;i++) {
+      const drop = new T.Mesh(dropletGeometry,water)
+      drop.scale.set(.7+Math.random()*.5,3.2+Math.random()*1.6,.7+Math.random()*.5)
+      drop.rotation.z = (Math.random()-.5)*.18
+      drop.raycast = ()=>{}
+      group.add(drop)
+      drops.push({
+        drop,phase:Math.random(),speed:.68+Math.random()*.22,
+        x:(Math.random()-.5)*.15,z:(Math.random()-.5)*.09,
+      })
+    }
+    const splash = new T.Mesh(new T.RingGeometry(.025,.095,24),new T.MeshBasicMaterial({
+      color:0xb6efff,transparent:true,opacity:.28,side:T.DoubleSide,depthWrite:false,
+    }))
+    splash.rotation.x = -Math.PI/2
+    splash.position.set(4.9,.025,1.97)
+    splash.raycast = ()=>{}
+    group.add(splash)
+    function flow(now) {
+      frame = 0
+      if (!group.visible || occluded()) return
+      const time = now*.001
+      for (const {drop,phase,speed,x,z} of drops) {
+        const t = (time*speed+phase)%1
+        drop.position.set(
+          source.x+x*t+Math.sin(time*4.2+phase*17)*.012*t,
+          source.y-.31*t-1.27*t*t,
+          source.z-.32*t+z*t,
+        )
+      }
+      const pulse = (Math.sin(time*12)+1)/2
+      splash.scale.setScalar(.82+.3*pulse)
+      splash.material.opacity = .14+.2*pulse
+      redraw()
+      frame = requestAnimationFrame(flow)
+    }
+    return {
+      group,
+      start() { if (!frame && !occluded()) frame = requestAnimationFrame(flow) },
+      stop() { cancelAnimationFrame(frame); frame = 0 },
+    }
+  }
+  const shower = createShower()
+  device('淋浴',shower.group,{
+    verbs:['打开','关闭'],labels:['打开淋浴','关闭淋浴'],
+    anchor:new T.Vector3(4.9,1.45,2.13),radius:1.1,
+    message:on=>on?'淋浴已出水':'淋浴已关水',
+    onChange:on=>on ? shower.start() : shower.stop(),
+  })
+
+  function splitToiletLid() {
+    const body = scene.getObjectByName('Bathroom')?.children.find(mesh =>
+      mesh.isMesh && mesh.material?.name === 'Bespoke_white' &&
+      mesh.geometry.attributes.position.count>2500)
+    if (!body?.geometry?.index || !body.parent) return null
+    const source = body.geometry, positions = source.attributes.position, indices = source.index
+    const lidIndices = [], restIndices = []
+    for (let i=0;i<indices.count;i+=3) {
+      const a=indices.getX(i),b=indices.getX(i+1),c=indices.getX(i+2)
+      const x=(positions.getX(a)+positions.getX(b)+positions.getX(c))/3
+      const y=(positions.getY(a)+positions.getY(b)+positions.getY(c))/3
+      const z=(positions.getZ(a)+positions.getZ(b)+positions.getZ(c))/3
+      const lid = x>5.2 && x<5.77 && y>.414 && y<.48 && z>1.76 && z<2.24
+      ;(lid?lidIndices:restIndices).push(a,b,c)
+    }
+    if (!lidIndices.length) return null
+    const slice = values => {
+      const geometry = new T.BufferGeometry()
+      for (const [name,attribute] of Object.entries(source.attributes))
+        geometry.setAttribute(name,attribute)
+      geometry.setIndex(values)
+      geometry.computeBoundingSphere()
+      return geometry
+    }
+    const restGeometry = slice(restIndices)
+    const lidGeometry = slice(lidIndices)
+    body.geometry = restGeometry
+    const pivot = new T.Vector3(5.735,.45,1.998)
+    const hinge = new T.Group()
+    hinge.name = 'ToiletLid'
+    hinge.position.copy(pivot)
+    body.parent.add(hinge)
+    const lid = new T.Mesh(lidGeometry,body.material)
+    lid.position.copy(pivot).multiplyScalar(-1)
+    lid.castShadow = lid.receiveShadow = true
+    hinge.add(lid)
+    source.dispose()
+    return hinge
+  }
+
+  function createPrankHead() {
+    const group = new T.Group()
+    group.name = 'ToiletPrankHead'
+    const skin = new T.MeshStandardMaterial({color:0xf1ad82,roughness:.72})
+    const hair = new T.MeshStandardMaterial({color:0x36a878,roughness:.8})
+    const eye = new T.MeshStandardMaterial({color:0xffffff,roughness:.42})
+    const dark = new T.MeshStandardMaterial({color:0x24353c,roughness:.55})
+    const nose = new T.MeshStandardMaterial({color:0xf06d4a,roughness:.6})
+    const sphere = new T.SphereGeometry(1,20,14)
+    function part(material,x,y,z,sx,sy,sz) {
+      const mesh = new T.Mesh(sphere,material)
+      mesh.position.set(x,y,z)
+      mesh.scale.set(sx,sy,sz)
+      mesh.castShadow = true
+      group.add(mesh)
+      return mesh
+    }
+    part(skin,0,.2,0,.19,.205,.175)
+    for (const side of [-1,1]) {
+      part(skin,0,.2,side*.185,.06,.072,.048)
+      part(eye,-.181,.235,side*.068,.027,.055,.048)
+      part(dark,-.207,.231,side*.064,.012,.029,.024)
+      part(hair,-.035,.393,side*.092,.075,.06,.09)
+    }
+    part(hair,.01,.405,0,.105,.055,.11)
+    part(nose,-.213,.168,0,.066,.054,.06)
+    part(dark,-.184,.105,0,.018,.034,.135)
+    for (const side of [-1,1]) part(eye,-.205,.108,side*.032,.012,.025,.027)
+    group.scale.setScalar(.001)
+    group.visible = false
+    return {
+      group,
+      dispose() {
+        group.removeFromParent()
+        sphere.dispose()
+        for (const material of new Set([skin,hair,eye,dark,nose])) material.dispose()
+      },
+    }
+  }
+
+  const toiletLid = splitToiletLid()
+  let toiletHead = null
+  function ensureToiletHead() {
+    toiletHead ??= createPrankHead()
+    if (!toiletHead.group.parent) scene.add(toiletHead.group)
+    return toiletHead.group
+  }
+  function clearToiletHead() {
+    toiletHead?.dispose()
+    toiletHead = null
+  }
+  const toiletState = new T.Group()
+  let toiletTarget = 0, toiletValue = 0, toiletFrame = 0, toiletLast = 0
+  function toiletTick(now) {
+    toiletFrame = 0
+    const dt = Math.min(.05,(now-toiletLast)/1000)
+    toiletLast = now
+    const step = (toiletTarget ? 1.45 : 1.15)*dt
+    toiletValue = toiletTarget > toiletValue
+      ? Math.min(toiletTarget,toiletValue+step)
+      : Math.max(toiletTarget,toiletValue-step)
+    if (toiletLid)
+      toiletLid.rotation.z = -1.18*T.MathUtils.smoothstep(toiletValue,0,.54)
+    const t = T.MathUtils.clamp((toiletValue-.27)/.73,0,1)
+    const c = 1.55
+    const spring = 1+(c+1)*Math.pow(t-1,3)+c*Math.pow(t-1,2)
+    if (toiletHead) {
+      const head = toiletHead.group
+      head.visible = t>.005
+      head.scale.setScalar(Math.max(.001,t))
+      head.position.set(5.47,.17+.55*spring,1.998)
+      head.rotation.z = -.16*t+Math.sin(now*.012)*.08*t
+      head.rotation.y = Math.sin(now*.007)*.09*t
+    }
+    redraw()
+    if (Math.abs(toiletTarget-toiletValue)>.001) toiletFrame = requestAnimationFrame(toiletTick)
+    else if (!toiletTarget) clearToiletHead()
+  }
+  function setToilet(on) {
+    toiletTarget = Number(on)
+    if (on) ensureToiletHead()
+    if (!toiletFrame) {
+      toiletLast = performance.now()
+      toiletFrame = requestAnimationFrame(toiletTick)
+    }
+  }
+  device('马桶',toiletState,{
+    verbs:['打开','关闭'],labels:['打开马桶盖','合上马桶盖'],
+    anchor:new T.Vector3(5.48,.67,1.998),radius:1.08,
+    message:on=>on?'马桶盖打开，里面弹出了一个搞怪脑袋':'马桶盖已合上',
+    onChange:setToilet,
+  })
   let held
   function refresh() {
     back.hidden = !held
@@ -168,12 +390,14 @@ export function roomItems(scene, grip, redraw, message, hud, gesture) {
     if (entry.angle) {
       entry.open = !entry.open
       cancelAnimationFrame(entry.frame)
+      entry.frame = 0
       const start = performance.now(), from = entry.group.rotation.y
       function tick(now) {
         const t = T.MathUtils.smoothstep(now-start,0,440)
         entry.group.rotation.y = T.MathUtils.lerp(from,entry.open?entry.angle:0,t)
         redraw()
         if (t<1) entry.frame = requestAnimationFrame(tick)
+        else entry.frame = 0
       }
       entry.frame = requestAnimationFrame(tick)
     } else {
@@ -196,15 +420,85 @@ export function roomItems(scene, grip, redraw, message, hud, gesture) {
   }
   tap('厨房水龙头',4.15,.958,.2,.48)
   tap('洗手池',3.96,.926,1.995,.15)
-  device('洗衣机',washer)
+  device('洗衣机',washer,{
+    anchor:new T.Vector3(5.44,.55,.56),radius:.83,
+    labels:['打开洗衣机','关闭洗衣机'],
+  })
   menu.onclick = ()=>{
     list.hidden = !list.hidden
     menu.setAttribute('aria-expanded',String(!list.hidden))
   }
   back.onclick = () => { putBack(); gesture() }
   refresh()
+  function stopToilet() {
+    cancelAnimationFrame(toiletFrame)
+    toiletFrame = 0
+    toiletTarget = toiletValue = 0
+    if (toiletLid) toiletLid.rotation.z = 0
+    clearToiletHead()
+    const entry = devices.get('马桶')
+    if (entry) {
+      entry.mesh.visible = false
+      entry.button.textContent = entry.options.labels?.[0] || '打开马桶盖'
+      entry.button.setAttribute('aria-pressed','false')
+    }
+  }
+  function stopCabinets() {
+    for (const entry of items) {
+      if (!entry.angle) continue
+      cancelAnimationFrame(entry.frame)
+      entry.frame = 0
+      entry.open = false
+      entry.group.rotation.y = 0
+    }
+  }
+  function syncLoops() {
+    if (occluded()) {
+      stopSpin()
+      shower.stop()
+    } else {
+      if (washer.visible) startSpin()
+      if (shower.group.visible) shower.start()
+    }
+  }
+  document.addEventListener('visibilitychange',syncLoops)
+  document.addEventListener('openzgca-visibility',syncLoops)
+  function targets() {
+    const result = []
+    for (const entry of items) {
+      if (!entry.group.children.length || held===entry) continue
+      result.push({
+        name:entry.name,point:entry.anchor,radius:entry.radius,
+        label:()=>entry.button.textContent,
+        run:()=>use(entry),
+      })
+    }
+    for (const [name,{mesh,options,anchor}] of devices) {
+      const labels = options.labels || (options.verbs || ['开启','关闭']).map(verb=>`${verb}${name}`)
+      result.push({
+        name,point:anchor,radius:options.radius || .85,
+        label:()=>labels[Number(mesh.visible)],
+        run:()=>devices.get(name).button.click(),
+      })
+    }
+    return result
+  }
   return {putBack,close() { list.hidden=true; menu.setAttribute('aria-expanded','false') },
-    stop() { if (washer.visible) devices.get('洗衣机').click() },
-    device(name) { devices.get(name).click() },
-    pick(name) { use(items.find(entry=>entry.name===name)) }}
+    stop() {
+      putBack()
+      stopSpin()
+      shower.stop()
+      for (const name of ['洗衣机','淋浴','厨房水龙头','洗手池']) {
+        const entry = devices.get(name)
+        if (entry?.mesh.visible) entry.button.click()
+      }
+      stopToilet()
+      stopCabinets()
+      refresh()
+      redraw()
+    },
+    device(name) { devices.get(name)?.button.click() },
+    on(name) { return !!devices.get(name)?.mesh.visible },
+    targets,
+    pick(name) { const entry=items.find(item=>item.name===name); if (entry) use(entry) }}
 }

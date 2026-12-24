@@ -1,8 +1,9 @@
 import {atlas,indirect} from './indirect.js'
 import * as T from 'three'
 import {V,canvas,model,mats,rnd,pick,decals} from './geometry.js'
-import {decoded,surfacesReady} from './surfaces.js'
-export {surfacesReady}
+import {decoded,surfacesReady,loadDetailSurfaces} from './surfaces.js'
+import {worldBoundary} from './region-plan.js'
+export {surfacesReady,loadDetailSurfaces}
 
 export const small=matchMedia('(pointer:coarse)').matches||innerWidth<700
 // A conventional 24-bit Z buffer with a 10 cm near plane loses centimetres of
@@ -11,13 +12,22 @@ export const small=matchMedia('(pointer:coarse)').matches||innerWidth<700
 import {requestRenderer} from '../../../../view/renderer.js'
 export const renderer=requestRenderer()
 const reversed=renderer?.capabilities.reversedDepthBuffer
+let graphics=''
+try {
+ const gl=renderer?.getContext(), extension=gl?.getExtension('WEBGL_debug_renderer_info')
+ graphics=extension?gl.getParameter(extension.UNMASKED_RENDERER_WEBGL):(gl?.getParameter(gl.RENDERER)||'')
+} catch { /* Renderer names are optional diagnostics. */ }
+const softwareRenderer=/swiftshader|llvmpipe|software/i.test(graphics)
+const lowPower=(navigator.hardwareConcurrency||8)<=4 || (navigator.deviceMemory||8)<=2
+const highQuality=new URLSearchParams(location.search).get('quality')==='high'
+export const lite=small || softwareRenderer || lowPower || !highQuality
 export const cam=new T.PerspectiveCamera(56,1,.105,1900),scene=new T.Scene()
 scene.add(model)
 scene.background=new T.Color(0xcfdeea)
 
 const sun=new T.DirectionalLight(0xfff1d8,2.25),amb=new T.HemisphereLight(0xe0efff,0xf4decb,1.78)
+sun.castShadow=!lite
 sun.target.position.set(0,0,-39);scene.add(amb,sun,sun.target)
-sun.castShadow=true
 Object.assign(sun.shadow.camera,{left:-130,right:130,top:130,bottom:-130,near:10,far:590})
 sun.shadow.camera.updateProjectionMatrix()
 const detailSize=Math.min((renderer?.capabilities.maxTextureSize ?? 0),small?1536:3072)
@@ -29,6 +39,7 @@ let zone=null
 let horizonFog=.0019
 const sight=new V()
 function shadowAt(x,z,extent){
+ if(lite)return
  sun.target.position.set(x,6,z)
  // Snap to whole texels in light space. Moving to the next cached region
  // leaves the same PCF samples on the overlapping windows and railings.
@@ -47,12 +58,12 @@ function shadowAt(x,z,extent){
 // Limit shadow redraws to view changes between overlapping local regions.
 export function region(camera){
  const pos=camera.position
- scene.fog.density=horizonFog*(1-.69*T.MathUtils.smoothstep(pos.y,9,240))
+ scene.fog.density=horizonFog*(1-.69*T.MathUtils.smoothstep(pos.y,9,240))*Math.min(1,300/Math.max(1,pos.y))
  camera.getWorldDirection(sight)
  const step=Math.min(Math.max(pos.y-5,0)/Math.max(.22,-sight.y),Math.min(490,35+pos.y*2.45))
- const x=T.MathUtils.clamp(pos.x+sight.x*step,-490,530)
- const z=T.MathUtils.clamp(pos.z+sight.z*step,-230,280)
- if(mallPending&&broadMap&&(x>244||pos.x>156&&pos.z>57))captureMall()
+ const x=T.MathUtils.clamp(pos.x+sight.x*step,-1800,1900)
+ const z=T.MathUtils.clamp(pos.z+sight.z*step,-1400,2200)
+ if(!lite&&mallPending&&broadMap&&(x>244||pos.x>156&&pos.z>57))captureMall()
  const level=pos.y>(zone?.level===2?147:160)?2:pos.y>(zone?.level?44:49)?1:0
  const radius=[110,225,440][level]
  if(zone&&zone.level===level&&Math.abs(zone.x-x)<radius*.54&&Math.abs(zone.z-z)<radius*.54)return
@@ -65,6 +76,27 @@ scene.fog=new T.FogExp2(0xd0dfeb,.00186)
 const uniform=val=>({value:val})
 const shared={sunVec:uniform(new V()),high:uniform(new T.Color()),low:uniform(new T.Color()),warm:uniform(new T.Color()),evening:uniform(0),autumn:uniform(0),snow:uniform(0)}
 const cloudMap=new T.Texture()
+const regionColorMap=(()=>{
+ const fallback=typeof document==='undefined'?null:(()=>{
+  const c=document.createElement('canvas');c.width=c.height=1
+  const ctx=c.getContext('2d');ctx.fillStyle='#9eb084';ctx.fillRect(0,0,1,1)
+  return c
+ })()
+ const tex=fallback?new T.Texture(fallback):new T.Texture()
+ tex.colorSpace=T.SRGBColorSpace
+ tex.wrapS=tex.wrapT=T.ClampToEdgeWrapping
+ tex.minFilter=T.LinearMipmapLinearFilter
+ tex.magFilter=T.LinearFilter
+ tex.anisotropy=4
+ tex.flipY=true
+ if(fallback)tex.needsUpdate=true
+ return tex
+})()
+surfacesReady.then(()=>{
+ if(!decoded.regionColor)return
+ regionColorMap.image=decoded.regionColor
+ regionColorMap.needsUpdate=true
+})
 cloudMap.colorSpace=T.SRGBColorSpace
 cloudMap.wrapS=T.RepeatWrapping
 const skyUniforms={...shared,cloudMap:uniform(null),photo:uniform(false),yaw:uniform(0)}
@@ -73,7 +105,7 @@ surfacesReady.then(()=>{
  cloudMap.image=decoded.sky;cloudMap.needsUpdate=true
  skyUniforms.cloudMap.value=cloudMap;skyUniforms.photo.value=true
 })
-const sky=new T.Mesh(new T.SphereGeometry(1500,48,24),new T.ShaderMaterial({
+const sky=new T.Mesh(new T.SphereGeometry(1500,lite?24:48,lite?12:24),new T.ShaderMaterial({
  side:T.BackSide,depthWrite:false,uniforms:skyUniforms,
  vertexShader:`varying vec3 ray;void main(){ray=position;gl_Position=projectionMatrix*vec4(mat3(viewMatrix)*position,1.);}`,
  fragmentShader:`varying vec3 ray;uniform vec3 sunVec,high,low,warm;uniform float evening;
@@ -139,32 +171,51 @@ function probe(x,y,z,resolution){
  camera.position.set(x,y,z)
  return camera
 }
-const probeA=probe(0,7,7,512),probeB=probe(-5,7,-54,384),probeD=probe(-344.5,7,-61.5,384)
-const probes={...shared,courtLight:uniform(atlas),exterior:uniform(probeA.renderTarget.texture),garden:uniform(probeB.renderTarget.texture),boulevard:uniform(probeD.renderTarget.texture),plaza:uniform(probeA.renderTarget.texture)}
-let mallPending=true,probeMall
+let probeA,probeB,probeD
+const probes={...shared,courtLight:uniform(atlas),exterior:uniform(null),garden:uniform(null),boulevard:uniform(null),plaza:uniform(null)}
+function ensureProbes(){
+ if(lite||probeA)return
+ probeA=probe(0,7,7,512)
+ probeB=probe(-5,7,-54,384)
+ probeD=probe(-344.5,7,-61.5,384)
+ probes.exterior.value=probes.plaza.value=probeA.renderTarget.texture
+ probes.garden.value=probeB.renderTarget.texture
+ probes.boulevard.value=probeD.renderTarget.texture
+}
+let mallPending=true,probeMall,mallCapturing=false
 // The guided routes always pass the glazed plaza. Prepare reflections
 // during setup so the six cubemap passes don't interrupt the crossing.
 export function preparePlaza(){
- if(mallPending&&broadMap)captureMall()
+ if(lite)return
+ ensureProbes()
+ if(mallPending&&broadMap)return captureMall()
 }
-function captureMall(){
+async function captureMall(){
+ if(lite)return
+ ensureProbes()
+ if(mallCapturing||!mallPending||!broadMap)return
+ mallCapturing=true
  // Reuse the cached distant illumination while capturing the plaza.
  // Only visitors to the north side need this fourth cubemap.
- probeMall??=probe(489,10,117,384)
  const shadow=sun.shadow,local=shadow.map,matrix=shadow.matrix.clone()
  const dirty=renderer.shadowMap.needsUpdate,density=scene.fog.density
- const hidden=model.children.filter(m=>m.visible&&(['glass','rail','shade'].includes(m.userData.kind)||/^D[1-9 ]/.test(m.userData.group)))
- for(const m of hidden)m.visible=false
- shadow.map=broadMap;shadow.mapSize.setScalar(broadSize);shadow.matrix.copy(coverage.broadMatrix.value)
- renderer.shadowMap.needsUpdate=false;scene.fog.density=horizonFog
+ let hidden=[]
  try{
-  probeMall.update(renderer,scene)
+  probeMall??=probe(489,10,117,384)
+  hidden=model.children.filter(m=>m.visible&&(['glass','rail','shade'].includes(m.userData.kind)||/^D[1-9 ]/.test(m.userData.group)))
+  for(const m of hidden)m.visible=false
+  shadow.map=broadMap;shadow.mapSize.setScalar(broadSize);shadow.matrix.copy(coverage.broadMatrix.value)
+  renderer.shadowMap.needsUpdate=false;scene.fog.density=horizonFog
+  await updateProbe(probeMall)
   probes.plaza.value=probeMall.renderTarget.texture
   mallPending=false
  }finally{
-  shadow.map=local;shadow.mapSize.setScalar(detailSize);shadow.matrix.copy(matrix)
+  if(sun.shadow.map){
+   shadow.map=local;shadow.mapSize.setScalar(detailSize);shadow.matrix.copy(matrix)
+  }
   renderer.shadowMap.needsUpdate=dirty;scene.fog.density=density
   for(const m of hidden)m.visible=true
+  mallCapturing=false
  }
 }
 
@@ -174,12 +225,98 @@ const broadSize=small?1024:2048
 let broadMap=null
 const coverage={broadShadow:uniform(null),broadMatrix:uniform(new T.Matrix4()),detailOn:uniform(false)}
 const shadows=T.ShaderChunk.lights_fragment_begin.replace('getShadow( directionalShadowMap','campusShadow( directionalShadowMap')
+const SDF_SIZE=256,SDF_MIN_X=-3200,SDF_SPAN_X=6200,SDF_MIN_Z=-2600,SDF_SPAN_Z=6200
+function createBoundarySdf(){
+ const data=new Uint8Array(SDF_SIZE*SDF_SIZE*4)
+ for(let j=0;j<SDF_SIZE;j++){
+  const z=SDF_MIN_Z+(j+.5)/SDF_SIZE*SDF_SPAN_Z
+  for(let i=0;i<SDF_SIZE;i++){
+   const x=SDF_MIN_X+(i+.5)/SDF_SIZE*SDF_SPAN_X
+   let inside=false,best=Infinity
+   for(let a=0,b=worldBoundary.length-1;a<worldBoundary.length;b=a++){
+    const [ax,az]=worldBoundary[b],[bx,bz]=worldBoundary[a],dx=bx-ax,dz=bz-az
+    if((az>z)!==(bz>z)&&x<(dx*(z-az))/(dz||1)+ax)inside=!inside
+    const t=Math.max(0,Math.min(1,((x-ax)*dx+(z-az)*dz)/(dx*dx+dz*dz||1)))
+    const d=Math.hypot(x-ax-t*dx,z-az-t*dz)
+    if(d<best)best=d
+   }
+   const sd=inside?-best:best
+   const v=Math.round(T.MathUtils.clamp((sd+600)/1700,0,1)*255)
+   const idx=(j*SDF_SIZE+i)*4
+   data[idx]=v;data[idx+1]=v;data[idx+2]=v;data[idx+3]=255
+  }
+ }
+ const tex=new T.DataTexture(data,SDF_SIZE,SDF_SIZE,T.RGBAFormat)
+ tex.minFilter=tex.magFilter=T.LinearFilter
+ tex.wrapS=tex.wrapT=T.ClampToEdgeWrapping
+ tex.flipY=false
+ tex.needsUpdate=true
+ return tex
+}
+const boundarySdf=createBoundarySdf()
+const mistUniforms={boundarySdf:uniform(boundarySdf)}
+const mistHeader=`
+uniform sampler2D boundarySdf;
+float mHash(vec2 p){vec3 p3=fract(p.xyx*.1031);p3+=dot(p3,p3.yzx+33.33);return fract((p3.x+p3.y)*p3.z);}
+float mNoise(vec2 p){
+ vec2 i=floor(p),f=fract(p);
+ f=f*f*(3.0-2.0*f);
+ return mix(mix(mHash(i),mHash(i+vec2(1.,0.)),f.x),mix(mHash(i+vec2(0.,1.)),mHash(i+vec2(1.,1.)),f.x),f.y);
+}
+float mFbm(vec2 p){
+ return mNoise(p)*0.55+mNoise(p*2.07+vec2(5.2,1.3))*0.30+mNoise(p*4.13+vec2(9.7,3.8))*0.15;
+}
+float sampleBoundaryDist(vec2 xz){
+ vec2 uv=(xz-vec2(-3200.0,-2600.0))/vec2(6200.0,6200.0);
+ if(uv.x<=0.002||uv.x>=0.998||uv.y<=0.002||uv.y>=0.998)return 1100.0;
+ return texture2D(boundarySdf,uv).r*1700.0-600.0;
+}
+float computeBoundaryMist(vec3 wp){
+ float d=sampleBoundaryDist(wp.xz);
+ if(d<-460.0)return 0.0;
+ float wisp=(mFbm(wp.xz*0.0012)-0.5)*260.0+(mNoise(wp.xz*0.0036+3.1)-0.5)*90.0;
+ float t=smoothstep(-410.0,190.0,d+wisp);
+ t=t*t*(3.0-2.0*t);
+ return clamp(t,0.0,1.0);
+}
+`
+const outerPatchColor=`
+{
+ vec2 q=wp.xz+vec2(mNoise(wp.xz*0.0016)-0.5,mNoise(wp.xz*0.0016+7.4)-0.5)*90.0;
+ float dOut=max(0.0,sampleBoundaryDist(wp.xz));
+ float macro=mFbm(q*0.0028);
+ float parcel=mNoise(q*0.0085+vec2(2.3,9.1));
+ float stipple=mNoise(wp.xz*0.032+vec2(4.7,1.9));
+ // Linear RGB matching #9eb084 edge base and registered-ground tones.
+ vec3 baseSage=vec3(0.342,0.434,0.231);
+ vec3 park=vec3(0.242,0.392,0.156);
+ vec3 meadow=vec3(0.413,0.480,0.283);
+ vec3 earth=vec3(0.515,0.440,0.301);
+ vec3 court=vec3(0.546,0.552,0.509);
+ vec3 canopy=vec3(0.171,0.275,0.109);
+ vec3 col=mix(park,meadow,smoothstep(0.28,0.72,macro));
+ col=mix(col,earth,smoothstep(0.62,0.88,parcel)*0.34);
+ col=mix(col,court,smoothstep(0.74,0.92,mNoise(q*0.0048+vec2(11.1,3.7)))*0.28);
+ col=mix(col,canopy,smoothstep(0.62,0.90,stipple)*0.22);
+ diffuseColor.rgb=mix(baseSage,col,smoothstep(0.0,55.0,dOut));
+}
+`
+const mistKinds=new Set(['lawn','solid','road','roof','outerGround','outerContext','regionGround'])
 const fog=T.ShaderChunk.fog_fragment.replace('gl_FragColor.rgb = mix(',`
- vec2 rimAxes=wp.xz*vec2(.96,1.22);
- float rimDistance=sqrt(length(rimAxes*rimAxes));
- float rimStart=mix(578.,435.,smoothstep(30.,215.,cameraPosition.y));
- fogFactor=max(fogFactor,smoothstep(rimStart,738.,rimDistance));
+ float bMist=computeBoundaryMist(wp);
+ fogFactor=max(fogFactor,bMist);
  gl_FragColor.rgb = mix(`)
+function attachMist(mat,kind){
+ mat.customProgramCacheKey=()=>kind==='outerGround'?'mist-outerGround':'mist-common'
+ mat.onBeforeCompile=s=>{
+  Object.assign(s.uniforms,mistUniforms)
+  s.vertexShader='varying vec3 wp;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n wp=(modelMatrix*vec4(position,1.0)).xyz;')
+  s.fragmentShader='varying vec3 wp;\n'+mistHeader+s.fragmentShader
+   .replace('#include <color_fragment>',kind==='outerGround'?'#include <color_fragment>\n'+outerPatchColor:'#include <color_fragment>')
+   .replace('#include <fog_fragment>',fog)
+ }
+ return mat
+}
 const campusShadow=`
  #include <shadowmap_pars_fragment>
  #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
@@ -196,14 +333,21 @@ const campusShadow=`
  }
  #endif`
 function material(kind,options={},shader='',before=''){
+ if (lite) {
+  const simple={...options}
+  if (kind==='glass') Object.assign(simple,{transparent:true,opacity:.3,depthWrite:false})
+  const mat=mats[kind]=new T.MeshLambertMaterial({vertexColors:true,...simple})
+  if (mistKinds.has(kind)) attachMist(mat,kind)
+  return mat
+ }
  let mat=mats[kind]=new T.MeshLambertMaterial({vertexColors:true,...options})
  mat.customProgramCacheKey=()=>kind
  mat.onBeforeCompile=s=>{
-  Object.assign(s.uniforms,probes,coverage)
-  s.vertexShader='varying vec3 wp;varying vec2 tex;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n wp=position;tex=uv;')
+  Object.assign(s.uniforms,probes,coverage,mistUniforms)
+  s.vertexShader='varying vec3 wp;varying vec2 tex;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n wp=(modelMatrix*vec4(position,1.0)).xyz;tex=uv;')
   s.fragmentShader=`varying vec3 wp;varying vec2 tex;uniform vec3 sunVec,high,low,warm; uniform float evening,autumn,snow;
   uniform sampler2D courtLight;
-  uniform samplerCube exterior,garden,boulevard,plaza;
+  uniform samplerCube exterior,garden,boulevard,plaza;`+mistHeader+`
   float hash(vec2 p){vec3 p3=fract(p.xyx*.1031);p3+=dot(p3,p3.yzx+33.33);return fract((p3.x+p3.y)*p3.z);}
   // Average an unresolved procedural detail over the screen pixel's footprint.
   float grainAA(vec2 cell){
@@ -316,14 +460,29 @@ export function materials(leaves){
  float w=band((wp.x+wp.z)*.31,.21,.79)*band(wp.y*.306,.3,.6);
  outgoingLight=mix(outgoingLight,vec3(.07,.115,.17)*(.25+.86*a)+evening*step(.79,a)*vec3(.8,.51,.27),w*.85);
  `)
- // Distant hills inherit the horizon light, with progressively softer
- // silhouettes. Bypass the fog boundary that hides the edge of the ground.
- material('hill',{side:T.DoubleSide,fog:false},`
-  float depth=smoothstep(855.,1190.,length(wp.xz));
-  float fade=1.-smoothstep(1.,59.,wp.y);
-  vec3 ridge=(.77*low+.23*high)*vec3(.63,.72,.83);
-  outgoingLight=mix(ridge,low,clamp(.16+.40*depth+.35*fade,0.,.92));
- `)
+ // Distant hills inherit the horizon light and fade away smoothly in high aerial views.
+ mats.hill=new T.ShaderMaterial({
+  side:T.DoubleSide,
+  transparent:true,
+  depthWrite:false,
+  fog:false,
+  uniforms:{low:shared.low,high:shared.high},
+  vertexShader:`varying vec3 vWp; void main(){ vec4 wp=modelMatrix*vec4(position,1.0); vWp=wp.xyz; gl_Position=projectionMatrix*viewMatrix*wp; }`,
+  fragmentShader:`varying vec3 vWp; uniform vec3 low, high;
+   void main(){
+    float aerial=1.0-smoothstep(120.0,320.0,cameraPosition.y);
+    if(aerial<=0.005)discard;
+    float depth=smoothstep(2900.0,3800.0,length(vWp.xz));
+    float vFade=smoothstep(-8.0,16.0,vWp.y)*(1.0-smoothstep(25.0,75.0,vWp.y)*0.45);
+    vec3 ridge=mix(low,high,0.23)*vec3(0.68,0.76,0.86);
+    vec3 col=mix(ridge,low,clamp(0.28+0.42*depth,0.0,0.92));
+    gl_FragColor=vec4(col,aerial*vFade*0.85);
+    #include <colorspace_fragment>
+   }`
+ })
+ mats.outerContext=attachMist(new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide}),'outerContext')
+ mats.outerGround=attachMist(new T.MeshLambertMaterial({vertexColors:true}),'outerGround')
+ mats.regionGround=attachMist(new T.MeshLambertMaterial({color:0xffffff,map:regionColorMap}),'regionGround')
  material('leaf',{map:leaves,alphaTest:.22,alphaToCoverage:true,side:T.DoubleSide,forceSinglePass:true},`
   float back=pow(max(dot(normalize(wp-cameraPosition),sunVec),0.),4.);
   outgoingLight+=diffuseColor.rgb*((.093+.21*back)*(1.-.76*evening));`,`
@@ -342,7 +501,7 @@ export function materials(leaves){
   pave:indirect+`float fine=grainAA(wp.xz*209.);
    outgoingLight*=1.+(fine-.5)*.09*(1.-smoothstep(4.,14.,distance(wp,cameraPosition)));`
  }
- for(let k of ['pave','road','roof','lawn'])material(k,{map:stone(k)},detailPass[k]||'',`diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.84,.92,1.),snow*step(-.05,wp.y)*${{pave:'.35',lawn:'.92',roof:'.9',road:'.065'}[k]});`)
+ for(let k of ['pave','road','roof','lawn'])material(k,lite?{}:{map:stone(k)},detailPass[k]||'',`diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.84,.92,1.),snow*step(-.05,wp.y)*${{pave:'.35',lawn:'.92',roof:'.9',road:'.065'}[k]});`)
  mats.shade=new T.MeshBasicMaterial({transparent:true,depthWrite:false,vertexColors:true,map:canvas(128,128,c=>{
   let g=c.createRadialGradient(64,64,1,64,64,64);g.addColorStop(0,'#151924a0');g.addColorStop(.57,'#20243353');g.addColorStop(1,'#20263300');c.fillStyle=g;c.fillRect(0,0,128,128)
  })})
@@ -352,29 +511,69 @@ const times=[
  [0x4a86c1,0xffd2ac,0xffb46e,[-.64,.43,-.69],2.73,1.36,0xc8dfff,0xffd4bb,.15],
  [0x102348,0x708ab0,0xb3ccff,[.24,.61,-.74],.35,.74,0x829fd5,0x84759a,1]
 ]
-export function light(i,season=0){
+export function light(i,season=0,deferReflections=false){
  let [hi,lo,w,dir,p,a,top,lower,e]=times[i]
  shared.sunVec.value.set(...dir).normalize()
  skyUniforms.yaw.value=1218/2048-Math.atan2(dir[2],dir[0])/(2*Math.PI)
  shared.high.value.set(hi);shared.low.value.set(lo);shared.warm.value.set(w).multiplyScalar(1-e)
  shared.evening.value=e;shared.autumn.value=season===1?1:0;shared.snow.value=season===2?1:0
- scene.fog.color.set(lo);scene.fog.density=horizonFog=[.00172,.002,.00225][i]
+ scene.background.set(lo);scene.fog.color.set(lo);scene.fog.density=horizonFog=[.00172,.002,.00225][i]
  sun.color.set(w);sun.intensity=p
  amb.color.set(top);amb.groundColor.set(lower);amb.intensity=a
  for(let k of decals)mats[k].emissive.setScalar(.12+e*.61)
+ coverage.detailOn.value=false;coverage.broadShadow.value=null
+ sun.shadow.mapSize.setScalar(detailSize)
+ shadowAt(8,13,606)
+ zone=null;region(cam)
+ if(!deferReflections)prepareReflections()
+}
+
+async function updateProbe(probe) {
+ if (probe.coordinateSystem!==renderer.coordinateSystem) {
+  probe.coordinateSystem=renderer.coordinateSystem
+  probe.updateCoordinateSystem()
+ }
+ const target=probe.renderTarget, mip=probe.activeMipmapLevel
+ const current=renderer.getRenderTarget(), currentFace=renderer.getActiveCubeFace(), currentMip=renderer.getActiveMipmapLevel()
+ const xr=renderer.xr.enabled, generate=target.texture.generateMipmaps
+ renderer.xr.enabled=false
+ target.texture.generateMipmaps=false
+ for (let face=0;face<6;face++) {
+  if (face===5) target.texture.generateMipmaps=generate
+  renderer.setRenderTarget(target,face,mip)
+  renderer.render(scene,probe.children[face])
+  renderer.setRenderTarget(current,currentFace,currentMip)
+  await new Promise(resolve=>requestAnimationFrame(resolve))
+ }
+ target.texture.generateMipmaps=generate
+ target.texture.needsPMREMUpdate=true
+ renderer.xr.enabled=xr
+}
+
+// Cubemap probes render the complete campus several times. Spread one face per
+// frame and run them after the essential scene is already interactive.
+export async function prepareReflections(){
+ if (lite) return
+ ensureProbes()
  const detailMap=sun.shadow.map
+ const detailFog=scene.fog.density
  sun.shadow.map=broadMap
  sun.shadow.mapSize.setScalar(broadSize)
  coverage.detailOn.value=false;coverage.broadShadow.value=null
  shadowAt(8,13,606)
+ renderer.shadowMap.needsUpdate=true
  let hidden=model.children.filter(m=>m.visible&&['glass','rail'].includes(m.userData.kind))
  for(let m of hidden)m.visible=false
- probeA.update(renderer,scene);probeB.update(renderer,scene);probeD.update(renderer,scene)
+ await updateProbe(probeA)
+ await updateProbe(probeB)
+ await updateProbe(probeD)
  for(let m of hidden)m.visible=true
  broadMap=sun.shadow.map
  coverage.broadMatrix.value.copy(sun.shadow.matrix)
  coverage.broadShadow.value=broadMap.texture;coverage.detailOn.value=true
  sun.shadow.map=detailMap;sun.shadow.mapSize.setScalar(detailSize)
+ scene.fog.density=detailFog
  probes.plaza.value=probeA.renderTarget.texture;mallPending=true
  zone=null;region(cam)
+ renderer.shadowMap.needsUpdate=true
 }

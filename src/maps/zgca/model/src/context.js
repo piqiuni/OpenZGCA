@@ -1,9 +1,14 @@
 import {joyVoid} from './joyPlan.js'
+import {regionModel} from './region.js'
 import {streets} from './streets.js'
 import {westField} from './westField.js'
 import {dVoids} from './dPlan.js'
 import {basement} from "./courtPlan.js"
-import {groundPlate} from './geometry.js'
+import {groundPlate,groundPolygon} from './geometry.js'
+import {worldBoundary,tdCleanUv} from './region-plan.js'
+import {detailDistrict} from './detailDistrict.js'
+import massing from './region-massing.json' with {type:'json'}
+import {avenues} from './streetGrid.js'
 import {northVoid} from './lowerNorth.js'
 import {greenbelt} from './greenbelt.js'
 import {surround} from './surround.js'
@@ -28,7 +33,7 @@ function vehicle(x,z,theta,c){
 }
 function skyline(){
  for(let j=0;j<3;j++){
-  let D=903+j*123
+  let D=3200+j*220
   const point=i=>{
    let a=i*.008
    return [Math.cos(a)*D,5+(Math.cos(a+1.41)*.45+.6)*(34+11*j+11*Math.sin(a*14+j*41)+6*Math.cos(a*39+j)+rnd()*4.5+Math.sin(a*5)*15),Math.sin(a)*D]
@@ -41,12 +46,32 @@ function skyline(){
   }
  }
 }
-export function district(){
+function outerMassing(){
+ section('Outer extension')
+ const {palette,blocks,trees}=massing
+ for(const [cx,cz,w,d,h,deg,cIdx] of blocks){
+  const col=palette[cIdx]||palette[0]
+  at(cx,cz,deg*PI/180,()=>{
+   box(0,-.078,0,w,h,d,col,'outerContext',.92)
+   slab(0,h-.068,0,w-.4,d-.4,tint(col,.92),'outerContext')
+  })
+ }
+ for(const [tx,tz,h] of trees){
+  pole(tx,0,tz,Math.max(.35,h*.04),h*.35,'6b5a49',5,Math.max(.22,h*.028),'outerContext')
+  pole(tx,h*.26,tz,h*.36,h*.44,'759160',6,h*.16,'outerContext')
+  pole(tx,h*.6,tz,h*.24,h*.38,'829d6b',6,h*.04,'outerContext')
+ }
+}
+function groundAndTrees(){
  section('Edges')
- // Keep a continuous ground plane outside the lower courtyard.
- groundPlate(0,-7.5,1600,1453,-.078,'b4c396','lawn',9,[
+ // Stylized painted region ground covering the full ~3.7km x 3.7km Tiandiwang 2610 overview.
+ groundPolygon(worldBoundary,-.078,'ffffff','regionGround',1,[
   basement,northVoid,...dVoids,joyVoid
- ])
+ ],tdCleanUv)
+ // Seamless flush outer terrain apron that dissolves into mist beyond worldBoundary.
+ section('Outer apron')
+ groundPlate(-170,470,14000,14000,-.082,'9eb084','outerGround',24,[worldBoundary])
+ section('Edges')
  slab(23,.013,-140,479,51,'bfd29e','lawn',8)
  slab(12,.012,45,407,35,'c3cc9f','lawn',8)
  slab(-128,.01,-41,62,151,'c0ce9a','lawn',8)
@@ -87,6 +112,8 @@ export function district(){
   tree(x-.31*w,z,4.42,.17)
  }
  for(let i=0;i<12;i++)tree(-122+rnd()*40,-33+i*4.8,6+rnd()*6,0,0,0)
+}
+function westServiceStreet(){
  section('District')
  // West service street joins the north-south lane on the apartment side.
  span([-95,-124],[72,-124],l=>{
@@ -94,15 +121,26 @@ export function district(){
   for(let s of [-1,1])box(0,.016,4.09*s,l,.128,.18,'b9b6af')
   for(let x=3-l/2;x<l/2;x+=4.3)slab(x,.049,0,1.7,.098,'e7bb6c')
  })
- surround()
- streets(vehicle)
- westField()
- section('Outer tree belt')
- for(let i=0;i<405;i++){
-  let x=rnd()*837-414,z=rnd()*640-393
-  if(z<183||x>210)continue
-  tree(x,z,6+rnd()*13,0,0,0)
- }
- skyline()
- greenbelt()
+}
+export function districtSteps(raw=false){
+ return [
+  groundAndTrees,
+  westServiceStreet,
+  () => streets(vehicle),
+  westField,
+  skyline,
+  greenbelt,
+  outerMassing,
+  () => regionModel(raw),
+ ]
+}
+export function deferredDistrictSteps(){
+ return [
+  () => { section('District'); surround() },
+  () => detailDistrict(vehicle),
+ ]
+}
+export function district(raw=false){
+ for(const step of districtSteps(raw))step()
+ if(!raw)for(const step of deferredDistrictSteps())step()
 }

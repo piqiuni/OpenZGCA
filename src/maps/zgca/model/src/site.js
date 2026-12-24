@@ -207,14 +207,17 @@ function streets(){
  approach()
  for(let s of [-1,1])planter(s===1?17.8:-21.8,15.35)
 }
-export function campus(){
- streets();c5();gate();garden();retail();tea()
- section('West court')
- courtWings()
- seminar()
- section('North court')
- north()
- cwalk()
- dzone()
- buildSkyway()
-}
+export const campusSteps=[
+ streets,
+ c5,
+ gate,
+ garden,
+ retail,
+ tea,
+ () => { section('West court'); courtWings() },
+ () => { section('North court'); north() },
+ cwalk,
+ dzone,
+ buildSkyway,
+]
+export function campus(){for(const step of campusSteps)step();seminar()}

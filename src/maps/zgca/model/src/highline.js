@@ -5,6 +5,8 @@ import {isGardenStair,atRearDoor,grandStair} from './grandStair.js'
 import {onRoad} from './streetGrid.js'
 import {roads} from './approach.js'
 import * as T from 'three'
+import { cLinks,dLinks,stops,mallSpans,deck as level } from './sky-plan.js'
+import { label,text } from './geometry.js'
 import {at,box,beam,plane,face,block,path,section,canvas,mats,obstacles,span} from './geometry.js'
 // Survey control points from the site modules. Assemble the entire trunk
 // before sweeping the deck, so crossing a district boundary has no seam.
@@ -94,7 +96,7 @@ function sample(line){
  line.len=length;line.rows=out
 }
 function pos(row,h,off=0){
- return [row.p[0]+off*row.n[0],h,row.p[1]+off*row.n[1]]
+ return [row.p[0]+off*row.n[0],h+(row.drop||0),row.p[1]+off*row.n[1]]
 }
 function query(line,s){
  s=clamp(s,0,line.len)
@@ -103,7 +105,7 @@ function query(line,s){
  while(b-a>1){let k=(a+b)>>1;if(rows[k].s<s)a=k;else b=k}
  const A=rows[a],B=rows[b],f=(s-A.s)/(B.s-A.s)
  const v=lerp(A.t,B.t,f),t=unit([0,0],v)
- return {p:lerp(A.p,B.p,f),s,t,n:[-t[1],t[0]]}
+ return {p:lerp(A.p,B.p,f),s,t,n:[-t[1],t[0]],drop:(A.drop||0)*(1-f)+(B.drop||0)*f}
 }
 export function deckView(f){
  if(!promenade.length)return
@@ -246,7 +248,7 @@ function deck(line){
   }else band(-half,half,0,'f0f1f1','planks')
   const chord=dist(A.p,B.p),u=unit(A.p,B.p),mid=lerp(A.p,B.p,.5)
   const inset=half-(aEdge+bEdge)/2
-  at(...mid,Math.atan2(u[1],u[0]),()=>path(0,-inset/2,chord+.032,w-inset,y))
+  at(...mid,Math.atan2(u[1],u[0]),()=>path(0,-inset/2,chord+.032,w-inset,y+(A.drop||0),y+(B.drop||0)))
   face([pos(A,y-.95,-half),pos(B,y-.95,-half),pos(B,y-.95,bEdge),pos(A,y-.95,aEdge)],track?'746353':'a69d8f')
   for(let s of [-1,1]){
    const l=s<0?-half:aEdge,r=s<0?-half:bEdge
@@ -268,7 +270,7 @@ function deck(line){
   }
   block(0,0,L,.08,y+1.31,y-.09,false)
  })
- piers(line,y)
+ if(line.len>12)piers(line,y)
 }
 function parapet(line,s,y){
  const {len,w}=line,e=s*(w*.5-.105)
@@ -295,10 +297,10 @@ function parapet(line,s,y){
   for(let j=0;j<n;j++){
    const A=query(line,a+j*step),B=query(line,a+(j+1)*step),mid=query(line,a+(j+.5)*step)
    const post=r=>{
-    const [x,,z]=pos(r,y,e)
+    const [x,yPost,z]=pos(r,y,e)
     at(x,z,Math.atan2(r.t[1],r.t[0]),()=>{
-     box(0,y+.157,0,.123,.048,.112,'69452f')
-     box(0,y+.205,0,.074,1.094,.076,'965435')
+     box(0,yPost+.157,0,.123,.048,.112,'69452f')
+     box(0,yPost+.205,0,.074,1.094,.076,'965435')
     })
    }
    if(!j)post(A)
@@ -320,11 +322,11 @@ function parapet(line,s,y){
     face([pos(a,y+.207,e),pos(b,y+.207,e),pos(b,y+1.259,e),pos(a,y+1.259,e)],'ffffff','pickets',[u,0,v,0,v,1,u,1])
     // The inside and outside edges of a tight bend have unequal lengths.
     const [x,,z]=pos(a,y,e),[X,,Z]=pos(b,y,e)
-    span([x,z],[X,Z],L=>block(0,0,L,.08,y+1.31,y-.09,false))
+    span([x,z],[X,Z],L=>block(0,0,L,.08,y+1.31,y+(b.drop||0)-.09,false))
    }
    const [x,,z]=pos(mid,y,e)
    at(x,z,Math.atan2(mid.t[1],mid.t[0]),()=>{
-    if(j%2===1)box(.52,y+.16,-s*.042,.123,.049,.091,'ddd5c5','lit')
+    if(j%2===1)box(.52,y+(mid.drop||0)+.16,-s*.042,.123,.049,.091,'ddd5c5','lit')
    })
   }
  }
@@ -352,7 +354,7 @@ function pierAllowed(p){
  }
  return true
 }
-function piers(line,y){
+function piers(line,base){
  // A tapered stem with paired inclined arms under the edge girders.
  const n=Math.ceil(line.len/22.4)
  for(let j=0;j<n;j++){
@@ -367,6 +369,7 @@ function piers(line,y){
    }
   }
   if(!R)continue
+  const y=base+(R.drop||0)
   at(...R.p,Math.atan2(R.t[1],R.t[0]),()=>{
    const [x,,z]=pos(R,0,offset)
    const y0=inBasement(x,z)?floorY:0
@@ -461,12 +464,43 @@ function flight({a,b,w,y,h}){
   }
  })
 }
+function portals(){
+ section('Skywalk · entrances')
+ for(const {id,points,w=5.6} of [...cLinks,...dLinks,{id:'mall',points:mallSpans[0].points}]){
+  const a=points.at(-2),b=points.at(-1),stop=stops.find(s=>s.id==='sky-'+id)
+  const y=stop.elevation,angle=Math.atan2(b[0]-a[0],a[1]-b[1])
+  at(...b,angle,()=>{
+   if(id!=='mall'&&id!=='c5'){
+    box(0,y-.19,.28,w,.19,1.5,'aea59c')
+    box(0,y,.53,w-.1,3.36,.16,'293945')
+    block(0,.53,w,.17,y+3.36,y-.12,false)
+    for(const s of [-1,1]){
+     plane(s*.85,y+.08,.63,1.64,3.08,'40647b','glass')
+     box(s*.16,y+.76,.72,.05,1.34,.08,'dfd8ca')
+     box(s*(w/2-.16),y,.59,.32,3.46,.59,'ae633d')
+    }
+    box(0,y+3.36,.93,w+.28,.14,1.88,'995331')
+   }
+   box(0,y+2.72,1.84,3.32,.62,.12,'21444a')
+   for(const s of [-1,1])box(s*1.48,y+3.33,1.84,.05,.48,.06,'414c53')
+   label(0,y+2.75,1.91,3.22,.55,(c,W,H)=>text(c,stop.name.split(' ·')[0],W/2,H/2,72,'#fff'),576,100)
+  })
+ }
+}
 export function buildSkyway(){
  customMaterials()
  promenade.length=0
  promenade.push(...chains(edges.filter(e=>e.track)),...chains(edges.filter(e=>!e.track)))
  for(const line of promenade)sample(line)
- for(const line of promenade.slice(1))spurEnd(line)
+ for(const line of promenade.slice(1)){
+  spurEnd(line)
+  const link=dLinks.find(l=>l.end&&dist(l.points.at(-1),line.pts.at(-1))<.01)
+  if(link){
+   const run=dist(...link.points.slice(-2))
+   for(const r of line.rows)r.drop=(link.end-level+.026)*clamp(1-(line.len-r.s)/run,0,1)
+  }
+ }
+ portals()
  for(const [i,line] of promenade.entries()){
   section(i?'Skywalk · spur '+i:'Skywalk · main')
   deck(line)

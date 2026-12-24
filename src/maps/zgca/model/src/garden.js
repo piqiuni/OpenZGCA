@@ -1,17 +1,19 @@
 import {onRoad} from './streetGrid.js'
 import {underCWalk} from './cwalk.js'
 import {to as worldXZ} from './geometry.js'
-import {V,canvas,at,face,slab,pole,beam,box,PI,tau,rnd,pick,tint,plane,block} from './geometry.js'
+import {V,canvas,at,face,slab,pole,beam,box,PI,tau,rnd,pick,tint,plane,block,viewerLite} from './geometry.js'
 export function leafMap(){
- return canvas(512,512,c=>{
+ const size=viewerLite?256:512,branches=viewerLite?12:25,perBranch=viewerLite?32:106,radScale=viewerLite?1.4:1
+ return canvas(size,size,c=>{
+  if(viewerLite)c.scale(.5,.5)
   c.lineCap='round'
-  for(let i=0;i<25;i++){
-   let t=i*2.4,r=Math.sqrt(i/26)*(148+11*Math.sin(i*3.75)),x=256+r*Math.cos(t),y=252+r*Math.sin(t)
+  for(let i=0;i<branches;i++){
+   let t=i*2.4,r=Math.sqrt(i/(branches+1))*(148+11*Math.sin(i*3.75)),x=256+r*Math.cos(t),y=252+r*Math.sin(t)
    c.strokeStyle='#695e4f';c.lineWidth=1.57;c.beginPath();c.moveTo(256,356);c.quadraticCurveTo(241+(x-241)*.33,y+34,x,y);c.stroke()
-   for(let j=0;j<106;j++){
+   for(let j=0;j<perBranch;j++){
     let a=rnd()*tau,b=Math.sqrt(rnd())*82,X=x+b*Math.cos(a),Y=y+b*Math.sin(a)
     const v=Math.floor(98+88*rnd()+(460-Y)*.116+b*.22)
-    const w=1.4+rnd()*3.4,l=4+rnd()*7,angle=a+rnd()-.45
+    const w=(1.4+rnd()*3.4)*radScale,l=(4+rnd()*7)*radScale,angle=a+rnd()-.45
     c.fillStyle='rgb('+(v-3)+','+v+','+(v-18)+')';c.beginPath()
     c.ellipse(X,Y,w,l,angle,0,tau);c.fill()
     c.fillStyle=j%4?'#fffad441':'#291e2826';c.beginPath()

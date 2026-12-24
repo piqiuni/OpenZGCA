@@ -11,10 +11,21 @@ function local(o,x,z){
  const a=x-o.x,b=z-o.z
  return [a*o.c+b*o.s,b*o.c-a*o.s]
 }
+function polygonHit(points,x,z){
+ let inside=false,nearEdge=false
+ for(let i=0,j=points.length-1;i<points.length;j=i++){
+  const [ax,az]=points[j],[bx,bz]=points[i],dx=bx-ax,dz=bz-az
+  if((az>z)!==(bz>z)&&x<(dx*(z-az))/(dz||1)+ax)inside=!inside
+  const t=Math.max(0,Math.min(1,((x-ax)*dx+(z-az)*dz)/(dx*dx+dz*dz||1)))
+  if((x-ax-t*dx)**2+(z-az-t*dz)**2<.45**2)nearEdge=true
+ }
+ return inside||nearEdge
+}
 export function hit(x,z,height){
  for(const b of near(obstacles,x,z)){
   if(height>b.top+1.05||height<b.base)continue
   if(Math.abs(x-b.x)>b.w+b.d+1||Math.abs(z-b.z)>b.w+b.d+1)continue
+  if(b.polygon){if(polygonHit(b.polygon,x,z))return true;continue}
   let [a,c]=local(b,x,z)
   // Use a circular footprint at turns, especially where two rails meet.
   const radius=b.d<=.05&&b.base>0?.32:.45

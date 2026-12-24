@@ -1,5 +1,9 @@
 import * as T from 'three'
 
+const OVERLAY_SELECTOR = '#atlas:not([hidden]),#featurePage:not([hidden]),#deskStudio[open],#localAlignment[open],#examplesDialog[open],#printDialog[open]'
+const occluded = () => typeof document === 'undefined' || document.hidden ||
+  !!document.querySelector?.(OVERLAY_SELECTOR)
+
 // The C3 export is batched by room and material. Keep the original meshes intact;
 // the overlays below use the same metre-based coordinates as the furnished GLB.
 export function createSmartScene(scene,redraw) {
@@ -72,6 +76,7 @@ export function createSmartScene(scene,redraw) {
 
   // The mesh contains a door frame only. Hinge the leaf on the bathroom side.
   const hinge = new T.Group()
+  hinge.name = 'DoorLeafPivot'
   hinge.position.set(7.24,0,1.207)
   layer.add(hinge)
   const oak = new T.MeshStandardMaterial({color:0xb9906d})
@@ -81,10 +86,16 @@ export function createSmartScene(scene,redraw) {
   part(cube, charcoal, .04,1.075,-.703, .04,.32,.074,hinge)
   part(cube, charcoal, .082,1.06,-.64, .05,.035,.185,hinge)
   part(cube, led('door',0xffae51,0x59dabb), .062,1.19,-.703,.006,.012,.044,hinge)
-  part(cube, white, 7.19,1.85,.384, .041,.106,.045)
-  part(cube, white, -.043,1.85,-.766, .042,.106,.036,hinge)
-  part(cube, led('door', 0xffae51, 0x59dabb), 7.167,1.85,.384, .007,.064,.021)
+  const sensor = new T.Group()
+  sensor.name = 'DoorSensor'
+  sensor.position.set(-.043,1.85,-.766)
+  hinge.add(sensor)
+  part(cube, white, 0,0,0, .042,.106,.036,sensor)
+  part(cube, led('door', 0xffae51, 0x59dabb), -.027,0,0, .007,.064,.021,sensor).name = 'DoorSensorLed'
   for (const obj of hinge.children) obj.userData.action = 'door'
+  const doorSensorLocal = sensor.position.clone()
+  hinge.updateMatrixWorld(true)
+  anchors.door.copy(doorSensorLocal).applyMatrix4(hinge.matrixWorld)
   part(cube,white,4.46,1.24,1.268,.175,.115,.022)
   for (const [id,x] of [['main',4.50],['hall',4.42]]) {
     part(cube,charcoal,x,1.24,1.25,.076,.1,.018).userData.action = id
@@ -131,11 +142,17 @@ export function createSmartScene(scene,redraw) {
   const duration = {curtain:1650,main:900,hall:740,desk:620,door:540,ac:660,purifier:500}
   const values = {}
   const transitions = new Map()
-  let state, frame, last = 0
+  let state, frame, last = 0, lastShadow = 0, shadowStart = false
   function paint(now) {
+    const forceShadow = shadowStart
+    shadowStart = false
+    let shadows = forceShadow, shadowEnd = false
     for (const [id,{from,to,start,ms}] of transitions) {
       const t = reduced.matches ? 1 : T.MathUtils.smoothstep(now-start,0,ms)
+      const before = values[id]
       values[id] = T.MathUtils.lerp(from,to,t)
+      if ((id==='door' || id==='curtain') && values[id] !== before) shadows = true
+      if ((id==='door' || id==='curtain') && t===1) shadowEnd = true
       if (t===1) transitions.delete(id)
     }
     for (const [light, original] of daylight) {
@@ -144,6 +161,8 @@ export function createSmartScene(scene,redraw) {
     for (const {id, light, power} of lamps) light.intensity = values[id]*power*(state.walking ? .42 : 1)
     for (const {id, material, color, off} of indicators) material.color.lerpColors(off,color,values[id] ?? Number(state[id]))
     hinge.rotation.y = values.door*1.48
+    hinge.updateMatrixWorld()
+    anchors.door.copy(doorSensorLocal).applyMatrix4(hinge.matrixWorld)
     for (const {mesh, side} of curtains) {
       mesh.scale.x = 1-.84*values.curtain
       mesh.position.set(.058,1.5,.934 + side*(.809 - .4045*mesh.scale.x))
@@ -158,11 +177,14 @@ export function createSmartScene(scene,redraw) {
       mesh.geometry.setDrawRange(tail*36,(Math.min(80,head)-tail)*36)
       mesh.material.opacity = values[id]*.83*Math.sin(Math.PI*t)
     }
-    redraw()
+    const renderShadows = shadows &&
+      (forceShadow || shadowEnd || !lastShadow || now-lastShadow >= 150)
+    if (renderShadows) lastShadow = now
+    redraw(renderShadows)
   }
   function tick(now) {
     frame = null
-    if (!state || document.hidden || !document.body.classList.contains('room')) return
+    if (!state || occluded() || !document.body.classList.contains('room')) return
     if (transitions.size || now-last>=40) {
       last = now
       paint(now)
@@ -171,25 +193,47 @@ export function createSmartScene(scene,redraw) {
   }
   function update(next) {
     cancelAnimationFrame(frame)
-    layer.visible = !!next
+    const wasVisible = layer.visible
+    const visible = !!next
+    layer.visible = visible
     if (!next) {
       transitions.clear()
       state = null
+      lastShadow = 0
+      shadowStart = false
       for (const [light,original] of daylight) light.intensity = original
+      if (wasVisible) redraw(true)
       return
     }
     const now = performance.now()
+    let shadows = wasVisible !== visible
     for (const [id,ms] of Object.entries(duration)) {
       const to = Number(next[id])
-      if (!state) values[id] = to
-      else if (next[id]!==state[id]) transitions.set(id,{from:values[id],to,start:now,ms})
+      if (!state) {
+        if ((id==='door' || id==='curtain') && values[id] !== to) shadows = true
+        values[id] = to
+      }
+      else if (next[id]!==state[id]) {
+        transitions.set(id,{from:values[id],to,start:now,ms})
+        if (id==='door' || id==='curtain') shadowStart = true
+      }
     }
     state = next
     last = now-50
+    if (shadows) {
+      lastShadow = now
+      redraw(true)
+    }
     tick(now)
   }
-  const resume = ()=>{ if (state) update(state) }
-  document.addEventListener('visibilitychange',resume)
+  const resume = ()=>{
+    if (!state || occluded()) return
+    if (transitions.size || (!reduced.matches && (state.ac || state.purifier))) update(state)
+  }
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange',resume)
+    document.addEventListener('openzgca-visibility',resume)
+  }
   reduced.addEventListener('change',resume)
   return {update, anchors, get doorProgress(){ return values.door }}
 }

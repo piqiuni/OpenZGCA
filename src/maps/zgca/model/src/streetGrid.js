@@ -1,20 +1,31 @@
 // Local metre grid. Shared anchors hold the junctions still while the runs
 // between them are rounded. No map pixels are shipped in the viewer.
 const sw=[-528,-141],south=[-376,71],west=[-134,-226],cross=[-132,31]
-const mall=[152,119],north=[273,-55],ne=[533,234],nw=[436,-102]
+const mall=[152,119],north=[273,-55],ne=campusPoint([635,635]),nw=[436,-102]
 const park=[287,-160],east=[-133,196],school=[-254,246],drop=[267,309]
-const outer=[614,216]
+import {campusPoint,sketchPoint as pt,shoreRoad} from './region-plan.js'
+const outer=campusPoint([631,551]),join=campusPoint([404,560])
+const fork=pt([157,467]),bend=pt([392,758]),corner=pt([508,969])
+const southEnd=pt([240,636]),link=pt([660,880]),eastEnd=pt([830,822])
+const service=pt([1150,449]),estate=[40,260]
 const alignments=[
- [25,[[-758,48],[-634,-54],sw,[-463,-191],[-423,-212],[-363,-234],[-313,-241],[-263,-239],west,[-61,-216],[89,-194],[190,-177],park,[415,-132],[529,-69],outer,[719,598]]],
- [20,[[-611,226],[-478,134],south,[-328,57],[-278,45],[-224,31],[-181,25],cross,[-87,30],[-40,35],[-8,45],[46,70],[95,101],mall]],
+ [25,[pt([55,521]),fork,pt([222,432]),[-634,-54],sw,[-463,-191],[-423,-212],[-363,-234],[-313,-241],[-263,-239],west,[-61,-216],[89,-194],[190,-177],park,service,join]],
+ [20,[southEnd,[-611,226],[-478,134],south,[-328,57],[-278,45],[-224,31],[-181,25],cross,[-87,30],[-40,35],[-8,45],[46,70],[95,101],mall]],
  [15,[sw,[-478,-68],[-438,-18],south,[-344,130],[-286,213],school,east]],
  [16,[west,[-133,-146],cross,east]],
  [20,[mall,[192,69],[248,-3],north,[288,-96],park]],
- [14,[mall,[185,152],[224,202],[245,248],drop,[361,284],ne,outer]],
- [16,[north,[323,-42],[357,-56],nw,[485,71],ne]]
+ [14,[mall,[185,152],[224,202],[245,248],drop,[361,284],campusPoint([636,690]),ne,outer]],
+ [16,[north,[323,-42],[357,-56],nw,[485,71],ne]],
+ [31.48,[campusPoint([191,568]),campusPoint([280,565]),join,campusPoint([510,555]),outer,...[[700,547],[744,541],[803,526]].map(campusPoint)]],
+ [16,[fork,pt([196,548]),southEnd,pt([273,690]),pt([303,721]),pt([360,742]),bend,pt([422,792]),pt([451,842]),corner]],
+ [16,[corner,pt([555,930]),pt([586,912]),link,pt([740,856]),eastEnd,pt([891,805]),drop]],
+ [14,[bend,pt([432,729]),pt([461,703]),pt([513,684]),school,pt([582,735]),pt([621,800]),link]],
+ [12,[east,[-87,211],[-58,216],[-24,224],[8,237],estate,pt([808,780]),eastEnd]],
+ [16,[nw,service]],
+ [16,shoreRoad.map(pt)]
 ]
 const dist=([x,z],[u,v])=>Math.hypot(u-x,v-z)
-const nodes=[sw,south,west,cross,mall,north,ne,park,east,school,drop,nw,outer]
+const nodes=[sw,south,west,cross,mall,north,ne,park,east,school,drop,nw,outer,join,fork,bend,corner,southEnd,link,eastEnd,service]
 const mix=([x,z],[u,v],t)=>[x+(u-x)*t,z+(v-z)*t]
 function ease(points){
  const out=[points[0]]

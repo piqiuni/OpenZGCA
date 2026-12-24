@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {canvas, model, pole, text} from './geometry.js'
+import {canvas, model, pole, text, viewerLite} from './geometry.js'
 import {marks} from './marks.js'
 
 const cloth=[], {PI,sin,cos}=Math
@@ -23,7 +23,11 @@ function threads(){
  return t
 }
 function print(index){
- return canvas(1536,1024,(c,w,h)=>{
+ const cw=viewerLite?512:1536,ch=viewerLite?342:1024
+ return canvas(cw,ch,(c)=>{
+  const w=1536,h=1024
+  c.save()
+  if(viewerLite)c.scale(cw/w,ch/h)
   c.fillStyle=index===1?'#df1d20':'#0f1e9b'
   c.fillRect(0,0,w,h)
   if(index===1){
@@ -49,6 +53,8 @@ function print(index){
   c.strokeRect(7,7,w-14,h-14);c.strokeRect(19,19,w-38,h-38)
   c.setLineDash([]);c.fillStyle='#f4f3e9';c.fillRect(0,0,24,h)
   c.fillStyle='#afaaa050';c.fillRect(18,0,6,h)
+  c.restore()
+  if(viewerLite)return
   // Low-amplitude variation survives in the static, texture-only GLB.
   const img=c.getImageData(0,0,w,h), data=img.data
   // Tile a small irregular weave so PNG compression stays effective.
@@ -70,36 +76,43 @@ function print(index){
 export function flag(index){
  const x=(index-1)*3.03, y=index===1?14.8:14.06, z=2.39
  const tex=print(index)
- weave??=threads()
- const mat=new T.MeshPhysicalMaterial({
-  map:tex,roughness:.74,metalness:0,side:T.DoubleSide,
-  specularIntensity:.19,sheen:.22,sheenColor:0xd9dbe2,sheenRoughness:.81,
-  emissiveMap:tex,emissive:0x414141,bumpMap:weave,bumpScale:.00054
- })
- // Resolve the crossed warp and weft near the camera, then smoothly filter
- // out the threads as they become smaller than one screen pixel.
- mat.onBeforeCompile=shader=>{
-  shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
-   vec2 st=vMapUv*vec2(420.,280.);
-   float yarn=sin(st.x*6.28318)*.46+sin(st.y*6.28318)*.54;
-   float mask=1.-smoothstep(.14,.72,max(fwidth(st.x),fwidth(st.y)));
-   float fleck=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))))-.5;
-   float twist=sin(vMapUv.y*41.+vMapUv.x*10.+cos(9.*vMapUv.x))+cos(vMapUv.x*24.-vMapUv.y*19.);
-   diffuseColor.rgb*=.842+.16*yarn*mask+.08*fleck+.027*twist;
-   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(dot(diffuseColor.rgb,vec3(.23,.67,.10))),.077);`)
-   .replace('#include <opaque_fragment>',`
-   vec3 toSun=normalize(mat3(viewMatrix)*vec3(-.67,.88,.65));
-   float scatter=pow(max(dot(-normal,toSun),0.),1.43);
-   outgoingLight+=diffuseColor.rgb*scatter*.51;
-   outgoingLight+=vec3(.007,.006,.006)*(.82+fleck);
-   #include <opaque_fragment>`)
+ let mat
+ if(viewerLite){
+  mat=new T.MeshLambertMaterial({map:tex,side:T.DoubleSide,emissiveMap:tex,emissive:0x383838})
+ }else{
+  weave??=threads()
+  mat=new T.MeshPhysicalMaterial({
+   map:tex,roughness:.74,metalness:0,side:T.DoubleSide,
+   specularIntensity:.19,sheen:.22,sheenColor:0xd9dbe2,sheenRoughness:.81,
+   emissiveMap:tex,emissive:0x414141,bumpMap:weave,bumpScale:.00054
+  })
+  // Resolve the crossed warp and weft near the camera, then smoothly filter
+  // out the threads as they become smaller than one screen pixel.
+  mat.onBeforeCompile=shader=>{
+   shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
+    vec2 st=vMapUv*vec2(420.,280.);
+    float yarn=sin(st.x*6.28318)*.46+sin(st.y*6.28318)*.54;
+    float mask=1.-smoothstep(.14,.72,max(fwidth(st.x),fwidth(st.y)));
+    float fleck=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))))-.5;
+    float twist=sin(vMapUv.y*41.+vMapUv.x*10.+cos(9.*vMapUv.x))+cos(vMapUv.x*24.-vMapUv.y*19.);
+    diffuseColor.rgb*=.842+.16*yarn*mask+.08*fleck+.027*twist;
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(dot(diffuseColor.rgb,vec3(.23,.67,.10))),.077);`)
+    .replace('#include <opaque_fragment>',`
+    vec3 toSun=normalize(mat3(viewMatrix)*vec3(-.67,.88,.65));
+    float scatter=pow(max(dot(-normal,toSun),0.),1.43);
+    outgoingLight+=diffuseColor.rgb*scatter*.51;
+    outgoingLight+=vec3(.007,.006,.006)*(.82+fleck);
+    #include <opaque_fragment>`)
+  }
  }
- const g=new T.PlaneGeometry(WIDTH,HEIGHT,NX,NY)
+ const nx=viewerLite?24:NX,ny=viewerLite?12:NY
+ const g=new T.PlaneGeometry(WIDTH,HEIGHT,nx,ny)
  g.attributes.position.setUsage(T.DynamicDrawUsage)
  g.attributes.normal.setUsage(T.DynamicDrawUsage)
  g.boundingSphere=new T.Sphere(new T.Vector3(1,-1,0),3.2)
  const m=new T.Mesh(g,mat)
  m.name='Flag '+(index+1);m.position.set(x,y,z)
+ m.userData.nx=nx;m.userData.ny=ny
  m.castShadow=false;m.receiveShadow=true
  cloth[index]=m;model.add(m)
  for(let j=0;j<=3;j++)pole(x,y-HEIGHT*j/3-.017,z,.075,.034,'c3c6c8',14)
@@ -114,15 +127,16 @@ export function wind(t){
   const m=cloth[j]
   if(!m)continue
   const g=m.geometry, pos=g.attributes.position
+  const nx=m.userData.nx||NX,ny=m.userData.ny||NY
   const shift=j*1.67, breeze=.5+.33*sin(p-.73*j)+.17*sin(3*p-shift+.46)
   const bearing=[-.33,-.06,.45][j]+.19*sin(p-.3*j)+.12*cos(2*p-shift)
   const droop=[.40,.31,.44][j]-.23*breeze
-  for(let row=0;row<=NY;row++){
-   const v=row/NY, edge=(2*v-1)**2
+  for(let row=0;row<=ny;row++){
+   const v=row/ny, edge=(2*v-1)**2
    let x=.068,y=-v*HEIGHT,z=0
-   pos.setXYZ(row*(NX+1),x,y,z)
-   for(let i=1;i<=NX;i++){
-    const u=(i-.5)/NX
+   pos.setXYZ(row*(nx+1),x,y,z)
+   for(let i=1;i<=nx;i++){
+    const u=(i-.5)/nx
     const spiral=u*9.4-5*p+shift+.67*sin(2*p-u*3.5)+v*(1.37-.74*u)
     const twist=sin(u*3.5-3*p+1.6*j)
     const crease=sin(16.5*v/(u+.95)-3.55*u-2*p+shift)
@@ -132,9 +146,9 @@ export function wind(t){
      .13*u*u*flutter+.11*crease*(1-u)+.15*(v-.48)*twist
     const dip=-droop*(1.26-.59*u)+.14*sin(spiral-.6)+
      u*(.21*twist+.12*ripple+.095*edge*flutter)+.07*crease*(1-u)
-    const stride=WIDTH/NX,flat=stride*cos(dip)
+    const stride=WIDTH/nx,flat=stride*cos(dip)
     x+=flat*cos(roll);y+=stride*sin(dip);z+=flat*sin(roll)
-    pos.setXYZ(row*(NX+1)+i,x,y,z)
+    pos.setXYZ(row*(nx+1)+i,x,y,z)
    }
   }
   pos.needsUpdate=true;g.computeVertexNormals()

@@ -1,4 +1,5 @@
 import {entryOffset} from '../c2/layout.js'
+import {registered} from './registration.js'
 import {avenues} from './streetGrid.js'
 import {northVoid,lowerNorth} from './lowerNorth.js'
 import {at,section,box,plane,pole,span,face,beam,slab,poly,block,label,text,tint,PI,footprints} from './geometry.js'
@@ -10,6 +11,7 @@ const east=[[211.7,-129.8],[256.7,-123.1],[252.1,-96.3],[242.1,-97.6],[243.6,-10
 const west=[[130.8,-142.3],[189,-133.4],[182.4,-90.3],[152.9,-95.5],[154.3,-104.0],[166.6,-102.2],[167.9,-119.3],[145,-122.7],[141,-98.5],[97.6,-81.1],[80.9,-124.1],[106,-133.1],[109.5,-123.4],[100.6,-119.5],[106.8,-104.1],[125.4,-111.6]]
 const south=[[142.4,-72.4],[160.9,-28.8],[144.9,-9],[162.6,6.4],[172.9,-6.1],[163.9,-13.8],[170.7,-21.8],[192.3,-3.6],[163.6,32.5],[116.3,-7.4],[135.8,-31.5],[128.9,-48.2],[115.8,-43],[119.8,-33.4],[110.4,-29.7],[100.8,-56.8]]
 
+for(const [id,points] of [['c2',west],['c3',south]])points.forEach((p,i)=>points[i]=registered(id,p))
 const wall='ebe8e2', sill='c1bbb1', joint='bab6b0', frame='313d44', brass='8b5e46'
 const lobby=4.6, storey=3.66, top=lobby+5*storey+.48
 const sky=['365263','446576','405968','344f61','3b5668','4a6773']
