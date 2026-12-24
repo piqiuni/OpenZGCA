@@ -1,4 +1,4 @@
-.account-dialog{color:inherit;border:0;padding:0;width:min(380px,calc(100% - 28px));max-height:calc(100dvh - 28px)}
+.account-dialog{color:inherit;border:0;padding:0;width:min(380px,calc(100% - 28px));max-height:calc(100dvh - 28px);overflow:auto}
 .account-dialog::backdrop{background:#102c3699}
 .account-dialog .panelTitle{padding:12px 16px 12px 20px}
 .account-dialog .filters button{font-size:14px;min-height:36px}

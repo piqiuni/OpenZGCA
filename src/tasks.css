@@ -1,0 +1,98 @@
+.task-center{display:grid;gap:12px;min-width:0}
+.center-tabs{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;border-radius:7px;background:#edf3f1}
+.center-tabs button{min-height:36px;border-radius:5px;font-size:13px;font-weight:650;color:#5b6f6c}
+.center-tabs button.selected{background:white;color:var(--accent);box-shadow:0 1px 4px #12352e18}
+.center-tabs small{min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:#dceae6;font-size:11px;line-height:20px}
+.task-flow{padding:9px 11px;border-left:3px solid #10a183;border-radius:5px;background:#edf8f5;color:#315d56;font-size:12px;line-height:1.55}
+.hall-filters{display:grid;gap:8px}
+.task-search{display:flex;align-items:center;gap:7px;min-height:38px;padding:0 10px;border:1px solid #cad8d5;border-radius:6px;background:white}
+.task-search:focus-within{border-color:var(--accent);box-shadow:0 0 0 2px #087b6718}
+.task-search svg{width:16px;height:16px;color:#607975}
+.task-search input{width:100%;min-width:0;border:0;outline:0;padding:8px 0;font-size:13px;font-weight:400}
+.kind-chips,.status-pills{display:flex;gap:5px;flex-wrap:wrap}
+.kind-chips button,.status-pills button{min-height:28px;padding:0 8px;border-radius:5px;background:#eef4f2;color:#526965;font-size:11px;font-weight:600;white-space:nowrap}
+.kind-chips button.selected,.status-pills button.selected{background:#d6eee7;color:#066b58;box-shadow:inset 0 0 0 1px #b4dbd0}
+#taskResultCount{color:#6a7d7a}
+.task-list{display:grid;gap:7px}
+.task-center .task-card{display:grid;grid-template-columns:34px minmax(0,1fr) auto;grid-template-rows:auto auto;align-items:start;gap:4px 9px;width:100%;min-width:0;padding:11px;border:1px solid #dfe9e6;border-radius:7px;background:white;text-align:left}
+.task-center .task-card:hover{border-color:#acd4c9;background:#f5fbf9;color:inherit}
+.task-kind{grid-row:1/3;display:grid;place-items:center;width:32px;height:32px;border-radius:6px;background:#e7f4f0;color:#087b67}
+.task-kind svg{width:17px;height:17px}
+.task-copy{grid-column:2;grid-row:1;display:grid;min-width:0;gap:3px}
+.task-center .task-card strong{margin:0;overflow-wrap:anywhere;font-size:14px;line-height:1.35}
+.task-copy small{display:block;overflow:hidden;color:#627673;font-size:11px;line-height:1.45;text-overflow:ellipsis;white-space:nowrap}
+.task-tags{grid-column:2;grid-row:2;display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+.task-center .tag{float:none;padding:3px 6px;line-height:1.25}
+.task-marker{padding:2px 5px;border-radius:4px;font-size:10px;font-weight:650}
+.task-marker.mine{background:#e5effc;color:#315f97}
+.task-marker.returned{background:#fff0ca;color:#8b5706}
+.task-cue{grid-column:3;grid-row:1/3;align-self:center;color:var(--accent);font-size:12px;font-weight:700;white-space:nowrap}
+.task-empty{margin:2px 0;padding:18px 10px;border:1px dashed #cadbd7;border-radius:6px;color:#667b77;text-align:center;font-size:13px}
+#new{width:100%}
+.task-utility-strip{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding-top:9px;border-top:1px solid var(--line)}
+.task-utility-strip .secondary{min-width:0;min-height:42px;padding:5px 6px;font-size:11px;line-height:1.25;white-space:normal;text-align:center}
+.task-utility-strip .receipt{cursor:pointer}
+.task-utility-strip svg{width:15px;height:15px}
+.hub-section{display:grid;gap:8px;padding-top:13px;border-top:1px solid var(--line)}
+.hub-section:first-of-type{padding-top:2px;border-top:0}
+.hub-heading{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.hub-heading h3{display:flex;align-items:center;gap:7px;margin:0;font-size:15px}
+.hub-heading h3 small{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:#e5efec;color:#4d6661;font-size:11px}
+.hub-heading .compact{min-height:30px;padding:0 9px;font-size:12px}
+.my-task-list,.claim-list{display:grid;gap:7px}
+.my-task-row,.claim-row{display:grid;gap:7px;padding:10px 0;border-bottom:1px solid #e5ecea}
+.my-task-row{grid-template-columns:minmax(0,1fr) auto;align-items:center}
+.my-task-row>span:first-child{display:grid;min-width:0;gap:2px}
+.my-task-row strong,.claim-row strong{overflow-wrap:anywhere;font-size:13px}
+.my-task-row small,.claim-row small{color:#657976;line-height:1.45}
+.my-task-row>.tag{float:none;grid-column:2;grid-row:1;padding:3px 6px}
+.my-task-row button{grid-column:1/3;justify-self:start;min-height:31px;padding:0 10px;font-size:12px}
+.claim-row-title{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.claim-status{padding:3px 6px;border-radius:4px;background:#e4f1fd;color:#315f97;font-size:11px;font-weight:650;white-space:nowrap}
+.claim-status.done{background:#edf1f0;color:#536763}
+.claim-row-actions{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.claim-row-actions .secondary{min-height:31px;padding:0 9px;font-size:12px}
+.claim-row-actions .receipt{cursor:pointer}
+.claim-row-actions .danger{color:#9a4635;border-color:#e2c8c0}
+.task-error{margin:0;color:#a33c2c;font-size:12px}
+.build-modes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:4px;border-radius:7px;background:#edf3f1}
+.build-modes button{display:grid;align-content:center;gap:2px;min-width:0;min-height:56px;padding:7px 4px;border-radius:5px;color:#526965;text-align:center}
+.build-modes button strong{font-size:12px;line-height:1.25}
+.build-modes button small{color:#6b7d79;font-size:10px;line-height:1.25}
+.build-modes button.selected{background:white;color:var(--accent);box-shadow:0 1px 4px #12352e18}
+.model-files,.original-files{display:grid;gap:10px}
+.original-files{padding:11px;border:1px solid #d6e4e0;border-radius:6px;background:#f3f8f7}
+.original-files small{line-height:1.55}
+.file-summary{display:block;padding:7px 9px;border-radius:5px;background:#eef5f3;color:#49635e;font-size:11px!important}
+.file-summary.invalid{background:#fff0e9;color:#a03c29}
+#modelHint{line-height:1.55}
+.lifecycle{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:3px;margin:5px 0;padding:0;list-style:none}
+.lifecycle li{position:relative;display:grid;justify-items:center;gap:4px;color:#778885;font-size:10px;text-align:center}
+.lifecycle li:not(:last-child)::after{content:"";position:absolute;top:10px;left:calc(50% + 13px);right:calc(-50% + 13px);height:1px;background:#ccd9d6}
+.lifecycle li span{display:grid;place-items:center;width:21px;height:21px;border:1px solid #bccfca;border-radius:50%;background:white;font-size:10px;font-weight:700}
+.lifecycle li.current{color:var(--accent);font-weight:700}
+.lifecycle li.current span{border-color:var(--accent);background:var(--accent);color:white}
+.lifecycle li.done{color:#3d7167}
+.lifecycle li.done span{border-color:#8cc7b8;background:#daf1ea;color:#087b67}
+.review-callout{padding:9px 11px;border-left:3px solid #d69a20;border-radius:5px;background:#fff5da;color:#714b0e;font-size:12px;line-height:1.55}
+.task-action-block,.calibration-callout,.recovery-actions,.review-decision{display:grid;gap:9px}
+.next-guide{padding:8px 10px;border-radius:5px;background:#eff7f5;font-size:12px}
+.calibration-callout{padding:10px;border:1px solid #cde2dc;border-radius:6px;background:#f2f9f7}
+.review-decision{padding-top:9px;border-top:1px solid var(--line)}
+.review-note{gap:5px}
+.review-note input{height:35px;padding:7px 9px;font-size:12px}
+.placement-control{display:grid;gap:6px}
+.inline-hint{padding:7px 9px;border-radius:5px;background:#eef6fb;color:#365f78;line-height:1.5}
+button.is-busy{cursor:wait}
+button.is-busy::before{content:"";width:13px;height:13px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:task-spin .7s linear infinite}
+@keyframes task-spin{to{transform:rotate(360deg)}}
+@media(max-width:430px){
+  .task-center .task-card{grid-template-columns:31px minmax(0,1fr)}
+  .task-kind{width:29px;height:29px}
+  .task-cue{grid-column:2;grid-row:3;justify-self:start;margin-top:2px}
+  .task-utility-strip{grid-template-columns:1fr}
+  .build-modes button strong{font-size:11px}
+}
+@media(prefers-reduced-motion:reduce){
+  button.is-busy::before{animation-duration:1.8s}
+}

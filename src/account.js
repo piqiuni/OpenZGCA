@@ -1,8 +1,9 @@
 import { createElement, Eye, EyeOff, LogIn, LogOut, UserRound, UserRoundPlus, X } from 'lucide'
+import { apiUrl } from './api.js'
 import './account.css'
 
 export function setupAccount(button, me) {
-  if (!me.accounts || me.local || me.reviewer) return
+  if (!me.accounts || me.local) return
   const label = document.createElement('span')
   label.textContent = me.account ? me.login : '登录 / 注册'
   button.replaceChildren(createElement(UserRound),label)
@@ -12,7 +13,8 @@ export function setupAccount(button, me) {
   button.onclick = () => openAccount(me)
 }
 
-function openAccount(me) {
+export function openAccount(me) {
+  if (document.querySelector('.account-dialog')) return
   const dialog = document.createElement('dialog')
   dialog.className = 'surface account-dialog'
   dialog.setAttribute('aria-labelledby','accountTitle')
@@ -24,7 +26,7 @@ function openAccount(me) {
     <div class="body">
       <form method="post">
         ${me.account ? `
-          <div class="account-name"><strong></strong><small>贡献者</small></div>` : `
+          <div class="account-name"><strong></strong><small>${me.reviewer?'审核员':'贡献者'}</small></div>` : `
           <div class="filters" role="group" aria-label="账号操作">
             <button type="button" value="login">登录</button>
             <button type="button" value="register">注册</button>
@@ -65,6 +67,7 @@ function openAccount(me) {
     const toggle = find('.account-password button')
     function reveal(visible) {
       password.type = visible ? 'text' : 'password'
+      confirmation.type = password.type
       toggle.title = visible ? '隐藏密码' : '显示密码'
       toggle.setAttribute('aria-label',toggle.title)
       toggle.replaceChildren(createElement(visible ? EyeOff : Eye))
@@ -96,6 +99,10 @@ function openAccount(me) {
     event.preventDefault()
     if (submit.disabled) return
     const { username, password, confirmation } = form.elements
+    if (!me.account) {
+      username.value = username.value.trim()
+      if (!username.reportValidity()) return
+    }
     if (action === 'register' && password.value !== confirmation.value) {
       error.textContent = '两次输入的密码不一致'
       confirmation.focus()
@@ -106,19 +113,26 @@ function openAccount(me) {
     const controls = dialog.querySelectorAll('button, input:enabled')
     for (const control of controls) control.disabled = true
     dialog.oncancel = event => event.preventDefault()
+    let reloading = false
     try {
-      const response = await fetch(`/api/account/${action}`,{
+      const response = await fetch(apiUrl(`/api/account/${action}`),{
         method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),
         redirect:'error',signal:AbortSignal.timeout(20000),
       })
-      const result = await response.json()
-      if (response.ok && result.ok) return location.reload()
-      error.textContent = result.error || '操作失败，请稍后重试'
+      const result = await response.json().catch(() => null)
+      if (response.ok && result?.ok) {
+        reloading = true
+        location.reload()
+        return
+      }
+      error.textContent = result?.error || '操作失败，请稍后重试'
     } catch {
       error.textContent = '无法确认结果，请刷新页面核对登录状态'
     } finally {
-      dialog.oncancel = null
-      for (const control of controls) control.disabled = false
+      if (!reloading) {
+        dialog.oncancel = null
+        for (const control of controls) control.disabled = false
+      }
     }
   }
   document.body.append(dialog)

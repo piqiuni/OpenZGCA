@@ -17,6 +17,8 @@
   background-image:linear-gradient(to right,#cddcde 1px,transparent 1px),linear-gradient(to bottom,#cddcde 1px,transparent 1px),
     linear-gradient(to right,#e6edef 1px,transparent 1px),linear-gradient(to bottom,#e6edef 1px,transparent 1px);
 }
+.sp-basemap {opacity:.38;filter:saturate(.62) contrast(.9)}
+.sp-outdoor .sp-basemap {opacity:1;filter:none}
 .sp-model canvas {display:block;touch-action:none}
 .sp-plane:active,.sp-model:active {cursor:grabbing}
 .sp-plane.sp-outdoor{cursor:crosshair}
@@ -27,10 +29,13 @@
 .sp-report{cursor:pointer}
 .sp-plane:not([data-tool="select"]) {cursor:crosshair}
 .sp-outline {fill:#ffffff86;stroke:#759295;stroke-width:1.6;stroke-dasharray:6 4}
+.sp-plane:not(.sp-outdoor) .sp-outline {fill:#ffffff38}
 .sp-item {stroke:#679b96;fill:var(--item-tint,#d7e9e3);stroke-width:1.5;stroke-linejoin:round}
 .sp-indoor {stroke:#799bb0;fill:var(--item-tint,#deebf2)}
 .sp-plane[data-tool="select"] .sp-item {cursor:pointer}
 .sp-item:hover,.sp-selected {stroke:#087b67;fill:#a8e1cd;stroke-width:2.5}
+.sp-coverage {pointer-events:none}
+.sp-coverage polygon {fill:#478df5;fill-opacity:.5;stroke:#155ca8;stroke-width:2;stroke-linejoin:round}
 .sp-label,.sp-draft,.sp-target {pointer-events:none}
 .sp-label {font-size:12px;font-weight:550;fill:#334d51;stroke:#fff;stroke-width:3px;paint-order:stroke;text-anchor:middle;dominant-baseline:central}
 .sp-current {fill:#006251;font-weight:700}
@@ -57,10 +62,11 @@
   border:solid currentColor;border-width:0 1.5px 1.5px;text-align:center;
   font-size:11px;font-weight:600;line-height:0;text-shadow:0 1px white;pointer-events:none;
 }
-.sp-status {left:var(--sp-gap);bottom:38px;padding:8px;font-size:12px}
+.sp-status {left:50%;transform:translateX(-50%);bottom:var(--sp-gap);padding:6px 10px;font-size:12px;white-space:nowrap;max-width:calc(100% - 140px);overflow:hidden;text-overflow:ellipsis}
 @container (width < 440px) {
   .sp-bar {--sp-size:30px;--sp-gap:8px}
   .sp-tools {left:8px;right:auto;top:56px;max-width:calc(100% - 16px);overflow-x:auto}
   .sp-floors {bottom:58px;max-width:calc(100% - 16px)}
+  .sp-status {left:50%;bottom:8px;max-width:calc(100% - 96px)}
   .sp-zoom {flex-direction:row}
 }

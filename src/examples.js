@@ -1,11 +1,12 @@
 import { createElement, ChevronsLeftRight, X, MapPinned, Camera, Monitor, FileDown } from 'lucide'
 import { apiUrl } from './api.js'
-import { captureExample } from './view/explorer.js'
+import { captureExample, stopCampusWalk } from './view/explorer.js'
+import { closeFeaturePage } from './feature-state.js'
 import map from './maps/zgca/map.json'
 import './examples.css'
 
 const images = import.meta.glob('./examples/*.webp',{eager:true,import:'default'})
-const desks = [
+export const DESK_EXAMPLES = [
   ['single','单工位','从现场影像提取桌椅、活动柜与设备，去掉个人物品。椅子和柜子保留独立的移动轴心。'],
   ['row3','三联排工位','复用标准单元组成一排三个工位。每个工位可独立编辑，地毯和隔板可拆分。'],
 ].map(([layout,name,summary])=>({
@@ -13,12 +14,14 @@ const desks = [
   frames:{photo:images[`./examples/desk-${layout}-preview.webp`],
     before:images[`./examples/desk-${layout}-plan.webp`],after:images[`./examples/desk-${layout}-hero.webp`]},
 }))
-const samples = [
+export const CAMPUS_EXAMPLES = [
   ['court','场地补建','西侧足球场','从草坪到完整球场，补齐场地标线、围网和周边步道。'],
   ['d3','位置纠错','D3 楼前广场','依据广场和连廊的相对位置，校正偏移的 D3 楼体。'],
   ['tea','模型补全','C4 桥下茶舍','补齐连廊下的茶舍门面、玻璃电梯和平台。'],
 ].map(([id,kind,name,summary])=>({id,kind,name,summary,sample:true,spaceId:id,
   frames:Object.fromEntries(['photo','before','after'].map(key=>[key,images[`./examples/${id}-${key}.webp`]]))}))
+const desks = DESK_EXAMPLES
+const samples = CAMPUS_EXAMPLES
 
 async function read(path) {
   const response = await fetch(apiUrl(path),{cache:'no-store'})
@@ -26,7 +29,7 @@ async function read(path) {
   return response.json()
 }
 
-function completed(tasks, spaces) {
+export function completedOutcomes(tasks, spaces) {
   const results = []
   for (const task of tasks) {
     if (task.status!=='done' || task.scope!=='exterior' || !task.openSource) continue
@@ -77,40 +80,44 @@ export function setupExamples({ensureViewer,openSpace,visit,openDesk,improve}) {
   find('figcaption').prepend(createElement(Camera))
   find('.ex-compare span').append(createElement(ChevronsLeftRight))
   slider.oninput = ()=>compare.style.setProperty('--split',`${slider.value}%`)
-  let epoch = 0, revision = 0, previousHash, media, activeId
+  let epoch = 0, revision = 0, previousHash = '', media, activeId, preserveHash = false
   const gallery = find('.ex-media')
   const kit = find('.ex-kit')
   kit.prepend(createElement(FileDown))
   function renderMedia() {
-    const id=activeId, row=media?.rows[id], reviewer=media?.reviewer
-    gallery.hidden = !row && !reviewer
+    const id=activeId, row=media?.rows?.[id], reviewer=Boolean(media?.reviewer)
+    const items = Array.isArray(row?.items) ? row.items : []
+    const canView = reviewer || Boolean(row?.published && items.length)
+    gallery.hidden = !canView
     gallery.replaceChildren()
     if (gallery.hidden) return
     const title = document.createElement('h3')
-    title.textContent = row ? `现场影像 · ${row.published?'已公开':'仅审核员可见'}` : '现场影像'
+    title.textContent = row ? `现场影像 · ${row.published ? '已公开' : reviewer ? '仅审核员可见' : '已审核'}` : '现场影像'
     gallery.append(title)
-    const grid = document.createElement('div')
-    grid.className='ex-grid'
-    for (const item of row?.items || []) {
-      const video = item.type.startsWith('video/')
-      const el = document.createElement(video?'video':'img')
-      el.src=apiUrl(`/api/example-media/${id}/${item.key}`)
-      if (video) {
-        el.controls=true
-        el.playsInline=true
-        el.preload='metadata'
-        grid.append(el)
-      } else {
-        const a = document.createElement('a')
-        a.href=el.src
-        a.target='_blank'
-        a.rel='noopener'
-        el.alt='现场照片'
-        a.append(el)
-        grid.append(a)
+    if (items.length) {
+      const grid = document.createElement('div')
+      grid.className='ex-grid'
+      for (const item of items) {
+        const video = String(item.type || '').startsWith('video/')
+        const el = document.createElement(video?'video':'img')
+        el.src=apiUrl(`/api/example-media/${id}/${item.key}`)
+        if (video) {
+          el.controls=true
+          el.playsInline=true
+          el.preload='metadata'
+          grid.append(el)
+        } else {
+          const a = document.createElement('a')
+          a.href=el.src
+          a.target='_blank'
+          a.rel='noopener'
+          el.alt='现场照片'
+          a.append(el)
+          grid.append(a)
+        }
       }
+      gallery.append(grid)
     }
-    gallery.append(grid)
     if (!reviewer) return
     const form = document.createElement('form')
     form.innerHTML = row?.published ? '<button class="secondary" value="hide">撤下拼图</button>' :
@@ -124,26 +131,48 @@ export function setupExamples({ensureViewer,openSpace,visit,openDesk,improve}) {
     gallery.append(form)
     form.onsubmit = async e=>{
       e.preventDefault()
-      const op=e.submitter.value, version=epoch
+      const op=e.submitter?.value || 'draft'
+      const version=epoch
       const body=new FormData(form)
-      if (op!=='draft') body.delete('files')
-      if (row) body.set('revision',row.items[0].key)
+      if (op==='draft') {
+        const files=body.getAll('files').filter(file=>file && typeof file==='object' && file.size > 0)
+        const total=files.reduce((sum,file)=>sum+file.size,0)
+        if (files.length>8) { message.textContent='每次最多上传 8 个文件。'; return }
+        if (total>96*1024*1024) { message.textContent='文件合计不能超过 96 MiB。'; return }
+      } else body.delete('files')
+      const firstItem=row?.items?.[0]
+      if (firstItem?.key) body.set('revision',firstItem.key)
       if (op==='publish' && !body.has('confirmed')) { message.textContent='请先确认授权和隐私检查。'; return }
       if (op==='delete' && !confirm('删除这组未公开的影像？')) return
       form.querySelectorAll('button').forEach(b=>b.disabled=true)
       message.textContent=op==='draft'?'正在检查人脸并生成预览…':'正在保存…'
       try {
         const res=await fetch(apiUrl(`/api/example-media/${id}/${op}`),{method:'POST',body})
-        const data=await res.json()
-        if (!res.ok) throw Error(data.error)
+        const text=await res.text()
+        let data={}
+        if (text) {
+          try { data=JSON.parse(text) } catch {
+            if (res.ok) throw Error('服务返回了无法识别的数据。')
+          }
+        }
+        if (!res.ok) throw Error(data.error || `保存失败（${res.status}）`)
+        if (!data.row || typeof data.row!=='object') throw Error('服务未返回影像状态。')
         if (version!==epoch) return
+        media ??= {}
+        media.rows ??= {}
         media.rows[id]=data.row
         if (id===activeId) renderMedia()
       } catch (error) {
-        message.textContent=error.message
+        message.textContent=error?.message || '保存失败，请稍后重试。'
         form.querySelectorAll('button').forEach(b=>b.disabled=false)
       }
     }
+  }
+  function closeForAction(callback, restoreHash = false) {
+    preserveHash = true
+    if (restoreHash) history.replaceState(null,'',location.pathname+location.search+(previousHash || ''))
+    dialog.close()
+    callback()
   }
   async function show(item,button) {
     const version = ++revision
@@ -155,16 +184,17 @@ export function setupExamples({ensureViewer,openSpace,visit,openDesk,improve}) {
     find('p').textContent = item.summary
     kit.hidden = !item.layout
     find('.ex-improve').hidden = !item.layout
-    find('.ex-improve').onclick = ()=>{ dialog.close(); improve(item.id) }
+    find('.ex-improve').onclick = ()=>closeForAction(()=>improve(item.id),true)
     if (item.layout) kit.href = `/templates/${item.id}.zip`
     action.replaceChildren(createElement(item.layout ? Monitor : MapPinned),item.layout ? '定制这款工位' : item.spaceId ? '查看共建地图' : '查看校园位置')
     action.onclick = ()=>{
-      dialog.close()
       if (item.layout) {
-        history.replaceState(null,'',location.pathname+location.search+previousHash)
-        openDesk(undefined,item.layout)
-      } else if (item.spaceId) openSpace(item.spaceId)
-      else visit(item.point)
+        closeForAction(()=>openDesk(undefined,item.layout),true)
+      } else if (item.spaceId) {
+        closeForAction(()=>openSpace(item.spaceId))
+      } else {
+        closeForAction(()=>visit(item.point),true)
+      }
     }
     compare.hidden = find('figure').hidden = true
     status.textContent = item.frames ? '' : '正在渲染空间…'
@@ -191,7 +221,7 @@ export function setupExamples({ensureViewer,openSpace,visit,openDesk,improve}) {
         b.alt=labels[0]
         a.src=after
         b.src=before
-        slider.value=item.layout?0:50
+        slider.value=50
         slider.oninput()
         compare.hidden=false
       }
@@ -212,28 +242,46 @@ export function setupExamples({ensureViewer,openSpace,visit,openDesk,improve}) {
     return b
   }
   async function open() {
+    if (dialog.open) return
     const version = ++epoch
     media=null
-    previousHash = location.hash==='#examples' ? '' : location.hash
+    preserveHash=false
+    previousHash = location.hash==='#examples'
+      ? (typeof history.state?.previousHash === 'string' ? history.state.previousHash : previousHash)
+      : location.hash
+    closeFeaturePage({restore:false})
+    stopCampusWalk()
+    document.getElementById('panel').hidden=true
+    document.getElementById('results').hidden=true
     history.replaceState(null,'','#examples')
     list.replaceChildren(...desks.map(choice),...samples.map(choice))
     list.firstChild.click()
-    dialog.showModal()
+    dialog.show()
+    document.addEventListener('keydown',onKey)
     list.scrollLeft=0
     const [tasks,spaces,photos] = await Promise.allSettled([read('/api/tasks'),read('/api/spaces'),read('/api/example-media')])
     if (version!==epoch) return
     media=photos.value
     renderMedia()
-    const results = completed(tasks.value || [],spaces.value || {})
+    const results = completedOutcomes(tasks.value || [],spaces.value || {})
     list.children[desks.length].before(...results.map(choice))
     if (tasks.status==='rejected' || spaces.status==='rejected') status.textContent='部分公开成果暂时不可用。'
   }
+  function onKey(event) {
+    if (event.key!=='Escape' || document.querySelector('dialog:modal')) return
+    event.preventDefault()
+    dialog.close()
+  }
   dialog.onclose = ()=>{
+    document.removeEventListener('keydown',onKey)
     gallery.replaceChildren()
     epoch++
     revision++
+    if (preserveHash) {
+      preserveHash=false
+      return
+    }
     if (location.hash==='#examples') history.replaceState(null,'',location.pathname+location.search+previousHash)
   }
-  document.getElementById('examples').onclick = open
-  if (location.hash==='#examples') open()
+  return { open }
 }

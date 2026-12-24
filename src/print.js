@@ -10,7 +10,7 @@ import './print.css'
 const $ = id => document.getElementById(id)
 const dialog = $('printDialog'), stage = $('printStage'), select = $('printModel'), size = $('printSize')
 const options = $('printOptions'), download = $('printDownload')
-let version = 0, session = 0, source, preview
+let version = 0, session = 0, source, preview, routeHash = ''
 const tasks = new Map()
 
 export function printPlace(id) {
@@ -19,8 +19,9 @@ export function printPlace(id) {
 }
 
 export function printableTask(task) {
-  return task.kind === '建模' && task.status === 'done' && task.scope === 'exterior' &&
+  return Boolean(task && task.kind === '建模' && task.status === 'done' && task.scope === 'exterior' &&
     task.openSource === true && task.files?.some(f => f.url === task.modelUrl && f.openSource === true)
+  )
 }
 
 function addTask(task) {
@@ -32,18 +33,39 @@ function addTask(task) {
 
 export async function openPrint(item) {
   const token = ++session
+  const requestedTaskKey = typeof item === 'string' && item.startsWith('task-') ? item : null
+  routeHash = location.hash.startsWith('#print/') ? location.hash : ''
   tasks.clear()
   select.replaceChildren(...Object.entries(printCatalog).map(([id,name]) => new Option(name,id)))
-  select.value = typeof item === 'string' ? printPlace(item) : printableTask(item) ? addTask(item) : 'zone-c'
+  select.value = typeof item === 'string' ? printPlace(item) : item && printableTask(item) ? addTask(item) : 'zone-c'
+  if (requestedTaskKey) {
+    select.add(new Option('正在载入共建模型…', requestedTaskKey))
+    select.value = requestedTaskKey
+  }
   size.value = '180'
-  dialog.showModal()
-  load()
+  if (!dialog.open) dialog.showModal()
+  if (requestedTaskKey) {
+    $('printStatus').textContent = '正在读取共建模型…'
+    measure()
+  } else load()
   try {
-    const res = await fetch(apiUrl('/api/tasks'))
-    if (!res.ok) return
+    const res = await fetch(apiUrl('/api/tasks'), { cache: 'no-store' })
+    if (!res.ok) throw Error()
     const data = await res.json()
-    if (token === session) data.filter(printableTask).forEach(addTask)
-  } catch { /* Built-in prints work independently of the task service. */ }
+    if (token !== session) return
+    const printable = Array.isArray(data) ? data.filter(printableTask) : []
+    printable.forEach(addTask)
+    if (requestedTaskKey && select.value === requestedTaskKey) {
+      select.value = tasks.has(requestedTaskKey) ? requestedTaskKey : 'zone-c'
+      load()
+    }
+  } catch {
+    /* Built-in prints work independently of the task service. */
+    if (requestedTaskKey && token === session && select.value === requestedTaskKey) {
+      select.value = 'zone-c'
+      load()
+    }
+  }
 }
 
 // Flatten static meshes with world transforms. Mirrored instances need reversed winding.
@@ -51,28 +73,66 @@ async function contribution(task) {
   const root = await loadContribution(task.modelUrl)
   try {
     root.updateMatrixWorld(true)
-    const meshes = []
-    let count = 0
+    const draws = []
+    let triangles = 0
+    const bounds = new T.Box3()
     root.traverseVisible(o => {
       if (!o.isMesh) return
       const g = o.geometry
-      count += g.index?.count ?? g.attributes.position.count
-      meshes.push(o)
+      const position = g?.attributes?.position
+      if (!g || !position) throw Error('模型包含缺少顶点的网格')
+      const vertexCount = g.index ? g.index.count : position.count
+      if (!Number.isInteger(vertexCount) || vertexCount <= 0 || vertexCount % 3) {
+        throw Error('模型包含非三角形网格')
+      }
+      let matrices
+      if (o.isInstancedMesh) {
+        const instances = Math.max(0, Number(o.count) || 0)
+        const attribute = o.instanceMatrix
+        if (!attribute?.array || instances * 16 > attribute.array.length) throw Error('实例数据不完整')
+        matrices = []
+        for (let index = 0; index < instances; index++) {
+          const instance = new T.Matrix4().fromArray(attribute.array, index * 16)
+          matrices.push(new T.Matrix4().multiplyMatrices(o.matrixWorld, instance))
+        }
+      } else matrices = [o.matrixWorld]
+      if (!matrices.length) return
+      triangles += (vertexCount / 3) * matrices.length
+      if (triangles > 1500000) throw Error('模型面数超出范围')
+      if (!g.boundingBox) g.computeBoundingBox()
+      if (!g.boundingBox || g.boundingBox.isEmpty() || !g.boundingBox.min.toArray().every(Number.isFinite)) {
+        throw Error('网格缺少有效的坐标边界')
+      }
+      for (const matrix of matrices) bounds.union(g.boundingBox.clone().applyMatrix4(matrix))
+      draws.push({ geometry:g, position, vertexCount, matrices })
     })
-    if (!count || count > 1500000) throw Error('模型面数超出范围')
-    const data = new Float32Array(count*3), v = new T.Vector3()
+    if (!draws.length) throw Error('模型没有可打印的网格')
+    if (![bounds.min.x, bounds.min.y, bounds.min.z, bounds.max.x, bounds.max.y, bounds.max.z].every(Number.isFinite)) {
+      throw Error('模型边界包含无效数值')
+    }
+    const totalVertices = Math.round(triangles) * 3
+    const data = new Float32Array(totalVertices * 3), v = new T.Vector3()
     let offset = 0
-    for (const {geometry:g, matrixWorld:matrix} of meshes) {
-      const mirrored = matrix.determinant() < 0
-      const n = g.index?.count ?? g.attributes.position.count
-      for (let i = 0; i < n; i++) {
-        const j = mirrored ? i + 2 - 2*(i%3) : i
-        v.fromBufferAttribute(g.attributes.position, g.index ? g.index.getX(j) : j).applyMatrix4(matrix)
-        data[offset++] = v.x
-        data[offset++] = -v.z
-        data[offset++] = v.y
+    for (const { geometry:g, position, vertexCount, matrices } of draws) {
+      const triangleCount = vertexCount / 3
+      for (const matrix of matrices) {
+        const mirrored = matrix.determinant() < 0
+        for (let triangle = 0; triangle < triangleCount; triangle++) {
+          for (let corner = 0; corner < 3; corner++) {
+            const vertexSlot = triangle * 3 + (mirrored ? 2 - corner : corner)
+            const index = g.index ? g.index.getX(vertexSlot) : vertexSlot
+            if (!Number.isInteger(index) || index < 0 || index >= position.count) {
+              throw Error('模型索引超出顶点范围')
+            }
+            v.fromBufferAttribute(position, index).applyMatrix4(matrix)
+            data[offset++] = v.x
+            data[offset++] = -v.z
+            data[offset++] = v.y
+          }
+        }
       }
     }
+    if (offset !== data.length) throw Error('模型三角化结果不完整')
     const geometry = new T.BufferGeometry().setAttribute('position', new T.BufferAttribute(data,3))
     geometry.computeVertexNormals()
     return geometry
@@ -124,70 +184,91 @@ function measure() {
 }
 
 function renderPreview({geometry,dims,length,id}) {
-  const renderer = new T.WebGLRenderer({antialias:true, alpha:true})
-  renderer.setPixelRatio(Math.min(devicePixelRatio,2))
-  const scene = new T.Scene()
-  const camera = new T.OrthographicCamera(-1,1,1,-1,.01,12)
-  const controls = new OrbitControls(camera,renderer.domElement)
-  controls.minZoom = .5
-  controls.maxZoom = 8
-  controls.enablePan = false
-  const material = new T.MeshStandardMaterial({color:0x92cdbf,roughness:.8,flatShading:true,side:T.DoubleSide})
-  const mesh = new T.Mesh(geometry,material)
-  mesh.rotation.x = -Math.PI/2
-  mesh.scale.setScalar(1/length)
-  mesh.position.set(-dims[0],-dims[2],dims[1]).multiplyScalar(.5/length)
-  const grid = new T.GridHelper(8,160,0xb2c7c6,0xd6e3e0)
-  grid.position.y = mesh.position.y-.002
-  const sun = new T.DirectionalLight(0xfff8ec,2.45)
-  sun.position.set(-3,5,2)
-  sun.castShadow = mesh.castShadow = mesh.receiveShadow = renderer.shadowMap.enabled = true
-  sun.shadow.mapSize.set(1024,1024)
-  Object.assign(sun.shadow.camera,{left:-1,right:1,top:1,bottom:-1})
-  sun.shadow.bias = -.00008
-  sun.shadow.normalBias = .002
-  renderer.shadowMap.type = T.PCFSoftShadowMap
-  const shadow = new T.Mesh(new T.PlaneGeometry(8,8),new T.ShadowMaterial({opacity:.16}))
-  shadow.rotation.x = -Math.PI/2
-  shadow.position.y = grid.position.y+.0002
-  shadow.receiveShadow = true
-  scene.add(mesh,grid,shadow,sun,new T.HemisphereLight(0xffffff,0xcdd8df,1.5))
-  const draw = () => renderer.render(scene,camera)
-  function reset() {
-    const w = stage.clientWidth, h = stage.clientHeight
-    if (!w || !h) return
-    renderer.setSize(w,h)
-    camera.position.set(id === 'c3-dorm' ? -1 : 1.25, 2.2, 2.7)
-    camera.lookAt(0,0,0)
-    camera.updateMatrixWorld()
-    mesh.updateMatrixWorld()
-    const bounds = geometry.boundingBox.clone().applyMatrix4(
-      new T.Matrix4().multiplyMatrices(camera.matrixWorldInverse,mesh.matrixWorld))
-    const span = bounds.getSize(new T.Vector3())
-    const half = Math.max(span.y,span.x*h/w)*.59
-    Object.assign(camera,{left:-half*w/h,right:half*w/h,top:half,bottom:-half,zoom:1})
-    camera.updateProjectionMatrix()
-    controls.update()
-    draw()
-  }
-  renderer.domElement.setAttribute('aria-label','3D 打印预览')
-  stage.prepend(renderer.domElement)
-  controls.addEventListener('change',draw)
-  const resize = new ResizeObserver(reset)
-  resize.observe(stage)
-  $('printReset').onclick = reset
-  reset()
-  return () => {
-    resize.disconnect()
-    controls.dispose()
-    material.dispose()
-    grid.dispose()
-    dispose(shadow)
-    sun.shadow.dispose()
-    renderer.dispose()
-    renderer.forceContextLoss()
-    renderer.domElement.remove()
+  let renderer, controls, material, grid, shadow, sun, resize, disposed = false
+  const cleanup = () => {
+    if (disposed) return
+    disposed = true
+    resize?.disconnect()
+    controls?.dispose()
+    material?.dispose()
+    grid?.dispose()
+    if (shadow) dispose(shadow)
+    sun?.shadow?.dispose()
+    renderer?.dispose()
+    renderer?.forceContextLoss()
+    renderer?.domElement?.remove()
     $('printReset').onclick = null
+  }
+  try {
+    renderer = new T.WebGLRenderer({antialias:true, alpha:true})
+    renderer.setPixelRatio(Math.min(devicePixelRatio,2))
+    const scene = new T.Scene()
+    const camera = new T.OrthographicCamera(-1,1,1,-1,.01,12)
+    controls = new OrbitControls(camera,renderer.domElement)
+    controls.minZoom = .5
+    controls.maxZoom = 8
+    controls.enablePan = false
+    material = new T.MeshStandardMaterial({color:0x92cdbf,roughness:.8,flatShading:true,side:T.DoubleSide})
+    const mesh = new T.Mesh(geometry,material)
+    mesh.rotation.x = -Math.PI/2
+    mesh.scale.setScalar(1/length)
+    mesh.position.set(-dims[0],-dims[2],dims[1]).multiplyScalar(.5/length)
+    grid = new T.GridHelper(8,160,0xb2c7c6,0xd6e3e0)
+    grid.position.y = mesh.position.y-.002
+    sun = new T.DirectionalLight(0xfff8ec,2.45)
+    sun.position.set(-3,5,2)
+    sun.castShadow = mesh.castShadow = mesh.receiveShadow = renderer.shadowMap.enabled = true
+    sun.shadow.mapSize.set(1024,1024)
+    Object.assign(sun.shadow.camera,{left:-1,right:1,top:1,bottom:-1})
+    sun.shadow.bias = -.00008
+    sun.shadow.normalBias = .002
+    renderer.shadowMap.type = T.PCFSoftShadowMap
+    shadow = new T.Mesh(new T.PlaneGeometry(8,8),new T.ShadowMaterial({opacity:.16}))
+    shadow.rotation.x = -Math.PI/2
+    shadow.position.y = grid.position.y+.0002
+    shadow.receiveShadow = true
+    scene.add(mesh,grid,shadow,sun,new T.HemisphereLight(0xffffff,0xcdd8df,1.5))
+    const draw = () => renderer.render(scene,camera)
+    let verticalHalf = 0
+    function resizeView() {
+      const w = stage.clientWidth, h = stage.clientHeight
+      if (!w || !h) return
+      renderer.setSize(w,h)
+      if (verticalHalf) {
+        camera.left = -verticalHalf * w / h
+        camera.right = verticalHalf * w / h
+        camera.top = verticalHalf
+        camera.bottom = -verticalHalf
+        camera.updateProjectionMatrix()
+      }
+      draw()
+    }
+    function reset() {
+      camera.position.set(id === 'c3-dorm' ? -1 : 1.25, 2.2, 2.7)
+      camera.lookAt(0,0,0)
+      camera.zoom = 1
+      camera.updateMatrixWorld()
+      mesh.updateMatrixWorld()
+      const bounds = geometry.boundingBox.clone().applyMatrix4(
+        new T.Matrix4().multiplyMatrices(camera.matrixWorldInverse,mesh.matrixWorld))
+      const span = bounds.getSize(new T.Vector3())
+      const w = Math.max(1,stage.clientWidth), h = Math.max(1,stage.clientHeight)
+      verticalHalf = Math.max(span.y,span.x*h/w)*.59
+      controls.target.set(0,0,0)
+      controls.update()
+      resizeView()
+    }
+    renderer.domElement.setAttribute('aria-label','3D 打印预览')
+    stage.prepend(renderer.domElement)
+    controls.addEventListener('change',draw)
+    resize = new ResizeObserver(resizeView)
+    resize.observe(stage)
+    $('printReset').onclick = reset
+    reset()
+    return cleanup
+  } catch (error) {
+    cleanup()
+    throw error
   }
 }
 
@@ -221,11 +302,12 @@ $('printPresets').onclick = e => {
   size.value = e.target.textContent
   measure()
 }
-$('printClose').onclick = () => dialog.close()
+$('printClose').onclick = () => { if (dialog.open) dialog.close() }
 dialog.onclose = () => {
   session++
   version++
   clear()
   tasks.clear()
-  if (location.hash.startsWith('#print/')) history.replaceState(null,'',location.pathname+location.search)
+  if (routeHash && location.hash === routeHash) history.replaceState(null,'',location.pathname+location.search)
+  routeHash = ''
 }

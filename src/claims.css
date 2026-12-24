@@ -17,7 +17,8 @@
 .claim-place{font-weight:650;color:var(--accent);margin-bottom:10px}
 .claim-flow{font-size:13px;line-height:1.6;color:#45625d;padding-bottom:10px}
 .claim-flow span{display:inline-block}
-#claimList{max-height:min(26dvh,192px);overflow:auto;color:#59706e;font-size:13px;line-height:1.6}
+.claim-steps{font-size:12px;line-height:1.6;color:#315e57;background:#edf7f4;border-left:3px solid #17a98b;padding:8px 10px;margin-bottom:10px!important}
+#claimList{max-height:none;overflow:visible;color:#59706e;font-size:13px;line-height:1.6}
 #claimList article{padding:10px 12px;background:#f2f7f6}
 #claimList article+article{border-top:1px solid #dae6e3}
 #claimList strong{color:#173637;font-size:14px}
@@ -38,7 +39,9 @@
   .claim-head{padding:8px 10px 8px 15px}
   .claim-body{padding:12px 15px 16px}
   .claim-fields{grid-template-columns:minmax(0,1fr)}
-  #claimList{max-height:150px}
   .claim-actions button{padding:0 10px;font-size:13px}
   #claimSubmit{flex:1}
+}
+@media (max-width:560px){
+  #claimDialog input,#claimDialog textarea{font-size:16px}
 }

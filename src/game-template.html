@@ -10,7 +10,7 @@ main{max-width:720px;margin:auto;padding:12px}
 header,footer{display:flex;align-items:center;justify-content:space-between;gap:6px}
 strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 time{flex:none;font-variant-numeric:tabular-nums}
-section{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin:10px 0;height:clamp(205px,60vh,500px)}
+section{display:grid;grid-template-columns:repeat(var(--cols,4),minmax(0,1fr));grid-auto-rows:minmax(0,1fr);gap:5px;margin:10px 0;height:clamp(205px,60vh,500px)}
 button{border:0;background:#126857;color:white;border-radius:6px;cursor:pointer;overflow:hidden;font:inherit;padding:0}
 button:focus-visible{outline:3px solid #e69b31}
 section button{min-height:0;position:relative;background:#135c56;font-size:20px}
@@ -20,6 +20,7 @@ button.done{opacity:.45}
 button.miss{outline:3px solid #bc4f38;outline-offset:-3px}
 footer button{padding:7px 12px;flex:none}
 output{font-weight:600;font-size:13px}
+@media(max-width:460px){main{padding:8px}section{gap:4px;height:clamp(220px,62vh,460px)}}
 </style>
 <main>
   <header><strong></strong><time></time></header>
@@ -30,9 +31,13 @@ output{font-weight:600;font-size:13px}
 const config = /*CONFIG*/
 const board=document.querySelector('section'), statusLine=document.querySelector('output')
 const clock=document.querySelector('time'), start=document.querySelector('footer button')
-document.title=document.querySelector('strong').textContent=config.title
+const cards=Array.isArray(config.cards)?config.cards.filter(card=>card&&card.id&&card.name&&card.src):[]
+const hints=config.hints&&typeof config.hints==='object'?config.hints:{}
 const pairs=config.mode==='pairs'
+const seconds=Number.isFinite(Number(config.seconds))&&Number(config.seconds)>0?Number(config.seconds):60
 let first, timer, delay, targets, busy, running, score, deadline
+const misses=new Set()
+document.title=document.querySelector('strong').textContent=String(config.title||'校园寻迹').slice(0,18)
 function shuffle(items){
   const copy=items.slice()
   for(let i=copy.length-1;i>0;i--){
@@ -41,77 +46,110 @@ function shuffle(items){
   }
   return copy
 }
+function clearMisses(){
+  for(const id of misses) clearTimeout(id)
+  misses.clear()
+}
 function finish(message){
   clearInterval(timer)
   clearTimeout(delay)
+  clearMisses()
+  timer=delay=null
   running=false
-  statusLine.textContent=message+' · '+score+'/'+config.cards.length
+  busy=false
+  first=null
+  statusLine.textContent=message+' · '+score+'/'+cards.length
   start.textContent='再来一局'
 }
 function tick(){
-  const seconds=Math.max(0,Math.ceil((deadline-Date.now())/1000))
-  clock.textContent=seconds+' 秒'
-  if(!seconds) finish('时间到')
+  const left=Math.max(0,Math.ceil((deadline-Date.now())/1000))
+  clock.textContent=left+' 秒'
+  if(!left&&running) finish('时间到')
 }
+function clue(card){return String(hints[card.id]||card.name)}
 function hint(){
-  statusLine.textContent=pairs ? '已配对 '+score+' / '+config.cards.length : '找出 '+targets[score].name
+  statusLine.textContent=pairs?'已配对 '+score+' / '+cards.length:'找出 '+clue(targets[score])
 }
 function choose(button,card){
-  if(!running||busy||button.disabled||button===first) return
+  if(!running){setup(true);return}
+  if(busy||button.disabled||button===first)return
   tick()
-  if(!running) return
+  if(!running)return
   if(pairs){
-    button.firstChild.hidden=false
+    button.firstElementChild.hidden=false
     if(!first){first=button;return}
-    if(first.firstChild.alt!==card.name){
+    if(first.dataset.cardId!==card.id){
       busy=true
       delay=setTimeout(()=>{
-        first.firstChild.hidden=button.firstChild.hidden=true
+        if(!running)return
+        first.firstElementChild.hidden=button.firstElementChild.hidden=true
         first=null
         busy=false
       },700)
       return
     }
-    first.disabled=true
-    first.className='done'
+    for(const matched of [first,button]){
+      matched.disabled=true
+      matched.className='done'
+    }
     first=null
-  }else if(card!==targets[score]){
+  }else if(card.id!==targets[score].id){
     button.className='miss'
     deadline-=2000
     tick()
-    setTimeout(()=>button.className==='miss' && (button.className=''),400)
+    if(!running)return
+    const miss=setTimeout(()=>{
+      misses.delete(miss)
+      if(button.className==='miss')button.className=''
+    },400)
+    misses.add(miss)
     return
   }
   button.disabled=true
   button.className='done'
   score++
-  if(score===config.cards.length) finish('全部完成')
+  if(score===cards.length)finish('全部完成')
   else hint()
 }
 function setup(active){
   clearInterval(timer)
   clearTimeout(delay)
+  clearMisses()
   running=active
   first=null
   busy=false
   score=0
-  targets=shuffle(config.cards)
-  const deck=shuffle(pairs ? config.cards.concat(config.cards) : config.cards)
-  board.style.gridTemplateColumns=`repeat(${deck.length===4?2:deck.length===6?3:4},minmax(0,1fr))`
+  targets=shuffle(cards)
+  start.disabled=!cards.length
+  if(!cards.length){
+    board.replaceChildren()
+    clock.textContent=''
+    statusLine.textContent='没有可用的地标卡片'
+    start.textContent='开始'
+    return
+  }
+  const deck=shuffle(pairs?cards.concat(cards):cards)
+  const columns=deck.length<=4?2:deck.length<=6?3:4
+  board.style.setProperty('--cols',String(columns))
   board.replaceChildren(...deck.map((card,i)=>{
     const button=document.createElement('button'), image=new Image()
     image.src=card.src
     image.alt=card.name
     image.hidden=active&&pairs
-    button.setAttribute('aria-label','卡片 '+(i+1))
+    button.dataset.cardId=card.id
+    button.setAttribute('aria-label',card.name)
     button.append(image)
     button.onclick=()=>choose(button,card)
     return button
   }))
-  clock.textContent=config.seconds+' 秒'
-  if(!active){statusLine.textContent=pairs?'校园翻牌':'限时找图 · 选错扣 2 秒';return}
+  clock.textContent=seconds+' 秒'
+  if(!active){
+    statusLine.textContent=pairs?'校园翻牌':'限时找图 · 选错扣 2 秒'
+    start.textContent='开始'
+    return
+  }
   start.textContent='重开'
-  deadline=Date.now()+config.seconds*1000
+  deadline=Date.now()+seconds*1000
   hint()
   timer=setInterval(tick,200)
 }

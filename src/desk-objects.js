@@ -1,10 +1,83 @@
 import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { byType, openModels } from './desk-config.js'
 
 const ink = '#232938', white = '#fff8e9', metal = '#a8b2b9', mint = '#6bbdaa'
 const gold = '#ffb04c', red = '#ee654a', blue = '#357fc2', green = '#348558'
 const palette = [gold,red,blue,mint,white,green]
+const sources = new Map()
+const materialColors = new WeakMap()
+
+async function sourceFor(id) {
+  if (!sources.has(id)) {
+    const request = new GLTFLoader().loadAsync(`/desk-assets/${id}.glb`).catch(error => {
+      sources.delete(id)
+      throw error
+    })
+    sources.set(id,request)
+  }
+  return sources.get(id)
+}
+
+// Normalize a CC0 Poly Haven model into the catalog footprint. Geometry and
+// materials are cloned for tinting and disposal; embedded textures stay shared
+// with the cached source and are marked so disposal leaves them intact.
+export async function loadOpenObject(type,color) {
+  const id = openModels[type]
+  if (!id) return null
+  const item = byType.get(type)
+  const source = (await sourceFor(id)).scene
+  const tinted = color !== item.color
+  const tint = tinted ? new T.Color(color) : null
+  const root = new T.Group()
+  root.name = `Accessory_${type}`
+  const inner = source.clone(true)
+  inner.updateMatrixWorld(true)
+  const bounds = new T.Box3().setFromObject(inner)
+  const size = bounds.getSize(new T.Vector3()), center = bounds.getCenter(new T.Vector3())
+  const scale = Math.min((item.w/100)/Math.max(size.x,.001),(item.d/100)/Math.max(size.z,.001))
+  inner.scale.multiplyScalar(scale)
+  inner.position.set(-center.x*scale,-bounds.min.y*scale,-center.z*scale)
+  inner.traverse(node => {
+    if (!node.isMesh) return
+    node.geometry = node.geometry.clone()
+    const materials = [node.material].flat().map(material => {
+      const copy = material.clone()
+      for (const texture of Object.values(copy)) {
+        if (texture?.isTexture) {
+          texture.userData ??= {}
+          texture.userData.shared = true
+        }
+      }
+      if (copy.color) {
+        materialColors.set(copy,copy.color.clone())
+        if (tint) copy.color.multiply(tint)
+      }
+      return copy
+    })
+    node.material = Array.isArray(node.material) ? materials : materials[0]
+    node.castShadow = true
+    node.receiveShadow = true
+  })
+  root.add(inner)
+  return root
+}
+
+export function tintOpenObject(root,color,originalColor) {
+  const tint = color !== originalColor ? new T.Color(color) : null
+  root.traverse(node => {
+    if (!node.isMesh) return
+    for (const material of [node.material].flat()) {
+      const original = materialColors.get(material)
+      if (!original || !material.color) continue
+      material.color.copy(original)
+      if (tint) material.color.multiply(tint)
+    }
+  })
+  return root
+}
 
 // Build in centimetres. Batch the small pieces of each finish into one draw.
 export function makeObject(type,color) {

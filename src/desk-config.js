@@ -45,14 +45,38 @@ const collections = {
     ['lantern','蘑菇灯',16,16,'#e26a49',-55,-27],
   ],
 }
+export const openModels = {
+  camera:'Camera_01',
+  console:'gamepad',
+  pencils:'stationery_supplies',
+  books:'book_encyclopedia_set_01',
+  journal:'binder_notebook',
+  clock:'alarm_clock_01',
+  tea:'tea_set_01',
+  frame:'standing_picture_frame_01',
+  plant:'potted_plant_01',
+  cactus:'potted_plant_04',
+  succulent:'potted_plant_04',
+}
 export const catalog = Object.entries(collections).flatMap(([category,items]) =>
-  items.map(([type,name,w,d,color,x,z]) => ({category,type,name,w,d,color,x,z})))
+  items.map(([type,name,w,d,color,x,z]) => ({category,type,name,w,d,color,x,z,open:openModels[type] || null})))
 export const byType = new Map(catalog.map(item => [item.type,item]))
 export const maxItems = 36
 export const parts = {display:'横屏',portrait:'竖屏',laptop:'笔记本',chair:'办公椅',cabinet:'活动柜',divider:'侧隔板',carpet:'地毯'}
 export const sliders = [
   ['chairOffset','椅子后移',0,45,'cm','chair'],
   ['chairAngle','椅子转角',-45,45,'°','chair'],
+  ['chairLift','椅座升降',-6,10,'cm','chair'],
+  ['seatSwivel','椅座旋转',-90,90,'°','chair'],
+  ['backTilt','椅背后仰',0,30,'°','chair'],
+  ['headTilt','头枕俯仰',-20,30,'°','chair'],
+  ['armLift','扶手升降',0,10,'cm','chair'],
+  ['footrestSlide','腿托拉出',0,32,'cm','chair'],
+  ['monitorLift','屏幕升降',-8,18,'cm',''],
+  ['monitorSide','显示器左右',-35,35,'cm',''],
+  ['monitorDepth','显示器前后',-16,16,'cm',''],
+  ['monitorSwivel','屏幕转角',-45,45,'°',''],
+  ['monitorTilt','屏幕俯仰',-20,20,'°',''],
   ['cabinetOffset','柜子拉出',0,40,'cm','cabinet'],
 ]
 export const finishes = [
@@ -85,8 +109,10 @@ function collisionCheck(item,config) {
   const half = footprint(item)
   const occupied = config.items.filter(i=>i!==item && i.seat===item.seat).map(i=>[i.x,i.z,footprint(i)])
   if (config.laptop) occupied.push([-46,7,{x:20,z:19}])
-  if (config.display) occupied.push([-5,-21,{x:31,z:10}])
-  if (config.portrait) occupied.push([48,-13,{x:17,z:13}])
+  const monitorSide = Number(config.monitorSide) || 0
+  const monitorDepth = Number(config.monitorDepth) || 0
+  if (config.display) occupied.push([-5+monitorSide,-21+monitorDepth,{x:31,z:10}])
+  if (config.portrait) occupied.push([48+monitorSide,-13+monitorDepth,{x:17,z:13}])
   return (x,z,gap=0)=>occupied.some(([u,v,r])=>Math.abs(x-u)<half.x+r.x+gap && Math.abs(z-v)<half.z+r.z+gap)
 }
 
@@ -113,16 +139,28 @@ export function newItem(type,seat,config) {
 
 const integer = (n,min,max) => Number.isInteger(n) && n>=min && n<=max
 const hex = v => typeof v==='string' && /^#[0-9a-f]{6}$/i.test(v)
+const designKeys = new Set([
+  'kind', ...Object.keys(parts), ...sliders.map(([key])=>key), ...finishes.map(([key])=>key), 'items',
+])
 export function validDesign(v) {
-  return v && typeof v === 'object' && typeof v.kind==='string' && Object.hasOwn(names,v.kind) &&
-    Object.keys(v).length===Object.keys(defaults()).length+1 &&
+  return Boolean(v) && typeof v === 'object' && !Array.isArray(v) &&
+    Object.keys(v).every(key=>designKeys.has(key)) &&
+    typeof v.kind==='string' && Object.hasOwn(names,v.kind) &&
     Object.keys(parts).every(key=>typeof v[key]==='boolean') &&
-    sliders.every(([key,,min,max])=>integer(v[key],min,max)) &&
-    finishes.every(([key])=>v[key]===null || hex(v[key])) &&
+    sliders.every(([key,,min,max])=>v[key]===undefined || integer(v[key],min,max)) &&
+    finishes.every(([key])=>v[key]===undefined || v[key]===null || hex(v[key])) &&
     Array.isArray(v.items) && v.items.length<=maxItems && v.items.every(i=>{
       if (!i || Object.keys(i).length!==6 || !byType.has(i.type) || !hex(i.color) ||
         !integer(i.angle,-180,180) || !integer(i.seat,-1,1)) return false
       const half = footprint(i)
       return integer(i.x,half.x-70,70-half.x) && integer(i.z,half.z-37,37-half.z)
     })
+}
+
+// Older saved designs predate the articulation sliders. Fill their neutral
+// defaults before handing the design to the scene or account library.
+export function normalizeDesign(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null
+  const design = { ...defaults(), ...value, items: Array.isArray(value.items) ? value.items : [] }
+  return validDesign(design) ? design : null
 }
