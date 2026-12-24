@@ -8,12 +8,17 @@ import { renameWithRetry } from './storage-layout.js'
 const derive = promisify(scrypt)
 const params = { N: 65536, r: 8, p: 2, maxmem: 96 * 1024 ** 2 }
 const lifetime = 7 * 86400
-const cookie = (value, age) =>
-  `__Host-openzgca-account=${value}; Path=/; Max-Age=${age}; HttpOnly; Secure; SameSite=Lax`
+const cookie = (value, age, insecure = false) =>
+  insecure
+    ? `openzgca-lan-account=${value}; Path=/; Max-Age=${age}; HttpOnly; SameSite=Lax`
+    : `__Host-openzgca-account=${value}; Path=/; Max-Age=${age}; HttpOnly; Secure; SameSite=Lax`
 const digest = value => createHash('sha256').update(value).digest('hex')
 
-function sessionHash(req) {
-  const token = req.headers.cookie?.match(/(?:^|;\s*)__Host-openzgca-account=([a-f0-9]{64})(?:;|$)/)?.[1]
+function sessionHash(req, insecure = false) {
+  const pattern = insecure
+    ? /(?:^|;\s*)openzgca-lan-account=([a-f0-9]{64})(?:;|$)/
+    : /(?:^|;\s*)__Host-openzgca-account=([a-f0-9]{64})(?:;|$)/
+  const token = req.headers.cookie?.match(pattern)?.[1]
   return token && digest(token)
 }
 
@@ -77,8 +82,8 @@ export function createAccounts(root) {
     attempts.set(key,entry)
   }
 
-  async function identity(req) {
-    const hash = sessionHash(req)
+  async function identity(req, insecure = false) {
+    const hash = sessionHash(req, insecure)
     if (!hash) return null
     const row = (await load()).find(item => item.sessions.some(s => s.hash === hash && s.expires > Date.now()))
     if (!row) return null
@@ -96,14 +101,14 @@ export function createAccounts(root) {
     })
   }
 
-  async function route(req,res,action,user) {
-    const prior = sessionHash(req)
+  async function route(req, res, action, user, insecure = false) {
+    const prior = sessionHash(req, insecure)
     if (action === 'logout') {
       if (prior && user.account) await update(rows => {
         const row = rows.find(item => item.id === user.id)
         if (row) row.sessions = row.sessions.filter(s => s.hash !== prior)
       })
-      res.setHeader('Set-Cookie',cookie('',0))
+      res.setHeader('Set-Cookie', cookie('', 0, insecure))
       return
     }
     if (user.account) fail(409,'请先退出当前账号')
@@ -132,7 +137,7 @@ export function createAccounts(root) {
       row.sessions.push({ hash:digest(token), expires:Date.now()+lifetime*1000 })
     })
     if (!registering) attempts.delete(attemptKey)
-    res.setHeader('Set-Cookie',cookie(token,lifetime))
+    res.setHeader('Set-Cookie', cookie(token, lifetime, insecure))
   }
   return { identity, route, createReviewer }
 }

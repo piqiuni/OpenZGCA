@@ -138,3 +138,78 @@ test('guest contribution, independent identities and local moderation', async t 
   assert.equal(confirmed.status, 200)
   assert.equal(confirmed.json().status, 'review')
 })
+
+test('LAN opt-in allows private IPv4 HTTP access while keeping admin routes loopback-only', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'oz-guest-lan-'))
+  const handle = guestHandler(root, join(root, 'dist'), { allowLan: true })
+  const server = createServer((req, res) => handle(req, res, () => res.writeHead(404).end()))
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
+  t.after(async () => {
+    await new Promise(resolve => server.close(resolve))
+    await rm(root, { recursive: true, force: true })
+  })
+  const port = server.address().port
+  const lanHost = '10.100.65.196:4188'
+
+  function send(path, { host = lanHost, cookie = '', headers: extra = {}, fields } = {}) {
+    return new Promise((resolve, reject) => {
+      const headers = { host, cookie, ...extra }
+      let body
+      if (fields) {
+        const form = new FormData()
+        for (const [k, v] of Object.entries(fields)) form.set(k, v)
+        const encoded = new Response(form)
+        headers['content-type'] = encoded.headers.get('content-type')
+        encoded.arrayBuffer().then(buf => {
+          body = Buffer.from(buf)
+          const req = request({ hostname: '127.0.0.1', port, path, headers, method: 'POST' }, async res => {
+            const parts = []
+            for await (const chunk of res) parts.push(chunk)
+            resolve({
+              status: res.statusCode,
+              setCookie: res.headers['set-cookie']?.[0] || '',
+              data: JSON.parse(Buffer.concat(parts)),
+            })
+          })
+          req.on('error', reject)
+          req.end(body)
+        }, reject)
+        return
+      }
+      const req = request({ hostname: '127.0.0.1', port, path, headers, method: 'GET' }, async res => {
+        const parts = []
+        for await (const chunk of res) parts.push(chunk)
+        resolve({
+          status: res.statusCode,
+          setCookie: res.headers['set-cookie']?.[0] || '',
+          data: JSON.parse(Buffer.concat(parts)),
+        })
+      })
+      req.on('error', reject)
+      req.end()
+    })
+  }
+
+  const me = await send('/api/me')
+  assert.equal(me.status, 200)
+  assert.equal(me.data.guest, true)
+  assert.match(me.setCookie, /^openzgca-lan-guest=/)
+  assert.doesNotMatch(me.setCookie, /;\s*Secure\b/i)
+
+  const lanCookie = me.setCookie.split(';')[0]
+  const created = await send('/api/tasks', {
+    cookie: lanCookie,
+    headers: { origin: `http://${lanHost}` },
+    fields: { kind: '校验', title: '局域网校验', place: 'gate' },
+  })
+  assert.equal(created.status, 201)
+
+  const proxied = await send('/api/me', { headers: { 'x-forwarded-for': '1.2.3.4' } })
+  assert.equal(proxied.status, 403)
+
+  const admin = await send('/api/community/me')
+  assert.equal(admin.status, 404)
+
+  const badHost = await send('/api/tasks', { host: 'other.test' })
+  assert.equal(badHost.status, 403)
+})

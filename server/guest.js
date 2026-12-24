@@ -13,11 +13,27 @@ const origin = `https://${guestHost}`
 const loopback = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1'])
 const admin = Symbol('local review')
 
-function guestIdentity(req, res) {
-  let token = req.headers.cookie?.match(/(?:^|;\s*)__Host-openzgca-guest=([a-f0-9]{64})(?:;|$)/)?.[1]
+function isPrivateIPv4(raw) {
+  if (typeof raw !== 'string') return false
+  const ip = raw.startsWith('::ffff:') ? raw.slice(7) : raw
+  const parts = ip.split('.')
+  if (parts.length !== 4) return false
+  const octets = parts.map(p => (/^\d{1,3}$/.test(p) ? Number(p) : -1))
+  if (octets.some(n => n < 0 || n > 255)) return false
+  const [a, b] = octets
+  return a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168)
+}
+
+function guestIdentity(req, res, insecure = false) {
+  const name = insecure ? 'openzgca-lan-guest' : '__Host-openzgca-guest'
+  const pattern = insecure
+    ? /(?:^|;\s*)openzgca-lan-guest=([a-f0-9]{64})(?:;|$)/
+    : /(?:^|;\s*)__Host-openzgca-guest=([a-f0-9]{64})(?:;|$)/
+  let token = req.headers.cookie?.match(pattern)?.[1]
   if (!token && req.method === 'GET' && req.url.split('?')[0] === '/api/me') {
     token = randomBytes(32).toString('hex')
-    res.setHeader('Set-Cookie', `__Host-openzgca-guest=${token}; Path=/; Max-Age=2592000; HttpOnly; Secure; SameSite=Lax`)
+    const secureAttr = insecure ? '' : ' Secure;'
+    res.setHeader('Set-Cookie', `${name}=${token}; Path=/; Max-Age=2592000; HttpOnly;${secureAttr} SameSite=Lax`)
   }
   const hash = token && createHash('sha256').update(token).digest('hex')
   return { id:hash ? `guest:${hash}` : null, login:hash ? `访客 ${hash.slice(0,6)}` : null,
@@ -29,14 +45,16 @@ function deny(res, error, status = 403) {
   res.end(JSON.stringify({ error }))
 }
 
-export function guestHandler(root, dist) {
+export function guestHandler(root, dist, { allowLan = process.env.OPENZGCA_ALLOW_LAN === '1' } = {}) {
   // Both entry points use the same write queue. Local test data stays separate.
   const data = join(root,'.local','community')
   const accounts = createAccounts(data)
   const current = Symbol('community identity')
+  const lanMode = Symbol('lan mode')
   async function identity(req,res) {
     if (req[admin]) return localUser
-    return req[current] ??= await accounts.identity(req) ?? guestIdentity(req,res)
+    const insecure = Boolean(req[lanMode])
+    return req[current] ??= await accounts.identity(req, insecure) ?? guestIdentity(req, res, insecure)
   }
   const api = createApi(data, { identity }, console, 'community')
   const buckets = new Map()
@@ -66,8 +84,11 @@ export function guestHandler(root, dist) {
     const calibration = /^\/api\/calibration\/(?:open|model|confirm)$/.test(path)
     const local = /^(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/.test(host)
     const fromProxy = req.headers.forwarded || req.headers['x-forwarded-for'] || req.headers['x-forwarded-host'] || req.headers['x-forwarded-proto']
-    if (!loopback.has(req.socket.remoteAddress)) return deny(res,'来源不可用')
-    if (local) {
+    const remote = req.socket.remoteAddress
+    const isLoopback = loopback.has(remote)
+    const isLanClient = allowLan && isPrivateIPv4(remote)
+    if (!isLoopback && !isLanClient) return deny(res,'来源不可用')
+    if (isLoopback && local) {
       if (fromProxy) return deny(res,'代理须保留站点域名')
       if (calibration) {
         if (req.method === 'POST' && req.headers.origin !== `http://${host}`) return deny(res,'请从校准网页提交')
@@ -79,7 +100,12 @@ export function guestHandler(root, dist) {
       req.url = req.url.replace('/api/community/', '/api/')
       return api(req, res, () => deny(res,'接口不存在',404))
     }
-    if (host !== guestHost && host !== `${guestHost}:443`) return deny(res,'未启用此域名')
+    const hostName = host?.replace(/:\d+$/, '') || ''
+    const isPublicHost = host === guestHost || host === `${guestHost}:443`
+    const isLanHost = allowLan && !fromProxy && isPrivateIPv4(hostName)
+    if (!isPublicHost && !isLanHost) return deny(res,'未启用此域名')
+    req[lanMode] = isLanHost
+    const expectedOrigin = isLanHost ? `http://${host}` : origin
     res.setHeader('X-Content-Type-Options','nosniff')
     if (!path.startsWith('/api/')) {
       // Only curated copies are public. The original review attachments stay private.
@@ -96,7 +122,7 @@ export function guestHandler(root, dist) {
       catch { return res.headersSent ? res.destroy() : deny(res,'网页构建尚未就绪',404) }
     }
     if (req.method === 'GET' || req.method === 'HEAD') return api(req,res,next)
-    if (req.method !== 'POST' || req.headers.origin !== origin) return deny(res,'请从共建网页提交')
+    if (req.method !== 'POST' || req.headers.origin !== expectedOrigin) return deny(res,'请从共建网页提交')
     const user = await identity(req,res)
     const bucket = bucketFor(user.id || `ip:${req.socket.remoteAddress || 'unknown'}`)
     if (active >= 16 || bucket.pending >= 3 || bucket.requests >= 120) return deny(res,'共建请求较多，请稍后再试',429)
@@ -106,7 +132,7 @@ export function guestHandler(root, dist) {
     try {
       const account = path.match(/^\/api\/account\/(register|login|logout)$/)
       if (account && user.id) {
-        await accounts.route(req,res,account[1],user)
+        await accounts.route(req,res,account[1],user,isLanHost)
         res.writeHead(account[1] === 'register' ? 201 : 200,
           {'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'})
         return res.end(JSON.stringify({ok:true}))
@@ -124,9 +150,9 @@ export function guestHandler(root, dist) {
   }
 }
 
-export async function buildCommunityServer(root) {
+export async function buildCommunityServer(root, options = {}) {
   const dist = await realpath(join(root, 'dist'))
-  const handle = guestHandler(root, dist)
+  const handle = guestHandler(root, dist, options)
   return createServer(async (req, res) => {
     res.setHeader('X-Content-Type-Options', 'nosniff')
     res.setHeader('Referrer-Policy', 'same-origin')

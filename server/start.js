@@ -59,7 +59,7 @@ if (import.meta.main) {
   const mode = runtimeMode()
   const config = mode === 'public' ? publicConfig({ ...process.env, OPENZGCA_PUBLIC: '1' }) : null
   const port = Number(process.env.PORT || 4173)
-  const host = config && process.env.HOST || '127.0.0.1'
+  const host = (config || mode === 'community') && process.env.HOST || '127.0.0.1'
   const root = resolve(import.meta.dirname, '..')
   const server = mode === 'community' ? await buildCommunityServer(root) : await buildServer(root, config)
   server.headersTimeout = 15_000
