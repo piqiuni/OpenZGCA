@@ -78,6 +78,7 @@ npm run check
 
 - `npm test` 运行服务端和纯 Node 工具测试，数据均写入临时目录。
 - `npm run check` 还会执行生产构建、两种生产入口的真实进程启动冒烟，以及干净临时构建的包体预算检查。
+- 构建后使用 Chrome 和 Python Playwright 运行 `python tools/check_startup_perf.py`，加 `--mobile` 模拟手机视口。默认启动临时回环服务，每组用新浏览器上下文首次访问，再用同一上下文回访。Linux CI 将三组中位数写入运行摘要，检查首屏脚本传输不超过 480 KiB、回访脚本传输为零、校园细节晚于首帧加载。耗时只作趋势参考。传入公网首页 URL 时不启动服务，也不应用本地传输预算。
 - GitHub Actions 在 Windows 和 Linux 运行核心门禁，并在 Windows 构建发行包。
 - 浏览器、打印和 Blender 验收继续使用 `tools/check_*.py`，需要额外安装 Chrome、Playwright、Pillow 等环境，不并入默认快速门禁。
 - 运行 `python tools/check_c3_update.py`，验证 Blender 工具用旧回执绑定原任务、不新增任务，并保持任务和资产 ID 不变。

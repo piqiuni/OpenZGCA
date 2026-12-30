@@ -165,7 +165,6 @@ export function createRoomWalk(scene,camera,host,redraw,home,onViewChange=()=>{}
   const passable = (x,z)=>canStand(x,z,open && slideProgress>.9,home().canEnter)
   const avatar = createWalker(scene)
   const {door,face,light,mirror} = bathroom(scene,avatar)
-  host.tabIndex = -1
   const games = deskGames(scene,redraw,host,()=>{
     hud.hidden = games.active || !active
     if (active) {
@@ -181,29 +180,30 @@ export function createRoomWalk(scene,camera,host,redraw,home,onViewChange=()=>{}
   hud.hidden = true
   host.after(hud)
   const button = (attr,icon,label,text='') => `<button ${attr} title="${label}" aria-label="${label}"><i data-lucide="${icon}"></i>${text}</button>`
+  const isTouch = matchMedia('(pointer: coarse)').matches
   hud.innerHTML = `<div class="walk-stick" aria-label="移动摇杆"><b></b></div>
     <div class="walk-pad" role="group" aria-label="按住 WASD 移动">
       ${Object.entries({W:'前进',A:'左移',S:'后退',D:'右移'}).map(([key,label])=>
         `<button data-move="Key${key}" aria-pressed="false">${key}<small>${label}</small></button>`).join('')}
     </div>
-    <div class="walk-motion">${button('data-view','person-standing','切换第一 / 第三人称 (V)')}
-    <button data-freelook aria-pressed="false" title="鼠标自由视角（按 Esc 退出）" aria-label="鼠标自由视角"><i data-lucide="crosshair"></i></button>
-    ${button('data-jump','arrow-up-from-line','跳跃 (空格)')}</div>
+    <div class="walk-motion">${button('data-view','person-standing','切换第一 / 第三人称 (V)','<small>视角</small>')}
+    <button data-freelook aria-pressed="false" title="鼠标自由视角（按 Esc 退出）" aria-label="鼠标自由视角"><i data-lucide="crosshair"></i><small>自由</small></button>
+    ${button('data-jump','arrow-up-from-line','跳跃 (空格)','<small>跳</small>')}</div>
     <div class="walk-actions">
     ${button('data-device="main"','lightbulb','吸顶灯','主灯')}
     ${button('data-device="hall"','lamp-ceiling','走廊筒灯','筒灯')}
     ${button('data-device="home"','house','回家','回家')}
     ${button('data-device="away"','log-out','离家','离家')}
-    ${button('data-start','locate-fixed','回到入口')}</div>
+    ${button('data-start','locate-fixed','回到入口','<small>入口</small>')}</div>
     <div class="walk-look-zone" aria-hidden="true"></div>
-    <div class="walk-interact" role="button" tabindex="0" hidden><kbd>F</kbd><span></span></div>
+    <div class="walk-interact" role="button" tabindex="0" hidden>${isTouch ? '<b class="touch-badge">点击</b>' : '<kbd>F</kbd>'}<span></span></div>
     <div class="walk-rest">
       ${button('data-rest="sit"','armchair','坐到书桌前 (C)','坐下')}
       ${button('data-rest="lie"','bed-single','躺到床上 (B)','躺卧')}
       ${button('data-rest="computer"','gamepad-2','使用电脑 (G)','电脑')}
       ${button('data-rest="stand" hidden','arrow-up-from-line','起身 (E)','起身')}
       ${button('data-items aria-expanded="false"','package-open','物品','物品')}
-      ${button('data-quick aria-expanded="false"','sliders-horizontal','智能家居','<span>智能家居</span>')}
+      ${button('data-quick aria-expanded="false"','sliders-horizontal','控制灯光、窗帘与场景','<span>家电控制</span>')}
     </div><div class="quick-home" hidden>
       ${[['home','house','回家'],['away','log-out','离家'],['wake','sunrise','起床'],['sleep','moon','睡眠']].map(([id,icon,label])=>button(`data-device="${id}"`,icon,label,label)).join('')}
       ${Object.entries(devices).map(([id,[title,icon,label]])=>button(`data-device="${id}"`,icon,title,id==='door'?'入户门':label)).join('')}

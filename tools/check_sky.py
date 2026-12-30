@@ -13,11 +13,14 @@ if len(sys.argv)>1:
     url = sys.argv[1]
 else:
     server = subprocess.Popen(['node','--input-type=module','-e',"""
-        import {buildServer} from './server/start.js';
-        const s=await buildServer('.local/sky-stage');
-        s.listen(0,'127.0.0.1',()=>console.log(s.address().port))
+        import {preview} from 'vite';
+        import {resolve} from 'node:path';
+        import local from './server/local.js';
+        const s=await preview({configFile:false,root:'.local/sky-stage',plugins:[local()],
+          build:{outDir:resolve('dist')},preview:{host:'127.0.0.1',port:0}});
+        console.log(s.resolvedUrls.local[0]);
     """],stdout=subprocess.PIPE,text=True)
-    url = 'http://127.0.0.1:'+server.stdout.readline().strip()+'/'
+    url = server.stdout.readline().strip()
 try:
     with sync_playwright() as pw:
         browser=pw.chromium.launch(channel='chrome',args=['--enable-unsafe-swiftshader'])
@@ -43,8 +46,9 @@ try:
                 before=shot(name)
                 if name in ('skyway','north-up'):
                     pins=p.locator('.region-pin:visible').evaluate_all('''els=>els.map(el=>{
-                      const r=el.getBoundingClientRect(),host=document.querySelector('#viewport').getBoundingClientRect()
-                      return [el.dataset.region,Math.round(host.x+parseFloat(el.style.left)),Math.round(host.y+parseFloat(el.style.top)),Math.round(r.x),Math.round(r.y)]
+                      const r=el.getBoundingClientRect()
+                      const shift=parseFloat(el.style.getPropertyValue('--shift'))||0
+                      return [el.dataset.region,Math.round(r.x+r.width/2-shift),Math.round(r.bottom+16),Math.round(r.x),Math.round(r.y)]
                     })''')
                     print(pins,flush=True)
                     assert len(pins)==4

@@ -2,7 +2,8 @@ import massing from './region-massing.json' with {type:'json'}
 import {detailDistrict} from './detailDistrict.js'
 import {palaceNorth} from './palaceNorth.js'
 import {surround} from './surround.js'
-import {at,section,box,pole,face,slab,rnd,tint,PI} from './geometry.js'
+import {at,section,box,pole,face,slab,rnd,tint,PI,flatTris} from './geometry.js'
+import {loadGroundDeferred} from './ground-deferred.js'
 
 function skyline(){
  for(let j=0;j<3;j++){
@@ -37,10 +38,18 @@ function outerMassing(){
  }
 }
 
+function deferredGround(){
+ for(const [kind,color,y,points] of loadGroundDeferred()){
+  section('Region · '+kind)
+  flatTris(points,y,color,kind==='road'?'road':'solid',7)
+ }
+}
+
 export function deferredDistrictSteps(vehicle){
  return [
+  deferredGround,
   skyline,
-  outerMassing,
+  // outerMassing() is replaced by Stage 224 Surround_Aligned (1,360 satellite/OSM aligned buildings)
   palaceNorth,
   () => { section('District'); surround() },
   () => detailDistrict(vehicle),

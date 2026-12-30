@@ -3,8 +3,8 @@ import {gardenCourt,dWater} from './dGarden.js'
 import {dVoids} from './dPlan.js'
 import {dAtrium,dLevels} from './dAtrium.js'
 import {d3Hall} from './d3Hall.js'
-import {bridge,stairs} from './site.js'
-import {at,section,span,plane,box,poly,slab,face,block,path,to,pole,label,text,pick,rnd,tint,PI} from './geometry.js'
+import {bridge,stairs} from './siteCore.js'
+import {at,section,subpart,span,plane,box,poly,slab,face,block,path,to,pole,label,text,pick,rnd,tint,PI} from './geometry.js'
 import {bed,tree,shrub,hedge,lamp,bench,shade} from './garden.js'
 import {letters} from './buildings.js'
 
@@ -206,26 +206,34 @@ function pavilion(w,d,h,id,style,main=false){
   at(x,z,a,()=>{
    if(main&&a===(id==='D5'?PI/2:-PI/2))return
    facade(width,h,a===(id==='D1'?PI:0)?id:'',style,main)
-   box(0,h,0,width,.62,.28,'bcbcb9')
-   box(0,h+.61,0,width+.09,.075,.37,metal)
+   const parapet=()=>{
+    box(0,h,0,width,.62,.28,'bcbcb9')
+    box(0,h+.61,0,width+.09,.075,.37,metal)
+   }
+   if(id)subpart(`${id.toLowerCase()}_roof`,parapet)
+   else parapet()
   })
  }
- slab(0,h+.02,0,w,d,'dbd9d3','roof',5)
- box(0,h+.026,-d*.15,w*.5,2.68,d*.31,'c6c6c0')
- box(0,h+2.72,-d*.15,w*.5+.27,.13,d*.31+.27,ivory)
- for(let x of [-w*.22,w*.22]){
-  for(let i=0;i<4;i++){
-   let z=d*.13+i*1.95
-   box(x,h+.04,z,2.3,1.18,1.68,'a4a6a2')
-   pole(x,h+1.22,z,.66,.11,'444a4c',10)
-   pole(x,h+1.33,z,.24,.046,'afaead',7)
-   for(let j=-2;j<=2;j++)box(x+j*.21,h+1.375,z,.025,.03,1.19,metal)
+ const roofBody=()=>{
+  slab(0,h+.02,0,w,d,'dbd9d3','roof',5)
+  box(0,h+.026,-d*.15,w*.5,2.68,d*.31,'c6c6c0')
+  box(0,h+2.72,-d*.15,w*.5+.27,.13,d*.31+.27,ivory)
+  for(let x of [-w*.22,w*.22]){
+   for(let i=0;i<4;i++){
+    let z=d*.13+i*1.95
+    box(x,h+.04,z,2.3,1.18,1.68,'a4a6a2')
+    pole(x,h+1.22,z,.66,.11,'444a4c',10)
+    pole(x,h+1.33,z,.24,.046,'afaead',7)
+    for(let j=-2;j<=2;j++)box(x+j*.21,h+1.375,z,.025,.03,1.19,metal)
+   }
+  }
+  for(let s of [-1,1]){
+   box(s*w*.38,h+.07,-d*.11,.67,.52,d*.53,'abaeae')
+   box(s*w*.38,h+.59,-d*.11,.73,.056,d*.53,'cdcecb')
   }
  }
- for(let s of [-1,1]){
-  box(s*w*.38,h+.07,-d*.11,.67,.52,d*.53,'abaeae')
-  box(s*w*.38,h+.59,-d*.11,.73,.056,d*.53,'cdcecb')
- }
+ if(id)subpart(`${id.toLowerCase()}_roof`,roofBody)
+ else roofBody()
 }
 function frontBanners(){
  const colors=['#6238bb','#f34399','#492480','#ed2796','#5e2d9c','#c42b16']
@@ -312,7 +320,10 @@ function atrium(){
 function terrace(id,outline,body,entry,style=0){
  let pts=outline.map(p=>point(...p)), h=17.1
  // Clockwise in the plan, so reverse each edge for outward-facing walls.
- poly(pts,h,'dbdbd7','roof')
+ const roofId=id?`${id.toLowerCase()}_roof`:''
+ const deck=()=>poly(pts,h,'dbdbd7','roof')
+ if(roofId)subpart(roofId,deck)
+ else deck()
  pts.forEach((p,i)=>span(pts[(i+1)%pts.length],p,w=>{
   if(id==='D3'){
    if(i===entry){
@@ -330,23 +341,31 @@ function terrace(id,outline,body,entry,style=0){
    }
   }else plane(0,-.1,-.065,w,h+.1,'393e40')
   facade(w,h,i===entry?id:'',style,false,id==='D3'&&i<=1)
-  box(0,h,0,w,.54,.27,'c7c8c3')
-  box(0,h+.54,0,w,.073,.32,ivory)
+  const cap=()=>{
+   box(0,h,0,w,.54,.27,'c7c8c3')
+   box(0,h+.54,0,w,.073,.32,ivory)
+  }
+  if(roofId)subpart(roofId,cap)
+  else cap()
  }))
  for(const [u,v,a,w,d] of body)place(u,v,a,()=>{
   block(0,0,w,d,h+.55,id==='D3'?6.4:0)
   // On D3's narrow return the plant is screened behind the parapet.
   const low=id==='D3'&&w<20,plant=low?1.13:2.4
-  box(0,h+.03,0,w*.45,plant,d*.7,'c0bcb6')
-  box(0,h+plant+.03,0,w*.45+.38,.17,d*.7+.37,'dcdad1')
-  for(let k of [-1,1]){
-   box(k*w*.32,h+.05,0,.74,.55,d*.85,'a1a5a2')
-   for(let j=0;j<3;j++){
-    let z=(j-1)*1.8
-    box(k*w*.32,h+.62,z,1.56,low?.56:1.24,1.55,'c4c4bf')
-    pole(k*w*.32,h+(low?1.18:1.86),z,.63,.06,'555958',10)
+  const equip=()=>{
+   box(0,h+.03,0,w*.45,plant,d*.7,'c0bcb6')
+   box(0,h+plant+.03,0,w*.45+.38,.17,d*.7+.37,'dcdad1')
+   for(let k of [-1,1]){
+    box(k*w*.32,h+.05,0,.74,.55,d*.85,'a1a5a2')
+    for(let j=0;j<3;j++){
+     let z=(j-1)*1.8
+     box(k*w*.32,h+.62,z,1.56,low?.56:1.24,1.55,'c4c4bf')
+     pole(k*w*.32,h+(low?1.18:1.86),z,.63,.06,'555958',10)
+    }
    }
   }
+  if(roofId)subpart(roofId,equip)
+  else equip()
  })
 }
 import {offsets} from './registration.js'
@@ -354,22 +373,22 @@ function pavilions(){
  // Roof shapes follow the aerial image. Building numbers follow the
  // current community map, starting at the northeast corner with D1.
  section('D9')
- place(755,864,-.47,()=>pavilion(34.2,60.5,17.1,'D9',2))
+ subpart('d9_building',()=>place(755,864,-.47,()=>pavilion(34.2,60.5,17.1,'D9',2)))
  section('D4')
- at(...offsets.d4,0,()=>place(686,713,0,()=>pavilion(34,46.5,17.1,'D4',0)))
+ subpart('d4_building',()=>at(...offsets.d4,0,()=>place(686,713,0,()=>pavilion(34,46.5,17.1,'D4',0))))
  section('D3')
- at(...offsets.d3,0,()=>{
+ subpart('d3_building',()=>at(...offsets.d3,0,()=>{
  terrace('D3',[[648,535],[724,507],[752,556],[724,572],[724,633],[648,633]],[
   [686,584,0,34,45.5],[720,543,-.4,18,19]],1,1)
  place(686,584,PI,d3Hall)
- })
+ }))
  section('D2')
- at(...offsets.d2,0,()=>{
+ subpart('d2_building',()=>at(...offsets.d2,0,()=>{
  terrace('D2',[[816,444],[911,351],[950,391],[897,452],[914,491],[854,520]],[
   [883,418,-.776,58,25],[866,476,-.47,24,27]],0,2)
- })
+ }))
  section('D5')
- place(871,631,-.471,()=>{
+ subpart('d5_building',()=>place(871,631,-.471,()=>{
   for(let s of [-1,1])at(27.36*s,0,0,()=>pavilion(32.8,59.6,17.1,s===1?'D5':'',1,true))
   atrium()
   dAtrium()
@@ -412,21 +431,21 @@ function pavilions(){
      slab(x,.058,a+.824,.599,1.646,shade<3?'9d9e9e':'bbbcc1','pave',3)
    }
   }
- })
+ }))
  section('D8')
- at(...offsets.d8,0,()=>{
+ subpart('d8_building',()=>at(...offsets.d8,0,()=>{
  terrace('D8',[[838,765],[904,732],[932,792],[904,878],[850,862],[836,844],[843,798]],[
   [878,777,-.465,30,27],[880,827,.28,30,35]],1,0)
- place(885,819,.28,()=>{
+ place(885,819,.28,()=>subpart('d8_roof',()=>{
   box(0,19.65,0,15,.23,32.4,'6c6e6d')
   for(let i=-3;i<=3;i++)for(let j=-8;j<=8;j++){
    slab(i*2,19.92,j*1.87,1.92,1.81,pick(['35464f','3f515f','404f55']),'glass')
   }
- })
- })
+ }))
+ }))
  for(const [i,id] of ['D1','D6','D7'].entries()){
   section(id)
-  at(...(id==='D6'?offsets.d6:[0,0]),0,()=>place(1056,448+i*151,PI/2,()=>pavilion(55.5,34,17.1,id,i%2?1:2)))
+  subpart(`${id.toLowerCase()}_building`,()=>at(...(id==='D6'?offsets.d6:[0,0]),0,()=>place(1056,448+i*151,PI/2,()=>pavilion(55.5,34,17.1,id,i%2?1:2))))
  }
 }
 
@@ -498,7 +517,7 @@ function drivewayAt(x,z,pad){
 }
 function driveways(){
  section('D · vehicle access')
- for(const {outside,inside,w,exit} of entries)span(outside,inside,L=>{
+ for(const [idx,{outside,inside,w,exit}] of entries.entries())subpart(`d_driveway_${idx}`,()=>span(outside,inside,L=>{
   const out=-L/2,end=L/2,r=w/2
   slab(0,.109,0,L,w+3.64,'d4d0c6','pave',4.8)
   slab(0,.117,0,L,w,'a2a4a8','road',6.7)
@@ -545,7 +564,7 @@ function driveways(){
     },112,112)
    })
   }
- })
+ }))
 }
 function landscape(){
  section('D grounds')

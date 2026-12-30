@@ -1,0 +1,11 @@
+{
+  "title": "校园图鉴挑战",
+  "seconds": 60,
+  "shuffle": true,
+  "questions": [
+    { "question": "这处通道连接两侧步行区域，它叫什么？", "picture": "bridge", "options": ["连桥", "篮球场", "茶室", "校门"], "answer": 0 },
+    { "question": "照片里的场地适合哪项运动？", "picture": "court", "options": ["游泳", "篮球", "滑雪", "攀岩"], "answer": 1 },
+    { "question": "在 OpenZGCA 里，哪种格式可以带走自己的三维工位？", "options": ["MP3", "CSV", "GLB", "JPG"], "answer": 2 },
+    { "question": "准备公开投稿工位模型，应该先移除什么？", "options": ["桌腿", "台灯", "座椅", "屏幕上的个人信息"], "answer": 3 }
+  ]
+}

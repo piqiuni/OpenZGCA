@@ -25,9 +25,8 @@ def check_prompt(text, guide):
     assert all(step in text for step in (
         '1. 先分析现有模板','2. 准备工具','3. 提供素材','4. 看图修改',
         '5. 确认投稿','同意上传','原始影像','短时校准链接',
-        '完成任务后必须交付','横向四列对比拼接图','每两列为一组',
-        '左列是建模渲染图','右列是对应视频抽帧','整体俯视图',
-        '场景范围、布局和主要物体的相对位置'))
+        '2 图','3 图','实景原帧｜原始底模｜修改后模型',
+        '整体俯视图','Subagent','无需再次绑定'))
     assert not any(term in text for term in ('claim.json','.zip','SHA-256','contribute.py'))
 
 
@@ -74,6 +73,7 @@ def exercise(url):
 
         owner.bring_to_front()
         owner.goto(url + '#spaces/c3-f3')
+        owner.click('[data-wz-mode=ai]')
         owner.evaluate("navigator.clipboard.writeText('preview')")
         owner.click('[data-op=viewPrompt]')
         owner.wait_for_selector('#kitDialog[open]')
@@ -102,6 +102,7 @@ def exercise(url):
 
         other.bring_to_front()
         other.goto(url + '#spaces/c3-f4')
+        other.click('[data-wz-mode=ai]')
         other.click('[data-op=codex]')
         other.wait_for_selector(card)
         assert all(value in other.inner_text(card) for value in ('云杉', name, description, '已认领'))
@@ -118,6 +119,7 @@ def exercise(url):
 
         owner.bring_to_front()
         owner.reload()
+        owner.click('[data-wz-mode=ai]')
         owner.click('[data-op=codex]')
         owner.wait_for_selector(card)
         assert owner.input_value('#claimForm [name=nickname]') == '云杉'
@@ -136,6 +138,7 @@ def exercise(url):
         other.click('#claimRefresh')
         other.wait_for_selector('#claimList:has-text("附近暂无认领")')
         other.click('#claimCancel')
+        other.click('[data-wz-mode=desk]')
         other.click('[data-op=dorm]')
         other.click('#dormPrompt')
         claim(other, '宿舍参考布局', '展示床架和书桌', '白桦', 'c3-dorm-v1.txt')

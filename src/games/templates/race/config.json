@@ -1,0 +1,8 @@
+{
+  "title": "校园飞行赛",
+  "spawn": "gate",
+  "targets": ["plaza", "court", "north", "bridge", "tea", "gate"],
+  "speed": 42,
+  "radius": 12,
+  "ordered": true
+}

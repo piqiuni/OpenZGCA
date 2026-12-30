@@ -4,7 +4,7 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 from check_c3kit import SERVER
 
-script=SERVER.replace('guestHandler(process.argv[1],process.argv[1])',"guestHandler(process.argv[1],'.local/check-layout')")
+script=SERVER.replace('guestHandler(process.argv[1],process.argv[1])',"guestHandler(process.argv[1],process.cwd()+'/dist')")
 script=script.replace("value.replace('; Secure','')",'value')
 with tempfile.TemporaryDirectory() as root,sync_playwright() as pw:
     out=Path(root)/'.local/community'

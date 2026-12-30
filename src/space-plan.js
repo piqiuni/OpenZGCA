@@ -581,6 +581,37 @@ function createModel(container, select, status) {
   renderer.setPixelRatio(Math.min(devicePixelRatio,maxPixelRatio))
   const canvas = renderer.domElement
   container.append(canvas)
+  const labelLayer = document.createElement('div')
+  labelLayer.className = 'sp-3d-labels'
+  const hint3d = document.createElement('div')
+  hint3d.className = 'sp-3d-hint'
+  hint3d.textContent = '拖拽旋转 · 右键平移 · 滚轮缩放'
+  container.append(labelLayer, hint3d)
+  let labelAnchors = []
+  const projVec = new THREE.Vector3()
+  function projectLabels() {
+    if (!viewportWidth || !viewportHeight || roofMode || !labelAnchors.length) {
+      labelLayer.replaceChildren()
+      return
+    }
+    const occupied = []
+    const frag = document.createDocumentFragment()
+    for (const a of labelAnchors) {
+      projVec.set(a.x, a.y, a.z).project(camera)
+      if (projVec.z < -1 || projVec.z > 1) continue
+      const sx = (projVec.x * 0.5 + 0.5) * viewportWidth
+      const sy = (-projVec.y * 0.5 + 0.5) * viewportHeight
+      if (sx < 16 || sx > viewportWidth - 16 || sy < 16 || sy > viewportHeight - 16) continue
+      if (!a.selected && occupied.some(([ox, oy]) => Math.abs(sx - ox) < 64 && Math.abs(sy - oy) < 22)) continue
+      occupied.push([sx, sy])
+      const el = document.createElement('span')
+      el.className = a.selected ? 'sp-3d-label selected' : 'sp-3d-label'
+      el.textContent = a.name
+      el.style.transform = `translate3d(${Math.round(sx)}px,${Math.round(sy)}px,0) translate(-50%,-100%)`
+      frag.append(el)
+    }
+    labelLayer.replaceChildren(frag)
+  }
   const scene = new THREE.Scene(), blocks = new THREE.Group(), neighbors = new THREE.Group()
   const skywalks = new THREE.Group(), fragments = new THREE.Group()
   scene.add(fragments,skywalks)
@@ -619,7 +650,7 @@ function createModel(container, select, status) {
   const light = new THREE.DirectionalLight(0xffffff,2.1)
   light.position.set(-5,9,6)
   scene.add(blocks,neighbors,new THREE.HemisphereLight(0xffffff,0xb5c3cf,1.8),light)
-  const draw = () => renderer.render(scene,camera)
+  const draw = () => { renderer.render(scene,camera); projectLabels() }
   let disposed = false
   const map = new THREE.TextureLoader().load(outdoorGround, () => { if (!disposed) draw() })
   map.colorSpace = THREE.SRGBColorSpace
@@ -859,14 +890,22 @@ function createModel(container, select, status) {
       }
       const modelElevations=models.map(elevationOf)
       const hasModelAt=el=>modelElevations.some(my=>Math.abs(my-el)<0.5)
+      labelAnchors = []
       for (const item of items) {
         if (item.modelUrl) continue
         if (!item.center && !(item.polygon?.length >= 3)) continue
+        let anchorX, anchorZ
+        if (item.center) [anchorX, anchorZ] = item.center
+        else {
+          anchorX = item.polygon.reduce((s, p) => s + p[0], 0) / item.polygon.length
+          anchorZ = item.polygon.reduce((s, p) => s + p[1], 0) / item.polygon.length
+        }
         if (item.storeys && item.polygon) {
           for (let n=0;n<item.storeys;n++) {
             const y=levelBase(item.id,n)
             solid(item.polygon,null,levelBase(item.id,n+1)-y-.4,y,item.tint,item.id)
           }
+          if (item.name) labelAnchors.push({ name: item.name, x: anchorX, y: levelBase(item.id, item.storeys) + 0.8, z: anchorZ, selected: item.id === selectedId })
           continue
         }
         const feature=regional.get(item.id)
@@ -879,7 +918,9 @@ function createModel(container, select, status) {
           item.id === selectedId ? 0x17ac8c : item.tint || (item.indoor ? 0xa8c7da : 0xb2cec7)
         const y = isFloorSlab ? el - 0.34 : (item.kind==='area' ? Math.max(0,el) : el)
         solid(item.polygon,item.center,height,y,item.id===selectedId?color:feature?'#'+feature.color:item.parentId==='skyway'?0xe77331:color,item.id)
+        if (item.name && !item.shell) labelAnchors.push({ name: item.name, x: anchorX, y: y + height + 0.6, z: anchorZ, selected: item.id === selectedId })
       }
+      labelAnchors.sort((a, b) => (b.selected ? 1 : 0) - (a.selected ? 1 : 0))
       for (const region of coverage) if (!models.length && region.polygon?.length>=3) {
         solid(region.polygon,null,.035,elevationOf(region)+.04,0x478df5,null,false,blocks)
       }
@@ -913,6 +954,8 @@ function createModel(container, select, status) {
       sharedMaterials.clear()
       meshMaterials.clear()
       lineMaterials.clear()
+      labelLayer.remove()
+      hint3d.remove()
       renderer.dispose()
       renderer.forceContextLoss()
     },

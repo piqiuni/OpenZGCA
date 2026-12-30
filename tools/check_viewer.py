@@ -2,13 +2,14 @@
 
 import io
 import os
+import sys
 import tempfile
 from pathlib import Path
 from PIL import Image, ImageChops, ImageStat
 from playwright.sync_api import sync_playwright
 
 OUT = Path(tempfile.gettempdir())
-URL = os.environ.get('OPENZGCA_URL', 'http://127.0.0.1:4188/')
+URL = sys.argv[1] if len(sys.argv) > 1 else os.environ.get('OPENZGCA_URL', 'http://127.0.0.1:4188/')
 
 
 def capture(page, name):
@@ -36,21 +37,25 @@ def check(browser, width, height, name):
     page.wait_for_timeout(450)
     changed = capture(page, name + '-zoom')
     assert max(ImageStat.Stat(ImageChops.difference(initial, changed)).mean) > 3
-    page.click('#dorm')
+    page.click('#navDorm')
     page.wait_for_selector('#viewport[data-scene=dorm] canvas')
+    page.click('[data-mode=cut]')
+    page.wait_for_timeout(300)
     cut = capture(page, name + '-room')
     page.click('[data-mode=full]')
     page.wait_for_timeout(300)
     full = capture(page, name + '-full')
     assert max(ImageStat.Stat(ImageChops.difference(cut, full)).mean) > 3
     page.click('[data-mode=still]')
+    page.wait_for_function("() => { const img = document.querySelector('#still'); return img && img.complete && img.naturalWidth > 0 }")
     capture(page, name + '-still')
     page.click('#campus')
     page.wait_for_selector('#viewport[data-scene=home] canvas')
-    page.click('#tasks')
-    page.wait_for_selector('.task')
+    page.click('#spaces')
+    page.click('[data-at-view="tasks"]')
+    page.wait_for_selector('#atBoard:not([hidden])')
     capture(page, name + '-tasks')
-    page.click('#add')
+    page.click('[data-board-op="new"]')
     page.click('#pickPoint')
     page.mouse.click(width * .55, height * .53)
     page.wait_for_selector('#clearPoint')

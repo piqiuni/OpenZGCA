@@ -21,9 +21,8 @@ async function sourceFor(id) {
   return sources.get(id)
 }
 
-// Normalize a CC0 Poly Haven model into the catalog footprint. Geometry and
-// materials are cloned for tinting and disposal; embedded textures stay shared
-// with the cached source and are marked so disposal leaves them intact.
+// Keep immutable geometry and textures on the cached source. Only materials
+// need independent copies for tinting individual accessories.
 export async function loadOpenObject(type,color) {
   const id = openModels[type]
   if (!id) return null
@@ -42,7 +41,7 @@ export async function loadOpenObject(type,color) {
   inner.position.set(-center.x*scale,-bounds.min.y*scale,-center.z*scale)
   inner.traverse(node => {
     if (!node.isMesh) return
-    node.geometry = node.geometry.clone()
+    node.geometry.userData.shared = true
     const materials = [node.material].flat().map(material => {
       const copy = material.clone()
       for (const texture of Object.values(copy)) {

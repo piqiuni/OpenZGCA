@@ -14,6 +14,8 @@
 .ds-canvas{position:absolute;inset:0;cursor:grab}
 .ds-canvas:active{cursor:grabbing}
 .ds-views{position:absolute;bottom:20px;left:20px;display:flex;padding:3px;background:white;border-radius:7px;box-shadow:0 1px 6px #102d3618}
+.ds-hint{position:absolute;right:16px;bottom:24px;padding:4px 10px;border-radius:999px;background:#102b309c;color:#fff;font-size:11.5px;pointer-events:none}
+@media(pointer:coarse){.ds-hint{display:none}}
 .ds-message:not(:empty){position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;max-width:min(520px,calc(100% - 28px));padding:10px 14px;border-radius:6px;background:white;white-space:normal;text-align:center;overflow-wrap:anywhere;box-shadow:0 2px 14px #102d3618}
 .ds-message.error{color:#9f3826}
 .ds-message button{flex:none;white-space:nowrap}

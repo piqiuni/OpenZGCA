@@ -14,4 +14,8 @@ task-update-*.json
 *.blend
 *.blend1
 public/dorm/*.glb
+!public/dorm/c3-public.glb
+public/surroundings/*.glb.br
+public/surroundings/*.glb.gz
+result.json
 __pycache__/

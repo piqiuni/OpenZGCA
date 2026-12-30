@@ -8,14 +8,18 @@ import map from './maps/zgca/map.json'
 import deskPreview from './desk-catalog.webp'
 import deskSinglePreview from './examples/desk-single-preview.webp'
 import deskRow3Preview from './examples/desk-row3-preview.webp'
+import meetingC8Preview from './examples/meeting-c8-preview.webp'
 import { apiUrl } from './api.js'
 import { openFeaturePage, closeFeaturePage, setActiveNav } from './feature-state.js'
-import { games as playGames } from './games/registry.js'
+import { library as playGames, example } from './games/hosts/library.js'
+import { templates as gameTemplates } from './games/catalog.js'
+import { setupWorkshop, playNavigation, escapeText, showRoundState } from './games/hosts/workshop.js'
+import './games/hosts/workshop.css'
 import { DESK_EXAMPLES, CAMPUS_EXAMPLES, completedOutcomes } from './examples.js'
 import './feature-pages.css'
 
 const pictures = import.meta.glob('./maps/zgca/{gate,plaza,tea,bridge,north,court,atrium,d3}.webp',
-  { query: '?inline', import: 'default', eager: true })
+  { import: 'default', eager: true })
 const cards = map.places
   .map(({ name, id }) => ({ id, name, src: pictures[`./maps/zgca/${id}.webp`] }))
   .filter(card => card.src)
@@ -35,19 +39,19 @@ function download(name, text, type = 'text/plain') {
 
 const pages = {
   world: {
-    name: 'World · 校园漫游',
+    name: '校园漫游',
     summary: '从真实地标编排主题路线，保存或分享站点，并在三维校园中逐站导览。',
   },
   studio: {
-    name: 'Studio · 3D 创作与模板中心',
+    name: '创作与模板中心',
     summary: '一站式使用工位定制器、公开模板目录、AI 建模向导与共建前后对比展厅。',
   },
   play: {
-    name: 'Play · 校园游戏中心',
-    summary: '内置 4 款可即开即玩的校园小游戏，支持通过 PR 按统一注册协议扩展新游戏。',
+    name: '校园游戏中心',
+    summary: '',
   },
   lab: {
-    name: 'Lab · 3D 资产质检与实验台',
+    name: '模型质检台',
     summary: '在浏览器内实时检视 GLB 线框、法线、包围盒与人体比例尺，一键居中贴地导出。',
   },
 }
@@ -61,7 +65,7 @@ function page(key, work, setup) {
   if (baseRoute !== key) history.replaceState(null, '', location.pathname + location.search + `#${key}`)
   root.innerHTML = `<div class="fp-shell">
     <div class="fp-head">
-      <div><small>${key.toUpperCase()}</small><h1>${info.name}</h1><p>${info.summary}</p></div>
+      <div><h1>${info.name}</h1><p>${info.summary}</p></div>
       <button type="button" class="fp-close" data-page-close title="关闭页面" aria-label="关闭页面"><i data-lucide="x"></i></button>
     </div>
     ${work}
@@ -455,6 +459,11 @@ const builtInTemplates = [
     description: '不含实际房号与私人布置的参考户型，供宿舍漫游与建模练习。',
     preview: '/dorm/render.webp', download: '/templates/c3-dorm-v1.zip',
   },
+  {
+    id: 'meeting-c8', title: 'C8 四楼会议室', category: '室内空间',
+    description: '由 C8 四楼会议室拆出的独立模板，含会议长桌、座椅、壁挂屏与四面墙体。',
+    preview: meetingC8Preview, download: '/templates/meeting-c8.zip',
+  },
 ]
 
 function templatePreview(item) {
@@ -462,6 +471,7 @@ function templatePreview(item) {
   const category = String(item.category || item.templateCategory || '')
   if (id === 'desk-single') return deskSinglePreview
   if (id === 'desk-row3') return deskRow3Preview
+  if (id === 'meeting-c8') return meetingC8Preview
   if (/desk/.test(id) || category.includes('工位')) return deskPreview
   if (/dorm|c3/.test(id) || category.includes('室内')) return '/dorm/render.webp'
   if (category.includes('建筑') || category.includes('设施')) return pictures['./maps/zgca/atrium.webp']
@@ -814,10 +824,10 @@ function studioHub(callbacks) {
     <section data-studio-panel="guide" hidden>
       <div class="fp-workspace-grid">
         <section class="fp-panel">
-          <div class="fp-panel-head"><div><small>快速入口</small><h2>三种建模与投稿路径</h2></div></div>
+          <div class="fp-panel-head"><div><small>快速入口</small><h2>四种建模与投稿方式</h2></div></div>
           <div class="st-guide-cards">
             <button type="button" class="st-guide-card" id="modelLink">
-              <i data-lucide="upload"></i><strong>直接上传 GLB</strong><small>跳过命令行，自动检测并引导校准</small>
+              <i data-lucide="upload"></i><strong>直接上传 GLB</strong><small>直接上传模型，系统自动检测并引导网页校准位置</small>
             </button>
             <button type="button" class="st-guide-card" id="deskLink">
               <i data-lucide="monitor"></i><strong>在线定制工位</strong><small>浏览器内拖拽配置并一键投稿</small>
@@ -831,11 +841,11 @@ function studioHub(callbacks) {
           </div>
           <div class="fp-actions">
             <a class="primary" download href="/templates/asset-v1.zip"><i data-lucide="file-down"></i>下载通用 Blender 工具包</a>
-            <button type="button" class="secondary" id="dormLink"><i data-lucide="copy"></i>宿舍 Codex 提示词</button>
+            <button type="button" class="secondary" id="dormLink"><i data-lucide="copy"></i>宿舍 AI 建模说明</button>
           </div>
         </section>
         <section class="fp-panel">
-          <div class="fp-panel-head"><div><small>任务书生成</small><h2>AI / 建模任务书 · Markdown</h2></div></div>
+          <div class="fp-panel-head"><div><small>任务单生成</small><h2>生成 AI 建模任务单</h2></div></div>
           <form id="brief" class="fp-work-form">
             <div class="template-grid">
               <label>建模模板<select name="kind"><option>单件物品</option><option>室内空间</option><option>建筑外观</option></select></label>
@@ -843,7 +853,7 @@ function studioHub(callbacks) {
             </div>
             <label>实测尺寸与重点细节<textarea name="details" rows="4" maxlength="1500"></textarea></label>
             <div class="fp-actions">
-              <button class="primary"><i data-lucide="file-down"></i>生成并下载任务书 · Markdown</button>
+              <button class="primary"><i data-lucide="file-down"></i>生成并下载建模任务单</button>
             </div>
           </form>
         </section>
@@ -1105,85 +1115,19 @@ function studioHub(callbacks) {
   })
 }
 
-export function studio(_show, openDesk, openPrompt, improve, uploadTemplate, model, startScan = () => {}, openAlignment = () => {}, extra = {}) {
-  studioHub({
-    openDesk, openPrompt, improve, uploadTemplate, model, startScan, openAlignment,
-    openSpace: extra.openSpace,
-    visit: extra.visit,
-    ensureViewer: extra.ensureViewer,
-    initialTab: extra.initialTab,
+export async function studio(_show, openDesk, openPrompt, improve, uploadTemplate, model, startScan = () => {}, openAlignment = () => {}, extra = {}) {
+  const { mountStudioWorkbench } = await import('./studio-workbench.js')
+  mountStudioWorkbench({
+    initialTab: extra.initialTab || 'director',
+    callbacks: { openDesk, openPrompt, improve, uploadTemplate, model, startScan, openAlignment },
   })
 }
 
-export function lab(startScan, openAlignment = () => {}, callbacks = {}) {
-  page('lab', `<div class="fp-tabs" role="tablist" aria-label="Lab 工作台">
-      <button type="button" role="tab" data-lab-tab="inspector" class="active" aria-selected="true"><i data-lucide="scan-line"></i>GLB 3D 质检台</button>
-      <button type="button" role="tab" data-lab-tab="align" aria-selected="false"><i data-lucide="crosshair"></i>本地对齐（进阶）</button>
-      <button type="button" role="tab" data-lab-tab="scan" aria-selected="false"><i data-lucide="upload"></i>单件扫描与 AI 建模</button>
-    </div>
-    <section data-lab-panel="inspector" id="labInspectorHost"></section>
-    <section data-lab-panel="align" hidden>
-      <div class="fp-panel lab-sub-card">
-        <div class="fp-panel-head"><div><small>进阶工具</small><h2>本地对齐工作台</h2></div></div>
-        <p>将建模完成的资产在二维平面与楼层轮廓上精确校正原点、朝向与缩放。日常普通上传无需手动打开此工具，提交后系统会在需要时自动引导。</p>
-        <div class="fp-actions">
-          <button type="button" class="primary" id="labAlignLaunch"><i data-lucide="crosshair"></i>打开本地对齐工作台</button>
-        </div>
-      </div>
-    </section>
-    <section data-lab-panel="scan" hidden>
-      <div class="fp-panel lab-sub-card">
-        <div class="fp-panel-head"><div><small>精细采集</small><h2>单件扫描与 AI 建模工作流</h2></div></div>
-        <p>对桌椅、灯具、设备或校园雕塑进行环拍/扫描后，按米制比例与静态单 GLB 规范检查并提交私有审核。</p>
-        <ul class="lab-checklist">
-          <li>单场景静态 GLB · 文件不超过 32 MiB · 三角面不超过 50 万</li>
-          <li>贴图内嵌为 PNG / JPEG，单张边长不超过 4096 px</li>
-          <li>建议先在「GLB 3D 质检台」检查线框、法线并一键居中贴地</li>
-        </ul>
-        <div class="fp-actions">
-          <button type="button" class="primary" id="labScanLaunch"><i data-lucide="scan-line"></i>提交单件扫描任务</button>
-          <button type="button" class="secondary" id="labPromptLaunch"><i data-lucide="copy"></i>复制 AI 建模提示词</button>
-          <a class="secondary" download href="/templates/asset-v1.zip"><i data-lucide="file-down"></i>下载通用工具包</a>
-        </div>
-      </div>
-    </section>`, root => {
-    const tabs = [...root.querySelectorAll('[data-lab-tab]')]
-    const panels = new Map([...root.querySelectorAll('[data-lab-panel]')].map(el => [el.dataset.labPanel, el]))
-    const host = root.querySelector('#labInspectorHost')
-    let inspectorApi = null
-    let disposed = false
-
-    const selectTab = key => {
-      for (const b of tabs) {
-        const active = b.dataset.labTab === key
-        b.classList.toggle('active', active)
-        b.setAttribute('aria-selected', String(active))
-      }
-      for (const [k, el] of panels) el.hidden = k !== key
-    }
-    tabs.forEach(b => { b.onclick = () => selectTab(b.dataset.labTab) })
-    if (callbacks.initialTab && panels.has(callbacks.initialTab)) selectTab(callbacks.initialTab)
-
-    root.querySelector('#labAlignLaunch').onclick = () => { closeFeaturePage(); openAlignment() }
-    root.querySelector('#labScanLaunch').onclick = () => { closeFeaturePage(); startScan() }
-    root.querySelector('#labPromptLaunch').onclick = () => { closeFeaturePage(); callbacks.openPrompt?.(false) }
-
-    host.innerHTML = '<p class="fp-empty">正在载入 3D 质检工作台…</p>'
-    import('./lab-inspector.js').then(({ mountLabInspector }) => {
-      if (disposed || !root.isConnected) return
-      inspectorApi = mountLabInspector(host, {
-        onSubmitModel: () => { closeFeaturePage(); callbacks.model?.() },
-        onOpenAlignment: () => { closeFeaturePage(); openAlignment() },
-      })
-    }).catch(err => {
-      if (!disposed) host.innerHTML = `<p class="fp-empty">3D 质检台载入失败：${err.message}</p>`
-    })
-
-    root.addEventListener('featurepage-dispose', () => {
-      disposed = true
-      inspectorApi?.destroy?.()
-      inspectorApi = null
-    }, { once: true })
+export async function lab(startScan, openAlignment = () => {}, callbacks = {}) {
+  const { mountLabWorkbench } = await import('./lab-workbench.js')
+  mountLabWorkbench({
+    initialTab: callbacks.initialTab || 'overview',
+    callbacks: { ...callbacks, startScan, openAlignment },
   })
 }
 
@@ -1197,20 +1141,20 @@ function savedPlayPresets() {
 }
 
 export function play(initialItem = null) {
-  page('play', `<div class="play-shelf" role="list" aria-label="校园游戏目录">
+  const templateId = initialItem === 'templates' ? 'treasure-hunt' : Object.hasOwn(gameTemplates, initialItem) ? initialItem : null
+  const guide = ['pr','docs'].includes(initialItem)
+  page('play', `${playNavigation(templateId, initialItem)}
+    <div class="play-workspace${templateId ? ' has-templates' : ''}">
+    <div class="play-shelf" role="list" aria-label="校园游戏目录" ${templateId || guide ? 'hidden' : ''}>
       ${playGames.map((g, i) => `<button type="button" role="listitem" class="play-game-card${i === 0 ? ' active' : ''}" data-play-id="${g.id}" style="--card-accent:${g.accent || '#087b67'}">
-        <span class="play-card-top"><b>${g.category}</b><small>${g.source || ''}</small></span>
-        <strong>${g.title}</strong>
-        <p>${g.tagline}</p>
-        <span class="play-card-foot">${g.controls}</span>
+        <span class="play-card-top"><b>${escapeText(g.category)}</b><small>${escapeText(g.source || '')}</small></span>
+        <strong>${escapeText(g.title)}</strong>
+        <p>${escapeText(g.tagline)}</p>
+        <span class="play-card-foot">${escapeText(g.controls)}</span>
       </button>`).join('')}
-      <button type="button" role="listitem" class="play-game-card play-pr-card" id="playPrGuide">
-        <span class="play-card-top"><b>PR 扩展</b></span>
-        <strong>+ 贡献新游戏</strong>
-        <p>遵循统一注册协议，新增 1 个模块与 1 条配置即可提交 PR 上线。</p>
-        <span class="play-card-foot">查看 docs/play-games.md →</span>
-      </button>
     </div>
+    <aside id="gameCatalog" ${templateId ? '' : 'hidden'}></aside>
+    <div class="play-content">
     <section class="fp-panel play-stage-panel">
       <div class="play-stage-head">
         <div>
@@ -1220,20 +1164,14 @@ export function play(initialItem = null) {
         </div>
         <div class="play-stage-actions">
           <output id="playLiveStatus" class="play-live-status" aria-live="polite"></output>
+          <button type="button" class="secondary" id="playPause" hidden>暂停</button>
           <button type="button" class="secondary" id="playRestartBtn"><i data-lucide="rotate-ccw"></i>重新开始</button>
         </div>
       </div>
       <div id="playStage" class="play-stage-body"></div>
-      <div id="playPrPanel" class="play-pr-panel" hidden>
-        <h3>如何通过 PR 为 Play 添加新游戏</h3>
-        <ol>
-          <li>在 <code>src/games/&lt;id&gt;.js</code> 实现 <code>mount(container, ctx)</code> 并返回 <code>{ restart, destroy }</code>（或添加无外链的独立 HTML 至 <code>public/games/</code>）。</li>
-          <li>在 <code>src/games/registry.js</code> 添加清单条目（通过 <code>validateGameManifest</code> 校验）。</li>
-          <li>运行 <code>npm test</code> 与 <code>npm run check:bundle</code> 后提交 Pull Request。</li>
-        </ol>
-        <p>完整接口契约与安全规则见 <code>docs/play-games.md</code>。</p>
-      </div>
+      <div id="playPrPanel" class="play-pr-panel" hidden></div>
     </section>
+    <div id="gameSource" hidden></div>
     <details id="playHtmlOptions" class="fp-panel play-customizer" hidden>
       <summary>自定义地标、线索与导出离线单文件 HTML</summary>
       <form id="gameBuilder" class="fp-work-form">
@@ -1260,8 +1198,25 @@ export function play(initialItem = null) {
         </div>
         <output id="playStatus" class="fp-status" aria-live="polite"></output>
       </form>
-    </details>`, root => {
+    </details></div></div>`, root => {
     const stage = root.querySelector('#playStage')
+    const pause = root.querySelector('#playPause')
+    let paused = false
+    function onState(state) {
+      paused = state === 'paused'
+      pause.hidden = !['paused','running'].includes(state)
+      pause.textContent = paused ? '继续' : '暂停'
+      if (templateId) {
+        showRoundState(stage, state, liveStatus.textContent, () => {
+          if (state === 'paused') activeHandle?.resume?.()
+          else activeHandle?.restart?.()
+        })
+      } else stage.classList.toggle('is-paused', paused)
+    }
+    pause.onclick = () => paused ? activeHandle?.resume?.() : activeHandle?.pause?.()
+    root.scrollTop = 0
+    const updateWorkshop = setupWorkshop(root, templateId, initialItem, download,
+      settings => selectGame(example(templateId, settings)))
     const prPanel = root.querySelector('#playPrPanel')
     const htmlOptions = root.querySelector('#playHtmlOptions')
     const liveStatus = root.querySelector('#playLiveStatus')
@@ -1317,12 +1272,33 @@ export function play(initialItem = null) {
         hints,
       }
     }
-    function source() {
-      const serialized = JSON.stringify(config())
+    function source(inlineCards = null) {
+      const cfg = config()
+      if (inlineCards) cfg.cards = inlineCards
+      else cfg.cards = cfg.cards.map(card => ({
+        ...card,
+        src: /^data:/.test(card.src) ? card.src : new URL(card.src, location.href).href,
+      }))
+      const serialized = JSON.stringify(cfg)
         .replace(/</g, '\\u003c')
         .replace(/\u2028/g, '\\u2028')
         .replace(/\u2029/g, '\\u2029')
       return game.replace('/*CONFIG*/', () => serialized)
+    }
+    async function inlineCardImages(items) {
+      return Promise.all(items.map(async card => {
+        if (/^data:/.test(card.src)) return card
+        const res = await fetch(card.src)
+        if (!res.ok) return { ...card, src: new URL(card.src, location.href).href }
+        const blob = await res.blob()
+        const src = await new Promise((resolve, reject) => {
+          const reader = new FileReader()
+          reader.onload = () => resolve(String(reader.result))
+          reader.onerror = () => reject(reader.error)
+          reader.readAsDataURL(blob)
+        })
+        return { ...card, src }
+      }))
     }
     function refreshIframe() {
       const iframe = stage.querySelector('#gamePreview')
@@ -1364,6 +1340,8 @@ export function play(initialItem = null) {
       clearTimeout(previewTimer)
       activeHandle?.destroy?.()
       activeHandle = null
+      activeGame = null
+      onState('closed')
     }
 
     function selectGame(manifest) {
@@ -1372,7 +1350,6 @@ export function play(initialItem = null) {
       prPanel.hidden = true
       stage.hidden = false
       root.querySelectorAll('[data-play-id]').forEach(b => b.classList.toggle('active', b.dataset.playId === manifest.id))
-      root.querySelector('#playPrGuide').classList.remove('active')
       root.querySelector('#playActiveCat').textContent = manifest.category
       root.querySelector('#playActiveTitle').textContent = manifest.title
       root.querySelector('#playActiveHint').textContent = `操作：${manifest.controls}`
@@ -1381,10 +1358,19 @@ export function play(initialItem = null) {
 
       if (manifest.kind === 'module') {
         htmlOptions.hidden = true
-        activeHandle = manifest.mount(stage, { onStatus: text => { liveStatus.textContent = text } })
+        if (manifest.details) manifest.details().then(info => {
+          if (activeGame !== manifest) return
+          root.querySelector('#playActiveTitle').textContent = info.title
+          root.querySelector('#playActiveHint').textContent = info.controls
+          root.querySelector('#playActiveCat').textContent = `${manifest.title} · ${info.category}`
+          updateWorkshop?.(info)
+        }).catch(() => {})
+        activeHandle = manifest.mount(stage, { landmarks: cards.map(card => ({...card})), onState,
+          onStatus: text => { liveStatus.textContent = text } })
       } else {
-        htmlOptions.hidden = false
+        htmlOptions.hidden = !manifest.mode
         if (manifest.mode) form.elements.mode.value = manifest.mode
+        form.elements.title.value = manifest.title
         stage.replaceChildren()
         const iframe = document.createElement('iframe')
         iframe.id = 'gamePreview'
@@ -1403,17 +1389,19 @@ export function play(initialItem = null) {
     root.querySelectorAll('[data-play-id]').forEach(b => {
       b.onclick = () => {
         const found = playGames.find(g => g.id === b.dataset.playId)
-        if (found) selectGame(found)
+        if (found) {
+          history.replaceState(null, '', `#play/${found.id}`)
+          selectGame(found)
+          b.blur()
+        }
       }
     })
-    root.querySelector('#playPrGuide').onclick = () => {
+    function showGuide() {
       unmountActive()
       activeGame = null
       root.querySelectorAll('[data-play-id]').forEach(b => b.classList.remove('active'))
-      root.querySelector('#playPrGuide').classList.add('active')
-      root.querySelector('#playActiveCat').textContent = 'PR 插件规范'
-      root.querySelector('#playActiveTitle').textContent = '贡献新游戏到 Play'
-      root.querySelector('#playActiveHint').textContent = '支持 JS 模块与沙盒 HTML 两种接入方式'
+      root.querySelector('#playActiveTitle').textContent = '用 Codex 共创校园游戏'
+      root.querySelector('#playActiveHint').hidden = true
       root.querySelector('#playRestartBtn').hidden = true
       liveStatus.textContent = ''
       htmlOptions.hidden = true
@@ -1453,15 +1441,23 @@ export function play(initialItem = null) {
       }
       schedulePreview()
     })
-    form.onsubmit = event => {
+    form.onsubmit = async event => {
       event.preventDefault()
-      if (!selectedCards().length) {
+      const selected = selectedCards()
+      if (!selected.length) {
         status.textContent = '至少选择一张地标卡片。'
         return
       }
       const filename = `${config().title.replace(/[^\p{L}\p{N}_-]+/gu, '-').replace(/^-+|-+$/g, '') || 'campus-game'}.html`
-      download(filename, source(), 'text/html')
-      status.textContent = `已生成 ${filename}。`
+      status.textContent = '正在打包独立 HTML…'
+      try {
+        const embedded = await inlineCardImages(selected)
+        download(filename, source(embedded), 'text/html')
+        status.textContent = `已生成 ${filename}。`
+      } catch {
+        download(filename, source(), 'text/html')
+        status.textContent = `已生成 ${filename}（图片外链模式）。`
+      }
     }
     root.querySelector('#playDefaults').onclick = () => {
       form.elements.mode.value = activeGame?.mode === 'find' ? 'find' : 'pairs'
@@ -1511,8 +1507,11 @@ export function play(initialItem = null) {
 
     refreshPresets()
     renderClues()
-    if (initialItem === 'pr') {
-      root.querySelector('#playPrGuide').click()
+    if (guide) {
+      showGuide()
+      if (initialItem === 'docs') root.querySelector('.play-stage-panel').hidden = true
+    } else if (templateId) {
+      selectGame(example(templateId))
     } else {
       const target = initialItem && playGames.find(g => g.id === initialItem)
       selectGame(target || playGames[0])

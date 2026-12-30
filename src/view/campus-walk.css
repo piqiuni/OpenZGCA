@@ -1,22 +1,30 @@
 .campus-walking footer,.campus-walking #finder,.campus-walking #pins{display:none}
-.campus-walking #tools>*:not(.first-person-tools),.campus-walking #tools .first-person-tools>*:not(#firstPerson){display:none}
-body.room #firstPerson{display:none}
-#firstPerson[aria-pressed=true]{background:var(--accent);color:#fff}
+.campus-walking #tools,.campus-walking #worldPanel{display:none}
 #campusWalkHud{position:absolute;inset:0;z-index:8;pointer-events:none;user-select:none}
-#campusWalkHud .cw-look-zone{position:absolute;inset:16%;border:1px solid #ffffff38;border-radius:18px;opacity:.55}
-#campusWalkHud .cw-hint{position:absolute;left:50%;top:var(--gap);transform:translateX(-50%);display:flex;align-items:center;gap:8px;max-width:calc(100% - 32px);padding:7px 8px 7px 12px;border:1px solid #ffffff45;border-radius:8px;background:#0b332eb8;color:#fff;box-shadow:var(--shadow);font-size:12px;line-height:1.35;pointer-events:auto}
-#campusWalkHud .cw-hint[hidden]{display:none}
-#campusWalkHud .cw-hint button{flex:none;width:28px;height:28px;min-height:0;padding:0;border-radius:6px;background:#ffffff22;color:#fff;font-size:18px;line-height:1}
-#campusWalkHud .cw-hint button:hover{background:#ffffff38}
-#campusWalkHud .cw-exit{position:absolute;right:var(--gap);bottom:var(--gap);pointer-events:auto;min-height:44px;padding:0 16px;border-radius:8px;background:#0b332ee8;color:#fff;box-shadow:var(--shadow)}
-#campusWalkHud .cw-exit:hover{background:var(--accent)}
+#campusWalkHud .cw-tools,#campusWalkHud .cw-action{display:flex;align-items:center;gap:6px;position:absolute;pointer-events:auto}
+#campusWalkHud .cw-tools{right:var(--gap);top:var(--gap)}
+#campusWalkHud .cw-action{left:50%;bottom:max(132px,16%);transform:translateX(-50%);width:max-content;max-width:94%;flex-wrap:wrap;justify-content:center}
+#campusWalkHud .cw-action span{flex-basis:100%;text-align:center;line-height:36px;background:#102822db;color:#fff;border-radius:6px}
+#campusWalkHud button{height:44px;min-width:44px;padding:0 12px;background:#102822e6;border:1px solid #ffffff40;color:white;border-radius:8px;box-shadow:var(--shadow);touch-action:none}
+#campusWalkHud button:hover{background:var(--accent)}
+#campusWalkHud.cw-locked .cw-tools{display:none}
+#campusWalkHud svg{width:18px;height:18px}
 .campus-walking #viewport canvas{cursor:grab;touch-action:none}
+.campus-walking #viewport:focus-visible{outline:none}
 #campusWalkHud .cw-pad{position:absolute;left:var(--gap);bottom:var(--gap);display:none;grid-template-columns:repeat(3,46px);gap:5px;pointer-events:auto}
-#campusWalkHud .cw-pad button{height:46px;border-radius:8px;background:#fffffff2;box-shadow:var(--shadow);font-weight:700}
+#campusWalkHud .cw-pad button{height:46px;background:#102822c9;touch-action:none}
 #campusWalkHud .cw-pad button:is(:active,[aria-pressed=true]){background:var(--accent);color:#fff}
 #campusWalkHud .cw-pad [data-move=KeyW]{grid-column:2}
 #campusWalkHud .cw-pad [data-move=KeyA]{grid-column:1;grid-row:2}
 #campusWalkHud .cw-pad [data-move=KeyS]{grid-column:2;grid-row:2}
 #campusWalkHud .cw-pad [data-move=KeyD]{grid-column:3;grid-row:2}
-@media(pointer:coarse){#campusWalkHud .cw-pad{display:grid}}
-@media(max-width:520px){#campusWalkHud .cw-hint{top:10px;font-size:11px}}
+@media(any-pointer:coarse){#campusWalkHud .cw-pad{display:grid}}
+@media(pointer:coarse){#campusWalkHud [data-lock]{display:none}}
+#campusWalkHud .cw-status{position:absolute;left:50%;top:calc(var(--gap) + 2px);transform:translateX(-50%);display:flex;align-items:center;gap:8px;max-width:calc(100% - 150px);padding:6px 14px;border-radius:999px;background:#10282296;border:1px solid #ffffff3d;color:#fff;font-size:13px;line-height:20px;white-space:nowrap;box-shadow:var(--shadow);-webkit-backdrop-filter:blur(12px) saturate(1.4);backdrop-filter:blur(12px) saturate(1.4);pointer-events:none}
+#campusWalkHud .cw-status b{font-weight:600;overflow:hidden;text-overflow:ellipsis}
+#campusWalkHud .cw-status span{padding-left:8px;border-left:1px solid #ffffff59;opacity:.92}
+#campusWalkHud .cw-status em{font-style:normal;font-size:12px;padding:0 8px;border-radius:999px;background:var(--accent);color:#fff}
+#campusWalkHud .cw-reticle{display:none;position:absolute;left:50%;top:50%;width:5px;height:5px;margin:-2.5px 0 0 -2.5px;border-radius:50%;background:#ffffffe6;box-shadow:0 0 0 1px #0000004d,0 0 6px #0000003d;pointer-events:none}
+#campusWalkHud.cw-locked .cw-reticle{display:block}
+@media(max-width:640px){#campusWalkHud .cw-status{top:calc(var(--gap) + 52px);max-width:calc(100% - 24px)}}
+@media(prefers-reduced-transparency:reduce){#campusWalkHud .cw-status{-webkit-backdrop-filter:none;backdrop-filter:none;background:#102822f0}}

@@ -1,5 +1,5 @@
 import {ShapeUtils,Vector2} from 'three'
-import {at,to,span,section,plane,box,face,poly,slab,beam,pole,block,footprints,PI} from './geometry.js'
+import {at,to,span,section,subpart,plane,box,face,poly,slab,beam,pole,block,footprints,PI} from './geometry.js'
 import {lite,roofJoints} from './courtDetail.js'
 import {letters,outsideOpening} from './buildings.js'
 
@@ -338,38 +338,45 @@ function stairOpening(plan,y){
 }
 export function courtWings(){
  for(const [id,plan] of [['C7',c7Plan],['C8',c8Plan]]){
+  const slug=id.toLowerCase()
   section(id+' · court')
-  footprints.push(plan)
-  const door=id==='C7'?entrance():null
-  poly(plan,18.79,'e7e5de','roof',.39,6)
-  // Solid floor edges also close the two facades at the re-entrant
-  // corners when glass is exported as a transmissive material.
-  for(const h of [4.62,9.29,13.89]){
-   if(door&&h<10)stairOpening(plan,h)
-   else poly(plan,h,'aaa79f','solid',.245)
-  }
-  for(let i=0;i<plan.length;i++){
-   const p=plan[(i+1)%plan.length],q=plan[i]
-   // Reverse the perimeter for a +z outward normal in each span.
-   span(p,q,w=>{
-    let x=null
-    if(i===4&&door)x=Math.hypot(door[0]-p[0],door[1]-p[1])-w/2
-    if(i===2&&!door)x=w/2-c8DoorInset
-    elevation(w,id,i,x)
-    box(0,18.787,-.112,w,.502,.219,'d3d1cb')
-    if(id==='C7'?i===2:i===1){
-     box(0,19.31,-.288,w-.8,.072,.065,alu)
-     box(0,19.966,-.288,w-.8,.054,.065,alu)
-     for(let j=0;j<(w-.82)*4;j++)box(-w/2+.42+j*.25,19.346,-.288,.028,.625,.031,alu)
+  subpart(`${slug}_building`,()=>{
+   footprints.push(plan)
+   const door=id==='C7'?entrance():null
+   subpart(`${slug}_roof`,()=>subpart(`${slug}_roof_deck`,()=>poly(plan,18.79,'e7e5de','roof',.39,6)))
+   // Solid floor edges also close the two facades at the re-entrant
+   // corners when glass is exported as a transmissive material.
+   for(const h of [4.62,9.29,13.89]){
+    if(door&&h<10)stairOpening(plan,h)
+    else poly(plan,h,'aaa79f','solid',.245)
+   }
+   for(let i=0;i<plan.length;i++){
+    const p=plan[(i+1)%plan.length],q=plan[i]
+    // Reverse the perimeter for a +z outward normal in each span.
+    span(p,q,w=>{
+     let x=null
+     if(i===4&&door)x=Math.hypot(door[0]-p[0],door[1]-p[1])-w/2
+     if(i===2&&!door)x=w/2-c8DoorInset
+     elevation(w,id,i,x)
+     subpart(`${slug}_roof`,()=>subpart(`${slug}_roof_parapet`,()=>{
+      box(0,18.787,-.112,w,.502,.219,'d3d1cb')
+      if(id==='C7'?i===2:i===1){
+       box(0,19.31,-.288,w-.8,.072,.065,alu)
+       box(0,19.966,-.288,w-.8,.054,.065,alu)
+       for(let j=0;j<(w-.82)*4;j++)box(-w/2+.42+j*.25,19.346,-.288,.028,.625,.031,alu)
+      }
+     }))
+    })
+   }
+   subpart(`${slug}_roof`,()=>subpart(`${slug}_roof_equipment`,()=>{
+    roofJoints(plan,18.79,door?-.056:c8Angle)
+    if(door){
+     roof(8.4,-94.56,-.112,29.7,8.1)
+     roofStrip([-12.43,-102.19],[24.61,-104.34],3.03)
+     roofStrip([-8.99,-79.63],[13.58,-83.74],3.06)
     }
-   })
-  }
-  roofJoints(plan,18.79,door?-.056:c8Angle)
-  if(door){
-   roof(8.4,-94.56,-.112,29.7,8.1)
-   roofStrip([-12.43,-102.19],[24.61,-104.34],3.03)
-   roofStrip([-8.99,-79.63],[13.58,-83.74],3.06)
-  }
-  else c8Roof()
+    else c8Roof()
+   }))
+  })
  }
 }

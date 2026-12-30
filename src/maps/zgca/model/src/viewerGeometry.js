@@ -6,9 +6,14 @@ function pack(g,key,Type,scale,min){
  const attr=g.getAttribute(key)
  if(!attr||attr.itemSize!==3||attr.usage!==StaticDrawUsage||!(attr.array instanceof Float32Array))return
  const values=attr.array
- for(let i=0;i<values.length;i++)if(!(min<=values[i]&&values[i]<=1))return
+ const eps=key==='normal'?0.001:0
+ const lo=min-eps,hi=1+eps
+ for(let i=0;i<values.length;i++)if(!(lo<=values[i]&&values[i]<=hi))return
  const packed=new Type(values.length)
- for(let i=0;i<values.length;i++)packed[i]=Math.round(values[i]*scale)
+ for(let i=0;i<values.length;i++){
+  const v=values[i]<min?min:values[i]>1?1:values[i]
+  packed[i]=Math.round(v*scale)
+ }
  g.setAttribute(key,new BufferAttribute(packed,3,true))
 }
 

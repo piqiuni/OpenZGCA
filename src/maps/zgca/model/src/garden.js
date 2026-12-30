@@ -47,7 +47,7 @@ export function tree(x,z,h=7,y=0,type=0,detail=1){
  let c=type===1?'517c59':type===2?'b7c969':pick(leafColors)
  let base=h*(type===1?.15:.34),radius=h*(type===1?.19:type===2?.35:.32)
  let bark=pick(['62513e','6d6253','6e6358','59483c'])
- pole(x,y,z,h*.021,base+.37*h,bark,7,h*.007)
+ pole(x,y,z,h*.021,base+.37*h,bark,7,h*.007,'bark')
  if(detail)shade(x,z,radius*2.5,y+.07)
  let num=detail?15:5
  for(let j=0;j<num;j++){
@@ -55,7 +55,7 @@ export function tree(x,z,h=7,y=0,type=0,detail=1){
   let X=x+Math.cos(t)*l,Z=z+Math.sin(t)*l,Y=y+base+(h-base)*(.17+.76*u),cb=tint(c,.68+u*.48+rnd()*.32)
   if(detail){
    let p=[x,y+base+u*h*.16,z],q=[x+(X-x)*.66,Y-h*.115,z+(Z-z)*.66]
-   beam(p,q,.068,bark,'solid',.037);beam(q,[X,Y,Z],.037,bark,'solid',.013)
+   beam(p,q,.068,bark,'bark',.037);beam(q,[X,Y,Z],.037,bark,'bark',.013)
   }
   let w=radius*(detail?1.15:1.74)*(type===1?1.24-.65*u:1)
   clump(X,Y,Z,w,w*(type===1?1.5:1.06),cb,detail?3:2)
@@ -72,7 +72,7 @@ export function shrub(x,z,d=1,y=0,c='99b843'){
  for(let i=0;i<7;i++){let a=i*2.4;clump(x+d*.31*Math.sin(a),y+d*(.45+rnd()*.2),z+d*.31*Math.cos(a),d*.63,d*.62,tint(c,.87+rnd()*.33),2)}
 }
 export function hedge(x,z,w,d,y=0,h=.5,c='86a339'){
- box(x,y+.025,z,w-.1,h*.61,d-.1,tint(c,.44))
+ box(x,y+.025,z,w-.1,h*.61,d-.1,tint(c,.44),'bark')
  const n=Math.ceil(w/.53),m=Math.ceil(d/.63)
  for(let i=0;i<n;i++)for(let j=0;j<m;j++)clump(x-w/2+(i+.5)*w/n,y+h*.6,z-d/2+(j+.5)*d/m,.99,h*(1.02+rnd()*.33),tint(c,.84+rnd()*.36),2)
  // Outermost clipped sprays soften the silhouette along the kerb.

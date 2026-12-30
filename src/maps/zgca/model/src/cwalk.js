@@ -1,6 +1,6 @@
 import {stairFoot,stairHead} from './teaDeck.js'
-import {bridge,stairs} from './site.js'
-import {section,at,PI,plane,box,slab,label,text,block} from './geometry.js'
+import {bridge,stairs} from './siteCore.js'
+import {section,subpart,at,PI,plane,box,slab,label,text,block} from './geometry.js'
 import {lamp} from './garden.js'
 
 // Crossings and alignment follow the municipal greenway diagram (p. 191)
@@ -66,16 +66,22 @@ function threshold(){
 }
 export function cwalk(){
  section('C · High line')
- link(spine,width,true)
+ subpart('c_skywalk_spine',()=>link(spine,width,true))
 
- for(const {points,w,foot,head,stair} of approaches){
-  link(points,w)
-  if(foot)stairs(foot,head||points.at(-1),stair||w,0,deck,true)
- }
- threshold()
- for(let i=-3;i<4;i++){
-  const x=73.62+i*.7,z=-22+i*5.5
-  lamp(x,z,0,3.14)
-  block(x,z,.21,.2,3.14,0,false)
- }
+ subpart('c_skywalk_branches',()=>{
+  for(const [idx,{points,w,foot,head,stair}] of approaches.entries()){
+   subpart(`c_skywalk_branch_${idx}`,()=>{
+    link(points,w)
+    if(foot)stairs(foot,head||points.at(-1),stair||w,0,deck,true)
+   })
+  }
+ })
+ subpart('c5_skywalk_threshold',threshold)
+ subpart('c_skywalk_lamps',()=>{
+  for(let i=-3;i<4;i++){
+   const x=73.62+i*.7,z=-22+i*5.5
+   lamp(x,z,0,3.14)
+   block(x,z,.21,.2,3.14,0,false)
+  }
+ })
 }

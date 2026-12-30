@@ -65,6 +65,13 @@
 .original-files small{line-height:1.55}
 .file-summary{display:block;padding:7px 9px;border-radius:5px;background:#eef5f3;color:#49635e;font-size:11px!important}
 .file-summary.invalid{background:#fff0e9;color:#a03c29}
+#create input[aria-invalid="true"]{border-color:#b43b20;outline-color:#b43b20}
+@media(max-width:680px){
+  #create input[type=file]{padding:6px;font-size:13px}
+  #create input[type=file]::file-selector-button{min-height:36px;border:0;border-radius:5px;background:#ebf6f2;color:#075e50}
+  #create .file-summary{font-size:13px!important;line-height:1.5}
+  #create #save{min-height:44px}
+}
 #modelHint{line-height:1.55}
 .lifecycle{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:3px;margin:5px 0;padding:0;list-style:none}
 .lifecycle li{position:relative;display:grid;justify-items:center;gap:4px;color:#778885;font-size:10px;text-align:center}
@@ -83,6 +90,58 @@
 .review-note input{height:35px;padding:7px 9px;font-size:12px}
 .placement-control{display:grid;gap:6px}
 .inline-hint{padding:7px 9px;border-radius:5px;background:#eef6fb;color:#365f78;line-height:1.5}
+.calibration-form{gap:11px}
+.aligning #panel:has(.calibration-form){width:min(430px,calc(100% - 24px))}
+.calibration-compare,.calibration-tools,.calibration-values{display:grid;gap:8px;padding:10px;border:1px solid #d6e4e0;border-radius:6px;background:#f7faf9}
+.compare-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.compare-head strong{font-size:12px;color:#526a66}
+.compare-head small{font-size:11px;color:#6c827e}
+.compare-modes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+.compare-modes button{min-height:34px;padding:0 6px;font-size:12px;white-space:nowrap}
+.compare-modes button[aria-pressed="true"]{border-color:var(--accent);background:var(--accent);color:#fff}
+.compare-actions{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.compare-actions .compact{min-height:30px;padding:0 10px;font-size:12px;user-select:none;touch-action:none}
+.compare-guides{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:#4f6864;cursor:pointer;white-space:nowrap}
+.compare-guides input,.calibration-patch label input{width:16px;height:16px;flex:none;margin:0;accent-color:var(--accent)}
+.calibration-values>.numbers{grid-template-columns:repeat(3,minmax(0,1fr))}
+.calibration-values>.numbers label:last-child{grid-column:span 3}
+.calibration-tool-row{display:grid;grid-template-columns:minmax(0,1fr) 88px;gap:8px;align-items:stretch}
+.pose-modes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+.pose-modes button{min-height:36px;padding:0 6px;font-size:12px;white-space:nowrap}
+.pose-modes button[aria-pressed="true"]{border-color:var(--accent);background:var(--accent);color:#fff}
+.calibration-gizmo-hud{position:absolute;right:16px;bottom:16px;z-index:4;width:202px;padding:10px 10px 9px;border-radius:12px;background:rgba(13,30,34,.88);backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.16);box-shadow:0 12px 30px rgba(7,22,26,.34);color:#eef6f5;display:grid;gap:7px;justify-items:center;user-select:none}
+body:not(.aligning) .calibration-gizmo-hud{display:none}
+.cgh-head{width:100%;display:grid;gap:2px;text-align:center}
+.cgh-head strong{font-size:12px;font-weight:700;letter-spacing:.02em;color:#fff}
+.cgh-readout{font-size:11px;color:#8be2d0;min-height:15px;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cgh-compare{width:100%;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+.cgh-compare button{min-height:25px;padding:0 4px;border-radius:6px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.07);color:#d4e7e4;font-size:11px;font-weight:600;white-space:nowrap}
+.cgh-compare button:hover{background:rgba(255,255,255,.15);color:#fff}
+.cgh-compare button[aria-pressed="true"]{border-color:#f59e0b;background:#d97706;color:#fff}
+.calibration-gizmo-hud.is-original .cgh-canvas{opacity:.4}
+.cgh-canvas{width:176px;height:176px;display:block;touch-action:none}
+.cgh-modes{width:100%;display:grid;grid-template-columns:1.25fr 1fr 1fr;gap:4px}
+.cgh-modes button{min-height:26px;padding:0 4px;border-radius:6px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.07);color:#d4e7e4;font-size:11px;font-weight:600;white-space:nowrap}
+.cgh-modes button:hover{background:rgba(255,255,255,.15);color:#fff}
+.cgh-modes button[aria-pressed="true"]{border-color:#18b497;background:#0f8d76;color:#fff}
+.cgh-tip{font-size:10px;color:rgba(218,236,233,.7);text-align:center}
+@media(max-width:720px){
+  .calibration-gizmo-hud{right:10px;bottom:calc(42% + 22px);width:172px;padding:8px}
+  .cgh-canvas{width:148px;height:148px}
+}
+.calibration-tools select{min-width:0;padding:0 8px;border:1px solid #c9ded9;border-radius:7px;background:#fff}
+.calibration-values>strong{font-size:12px;color:#526a66}
+.calibration-surface{display:block;padding:8px 10px;border-left:3px solid #c8d5d2;border-radius:5px;background:#f3f6f5;color:#526a66;font-size:12px;line-height:1.5}
+.calibration-surface[data-tone="ok"]{border-left-color:#138873;background:#edf8f4;color:#155f52}
+.calibration-surface[data-tone="warning"]{border-left-color:#d4971e;background:#fff6df;color:#71500f}
+.calibration-tool-actions{display:grid;grid-template-columns:1.5fr repeat(3,minmax(0,1fr));gap:6px}
+.calibration-tool-actions button{min-height:34px;padding:0 6px;font-size:12px}
+.calibration-cameras,.calibration-patch{display:grid;gap:6px;padding:8px 10px;border:1px solid #d6e4e0;border-radius:6px;background:#f7faf9;font-size:12px}
+.calibration-patch label{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;line-height:1.4;cursor:pointer}
+.recovery-receipt{margin-top:6px;padding:7px 9px;border:1px dashed #c8d7d3;border-radius:6px;font-size:12px;color:#5a6e6b}
+.recovery-receipt summary{cursor:pointer;font-weight:600}
+.recovery-receipt .receipt{display:inline-flex;margin-top:7px;cursor:pointer}
+.patch-summary,.qa-summary{display:block;padding:6px 9px;border-radius:5px;background:#eef5f3;color:#395853;font-size:11px;line-height:1.45}
 button.is-busy{cursor:wait}
 button.is-busy::before{content:"";width:13px;height:13px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:task-spin .7s linear infinite}
 @keyframes task-spin{to{transform:rotate(360deg)}}
@@ -92,7 +151,9 @@ button.is-busy::before{content:"";width:13px;height:13px;border:2px solid curren
   .task-cue{grid-column:2;grid-row:3;justify-self:start;margin-top:2px}
   .task-utility-strip{grid-template-columns:1fr}
   .build-modes button strong{font-size:11px}
+  .calibration-tool-row{grid-template-columns:1fr}
 }
 @media(prefers-reduced-motion:reduce){
   button.is-busy::before{animation-duration:1.8s}
 }
+.task-3d-actions{flex-wrap:wrap;gap:8px;margin:8px 0}.task-3d-actions>button{min-height:38px;display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:0 12px;font-weight:650}#compareLiveBtn.active{background:#fff4e0;border-color:#e0a44c;color:#8a5200}

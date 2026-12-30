@@ -3,6 +3,16 @@ import {MAP_EAST_ANGLE,tdDetailPoint} from './region-plan.js'
 import {lamp,tree} from './garden.js'
 import buildingsData from './detail-buildings.json' with {type:'json'}
 import roadsData from './detail-roads.json' with {type:'json'}
+import prunedData from './surround-pruned.json' with {type:'json'}
+
+const PRUNED_DETAIL_XZ = prunedData.prunedDetailXZ || []
+function isPrunedByAligned(x, z) {
+ for (let i = 0; i < PRUNED_DETAIL_XZ.length; i++) {
+  const b = PRUNED_DETAIL_XZ[i]
+  if (x >= b[0] - 1.5 && x <= b[2] + 1.5 && z >= b[1] - 1.5 && z <= b[3] + 1.5) return true
+ }
+ return false
+}
 
 const schoolOrange='d37249'
 const schoolTrim='c4643f'
@@ -179,10 +189,12 @@ function sportsAndParks(){
  }
 }
 
-function detailBuildings(){
+export function detailBuildings(contains){
  section('Detail district')
  const {styles,rects,polys}=buildingsData
  for(const [cx,cz,w,d,h,deg,sIdx] of rects){
+  if(contains&&!contains(cx,cz))continue
+  if(isPrunedByAligned(cx,cz))continue
   const style=styles[sIdx]||'inst'
   at(cx,cz,deg*PI/180,()=>{
    if(style==='school')drawSchoolRect(w,d,h)
@@ -196,6 +208,10 @@ function detailBuildings(){
  }
  for(const {s,h,p} of polys){
   if(!p||p.length<3)continue
+  if(contains&&!p.every(([x,z])=>contains(x,z)))continue
+  let px=0,pz=0
+  for(const [x,z] of p){px+=x;pz+=z}
+  if(isPrunedByAligned(px/p.length,pz/p.length))continue
   drawPolyBuilding(p,h,styles[s]||'inst')
  }
 }

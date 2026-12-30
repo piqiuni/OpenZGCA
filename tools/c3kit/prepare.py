@@ -12,6 +12,7 @@ args = sys.argv[sys.argv.index("--") + 1:]
 out = Path(args[0]).resolve()
 seed = "--template" in args
 generic = "--asset" in args
+incremental = "--incremental" in args
 out.mkdir(exist_ok=True, parents=True)
 scene = bpy.context.scene
 parts = []
@@ -27,7 +28,8 @@ groups = {
     "Bathroom": ("BathVanity_", "Toilet_", "BathMirror_", "BathTile_"),
     "Furniture": ("Bed_", "Wardrobe_", "Chair"),
 }
-roles = ("Structure", "Movable", "Equipment", "Environment")
+roles = ("Structure", "Movable", "Equipment", "Environment", "Original", "Context", "Added", "Modified", "Removed", "Reference")
+readonly_roles = {"Original", "Context", "Removed", "Reference"}
 environment = {"Environment", "Shell", "Openings"}
 categories = {}
 render_collections = set()
@@ -115,7 +117,8 @@ def capture_material(mat):
                    "TEX_VORONOI", "TEX_BRICK", "MATH", "VECT_MATH", "BUMP", "NORMAL_MAP", "VALTORGB",
                    "MIX", "MIX_RGB", "SEPARATE_COLOR", "COMBINE_COLOR", "SEPARATE_XYZ", "COMBINE_XYZ",
                    "TEX_IMAGE", "VALUE", "RGB", "FRESNEL", "LAYER_WEIGHT", "MIX_SHADER", "BSDF_GLASS",
-                   "BSDF_TRANSPARENT", "EMISSION", "GAMMA", "HUE_SAT", "MAP_RANGE", "BEVEL"}
+                   "BSDF_TRANSPARENT", "BSDF_TRANSLUCENT", "EMISSION", "GAMMA", "HUE_SAT", "MAP_RANGE",
+                   "BEVEL", "VERTEX_COLOR", "ATTRIBUTE"}
         ids = {}
         for node in tree.nodes:
             if node.type not in allowed:
@@ -126,7 +129,8 @@ def capture_material(mat):
                 "data_type", "blend_type", "operation", "use_clamp", "clamp_factor", "clamp_result",
                 "noise_dimensions", "noise_type", "normalize", "wave_type", "bands_direction", "rings_direction",
                 "wave_profile", "voronoi_dimensions", "distance", "feature", "vector_type", "interpolation",
-                "projection", "extension", "space", "mode", "distribution", "mute", "invert") if hasattr(node, p)}
+                "projection", "extension", "space", "mode", "distribution", "mute", "invert",
+                "layer_name", "attribute_name", "attribute_type") if hasattr(node, p)}
             image_key = ramp = None
             if node.type == "TEX_IMAGE":
                 image = node.image
@@ -149,7 +153,7 @@ def capture_material(mat):
             if link.from_node in ids and link.to_node in ids:
                 links.append((ids[link.from_node],list(link.from_node.outputs).index(link.from_socket),
                               ids[link.to_node],list(link.to_node.inputs).index(link.to_socket)))
-    finishes[key] = (tuple(mat.diffuse_color),mat.metallic,mat.roughness,nodes,links)
+    finishes[key] = (tuple(mat.diffuse_color),mat.metallic,mat.roughness,bool(mat.use_backface_culling),nodes,links)
     return key
 
 
@@ -167,6 +171,12 @@ if not seed and any(instance.is_instance and instance.show_self and instance.obj
                     for instance in deps.object_instances):
     raise ValueError("Make instances real or use Realize Instances in a work copy before export")
 
+has_layered_edits = any(
+    c.name in {"Added", "Modified"} and len(c.all_objects) > 0
+    for c in bpy.data.collections
+)
+skip_readonly = incremental or has_layered_edits
+
 for obj in scene.objects:
     if not render_collections.intersection(obj.users_collection):
         continue
@@ -182,6 +192,8 @@ for obj in scene.objects:
             continue
     else:
         group = category(obj)
+        if skip_readonly and group in readonly_roles:
+            continue
         if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_.-]{0,62}", name):
             raise ValueError("Give all objects short, anonymous English names")
     evaluated = obj.evaluated_get(deps)
@@ -194,13 +206,20 @@ for obj in scene.objects:
                      p.use_smooth) for p in mesh.polygons]
         uv = mesh.uv_layers.active
         uvs = [tuple(v.uv) for v in uv.data] if not seed and uv else []
+        vcols = None
+        if not seed and mesh.color_attributes:
+            ca = mesh.color_attributes.active_color or mesh.color_attributes[0]
+            if ca.domain == 'CORNER':
+                vcols = (ca.name, [tuple(ca.data[li].color) for li in range(len(mesh.loops))])
+            elif ca.domain == 'POINT':
+                vcols = (ca.name, [tuple(ca.data[lp.vertex_index].color) for lp in mesh.loops])
         shared = (obj.data.as_pointer(), tuple(keys)) if (
             not seed and obj.type == 'MESH' and not obj.modifiers and not obj.data.shape_keys
         ) else node
-        parts.append((node, shared, coords, polygons, uvs))
+        parts.append((node, shared, coords, polygons, uvs, vcols))
     evaluated.to_mesh_clear()
 
-if not parts or len(parts) > 1500 or sum(len(face)-2 for *_, faces, uv in parts for face, _, _ in faces) > 500000:
+if not parts or len(parts) > 1500 or sum(len(face)-2 for *_, faces, uv, _ in parts for face, _, _ in faces) > 500000:
     raise ValueError("Check the geometry and triangle budget")
 
 # Recreate data blocks from numeric values. No source paths, drivers, scripts or linked libraries.
@@ -222,7 +241,7 @@ def link(obj, group):
 
 def packed_image(key, w, h, space, pixels):
     image = bpy.data.images.new(f"OZ_PUBLIC_{len(images):03d}", width=w, height=h, alpha=True)
-    image.colorspace_settings.name = space
+    image.colorspace_settings.name = space or 'sRGB'
     image.pixels.foreach_set(pixels)
     image.update()
     image.file_format = 'PNG'
@@ -241,8 +260,9 @@ def finish(key):
     mat.use_nodes = True
     tree = mat.node_tree
     if key in finishes:
-        color, metal, rough, nodes, links = finishes[key]
+        color, metal, rough, backface_cull, nodes, links = finishes[key]
         mat.diffuse_color,mat.metallic,mat.roughness = color,metal,rough
+        mat.use_backface_culling = backface_cull
         if nodes:
             tree.nodes.clear()
             built = []
@@ -298,7 +318,7 @@ def finish(key):
 
 objects = {}
 meshes = {}
-for node, shared, coords, polygons, uvs in parts:
+for node, shared, coords, polygons, uvs, vcols in parts:
     group, name, _, _ = transforms[node]
     if shared in meshes:
         objects[node] = bpy.data.objects.new(name, meshes[shared])
@@ -327,6 +347,13 @@ for node, shared, coords, polygons, uvs in parts:
             for i in face.loop_indices:
                 pos = coords[mesh.loops[i].vertex_index]
                 uv.data[i].uv = uvs[i] if uvs else (pos[axes[0]]/1.8,pos[axes[1]]/.85)
+    if vcols:
+        ca_name, loop_rgba = vcols
+        if len(loop_rgba) == len(mesh.loops):
+            dst_ca = mesh.color_attributes.new(name=ca_name or 'Color', type='BYTE_COLOR', domain='CORNER')
+            mesh.color_attributes.active_color = dst_ca
+            flat = np.asarray(loop_rgba, dtype=np.float32).ravel()
+            dst_ca.data.foreach_set('color', flat)
 
 for kind,subtype,props,node,active in rig:
     data = bpy.data.cameras.new("Camera") if kind=='CAMERA' else bpy.data.lights.new("Light", subtype)

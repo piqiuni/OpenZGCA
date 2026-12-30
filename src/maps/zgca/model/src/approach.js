@@ -1,5 +1,5 @@
 import {stairHead,stairAngle} from './teaDeck.js'
-import {at,box,face,plane,pole,poly,slab,span,PI,tau,section,block,label,text} from './geometry.js'
+import {at,box,face,plane,pole,poly,slab,span,PI,tau,section,subpart,block,label,text} from './geometry.js'
 import {lamp,shrub} from './garden.js'
 
 // The internal street turns by the tea house. Endpoints line up with the
@@ -12,7 +12,7 @@ export const roads=[
  [[-87,1.14],[-90,-7],[-92.5,-27],[-94,-47],[-95.4,-72],[-96,-93],[-96,-111],[-95,-124]],
  [[27.3,8.28],[23.6,18],[20.8,29],[15.05,43],[12.5,51.6]]
 ]
-function lane(points,y,width){
+function lane(points,y,width,idPrefix=''){
  let prev=null,s=0
  const normal=(a,b)=>{
   const d=Math.hypot(...[a[0]-b[0],a[1]-b[1]])
@@ -37,14 +37,18 @@ function lane(points,y,width){
    }
    if(points===roads[1]&&i<=8){
     // The kerb follows the arc instead of running into the shop apron.
-    for(const side of [-1,1]){
-     const dist=side*4.06
-     const [x,,z]=prev(dist,0),[u,,v]=edge(dist,0)
-     span([x,z],[u,v],length=>{
-      const n=Math.ceil(length/1.16)
-      for(let j=0;j<n;j++)box((j+.5)*length/n-length/2,.013,0,length/n-.009,.139,.27,j%2?'bcb9b3':'c5c2ba')
-     })
+    const curbs=()=>{
+     for(const side of [-1,1]){
+      const dist=side*4.06
+      const [x,,z]=prev(dist,0),[u,,v]=edge(dist,0)
+      span([x,z],[u,v],length=>{
+       const n=Math.ceil(length/1.16)
+       for(let j=0;j<n;j++)box((j+.5)*length/n-length/2,.013,0,length/n-.009,.139,.27,j%2?'bcb9b3':'c5c2ba')
+      })
+     }
     }
+    if(idPrefix)subpart(`${idPrefix}_curbs`,curbs)
+    else curbs()
    }
    // Retain the spacing of the centre dashes across short curve segments.
    for(let j=Math.floor(s/4)*4+.64;j<s+L;j+=4){
@@ -59,12 +63,12 @@ function lane(points,y,width){
 function stairApron(){
  // Aligned with the stair, leaving both long sides open as footpaths.
  // The shop apron and moving comb plates are separate, higher surfaces.
- at(76.9,23.614,Math.atan2(10.286,40.2),()=>{
+ subpart('c4_stair_apron_paving',()=>at(76.9,23.614,Math.atan2(10.286,40.2),()=>{
   poly([[-27.17,-7.6],[-11.4,-13.95],[-7.34,-16.08],[-5,-18.31],[-3.32,-20.69],
    [-.98,-23.47],[-.98,.97],[8.45,.97],[8.45,10.16],[-27.17,10.16]],
    .029,'dad7d1','pave',0,4.3)
- })
- at(...stairHead,stairAngle,()=>{
+ }))
+ subpart('c4_stair_apron_setts',()=>at(...stairHead,stairAngle,()=>{
   // Granite setts laid in staggered courses at the foot of the stairs.
   const colors=['cac7c1','d2cfc9','d7d4ce','c4c2be','c9c8c4']
   function course(start,end,z,row){
@@ -85,18 +89,20 @@ function stairApron(){
    slab(end-len/2,.039,t*7.26,len,.032,'4e5050')
    for(let j=1;j<len;j+=1.05)slab(end-j,.041,t*7.26,.028,.128,'b1b0aa')
   }
- })
+ }))
  // Grates sit flush with the stone around the existing trees along the lawn.
- for(const [x,z] of [[71,32],[82,34]])at(x,z,Math.atan2(10.286,40.2),()=>{
-  slab(0,.042,0,1.13,1.13,'494641')
-  for(let side of [-1,1]){
-   slab(side*.545,.044,0,.04,1.13,'939089')
-   slab(0,.044,side*.545,1.05,.04,'939089')
-   for(let j=-9;j<=9;j++){
-    let length=Math.abs(j)<=4?.29:.514
-    slab(j*.054,.048,side*(.52-length/2),.029,length,'827f76')
+ subpart('c4_stair_apron_tree_grates',()=>{
+  for(const [x,z] of [[71,32],[82,34]])at(x,z,Math.atan2(10.286,40.2),()=>{
+   slab(0,.042,0,1.13,1.13,'494641')
+   for(let side of [-1,1]){
+    slab(side*.545,.044,0,.04,1.13,'939089')
+    slab(0,.044,side*.545,1.05,.04,'939089')
+    for(let j=-9;j<=9;j++){
+     let length=Math.abs(j)<=4?.29:.514
+     slab(j*.054,.048,side*(.52-length/2),.029,length,'827f76')
+    }
    }
-  }
+  })
  })
 }
 function crossing(x,z,a){
@@ -120,30 +126,41 @@ function trafficCircle(){
 }
 function eastGate(){
  // The two sides of the entrance remain separated by a pedestrian passage.
- at(19.5,32.3,.344,()=>{
-  for(const side of [-1,1]){
-   const x=side*5.23
-   box(x,.026,0,.84,1.14,5.6,'918a81')
-   box(x,1.16,0,.9,.08,5.72,'d9cfbd')
-   box(x,.032,3.02,.83,2.63,.56,'4b4b4c')
-   plane(x,2.28,3.31,.69,.087,'e5ca99','lit')
-   label(x,1.14,3.323,.67,.94,(c,w,h)=>text(c,'C',w/2,h/2,h*.7,'white'),128,184)
-   block(x,0,.92,6.33,2.65,0,false)
-  }
-  for(let i=-3;i<=3;i++){
-   if(i===0)continue
-   pole(i*1.28,.063,2.69,.066,.72,'787c7d',12)
-   pole(i*1.28,.641,2.69,.067,.054,'d9dbd2',12)
-  }
-  for(let i=0;i<2;i++)lamp((i?1:-1)*7.76,4,.08)
- })
+ subpart('east_gate',()=>at(19.5,32.3,.344,()=>{
+  subpart('east_gate_pillars',()=>{
+   for(const side of [-1,1])subpart(side===1?'east_gate_pillar_east':'east_gate_pillar_west',()=>{
+    const x=side*5.23
+    box(x,.026,0,.84,1.14,5.6,'918a81')
+    box(x,1.16,0,.9,.08,5.72,'d9cfbd')
+    box(x,.032,3.02,.83,2.63,.56,'4b4b4c')
+    plane(x,2.28,3.31,.69,.087,'e5ca99','lit')
+    label(x,1.14,3.323,.67,.94,(c,w,h)=>text(c,'C',w/2,h/2,h*.7,'white'),128,184)
+    block(x,0,.92,6.33,2.65,0,false)
+   })
+  })
+  subpart('east_gate_bollards',()=>{
+   let idx=0
+   for(let i=-3;i<=3;i++){
+    if(i===0)continue
+    subpart(`east_gate_bollard_${idx++}`,()=>{
+     pole(i*1.28,.063,2.69,.066,.72,'787c7d',12)
+     pole(i*1.28,.641,2.69,.067,.054,'d9dbd2',12)
+    })
+   }
+  })
+  subpart('east_gate_lamps',()=>{
+   for(let i=0;i<2;i++)lamp((i?1:-1)*7.76,4,.08)
+  })
+ }))
 }
 export function approach(){
  section('C · Streets and forecourt')
- for(const [i,road] of roads.entries())lane(road,[.033,.044,.035,.054][i],i===3?9.4:7.67)
- trafficCircle();eastGate();stairApron()
- crossing(109.03,2.75,.702)
- crossing(90.78,-25.7,.504)
- crossing(-93.1,-35,PI/2)
- crossing(24,17,PI/2+.31)
+ for(const [i,road] of roads.entries())subpart(`approach_road_${i}`,()=>lane(road,[.033,.044,.035,.054][i],i===3?9.4:7.67,`approach_road_${i}`))
+ subpart('east_traffic_circle',trafficCircle)
+ eastGate()
+ subpart('c4_stair_apron',stairApron)
+ subpart('crossing_east_circle',()=>crossing(109.03,2.75,.702))
+ subpart('crossing_east_north',()=>crossing(90.78,-25.7,.504))
+ subpart('crossing_west_lane',()=>crossing(-93.1,-35,PI/2))
+ subpart('crossing_east_gate',()=>crossing(24,17,PI/2+.31))
 }

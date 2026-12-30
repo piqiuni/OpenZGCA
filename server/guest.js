@@ -82,6 +82,9 @@ export function guestHandler(root, dist, { allowLan = process.env.OPENZGCA_ALLOW
     const host = req.headers.host?.toLowerCase()
     const path = req.url.split('?')[0]
     const calibration = /^\/api\/calibration\/(?:open|model|confirm)$/.test(path)
+    const tokenTaskAction = /^\/api\/tasks\/[\w-]+\/(?:submit|evolve|calibration-link)$/.test(path) &&
+      typeof req.headers['x-task-update-token'] === 'string' &&
+      /^[a-f0-9]{64}$/.test(req.headers['x-task-update-token'])
     const local = /^(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/.test(host)
     const fromProxy = req.headers.forwarded || req.headers['x-forwarded-for'] || req.headers['x-forwarded-host'] || req.headers['x-forwarded-proto']
     const remote = req.socket.remoteAddress
@@ -94,8 +97,17 @@ export function guestHandler(root, dist, { allowLan = process.env.OPENZGCA_ALLOW
         if (req.method === 'POST' && req.headers.origin !== `http://${host}`) return deny(res,'请从校准网页提交')
         return api(req, res, () => deny(res,'接口不存在',404))
       }
-      if (!path.startsWith('/api/community/')) return next()
-      if (req.method !== 'GET' && req.headers.origin !== `http://${host}`) return deny(res,'请从本机审核页操作')
+      const transfer = path === '/api/print-transfer' || path.startsWith('/api/print-transfer/')
+      if (!transfer && !path.startsWith('/api/community/')) {
+        // Direct visits to http://127.0.0.1:<port>/ read the same public API as a LAN guest.
+        // Never admin: reviewer privileges stay exclusive to the /api/community/* + Origin route.
+        if ((req.method === 'GET' || req.method === 'HEAD') && path.startsWith('/api/')) {
+          req[lanMode] = true
+          return api(req, res, () => deny(res,'接口不存在',404))
+        }
+        return next()
+      }
+      if (req.method !== 'GET' && !(transfer && req.method === 'HEAD') && req.headers.origin !== `http://${host}`) return deny(res,'请从本机审核页操作')
       req[admin] = true
       req.url = req.url.replace('/api/community/', '/api/')
       return api(req, res, () => deny(res,'接口不存在',404))
@@ -109,12 +121,16 @@ export function guestHandler(root, dist, { allowLan = process.env.OPENZGCA_ALLOW
     res.setHeader('X-Content-Type-Options','nosniff')
     if (!path.startsWith('/api/')) {
       // Only curated copies are public. The original review attachments stay private.
-      const deskTemplate = /^\/templates\/desk-(?:single|row3)\.(?:zip|glb)$/.test(path)
+      const deskTemplate = /^\/templates\/(?:desk-(?:single|row3)|meeting-c8)\.(?:zip|glb)$/.test(path)
       const deskAsset = /^\/desk-assets\/[A-Za-z0-9_-][A-Za-z0-9_.-]*\.(?:glb|json|md)$/.test(path)
       const asset = /^\/assets\/[\w.-]+\.(?:css|js|webp|woff2|svg|png|jpg|jpeg|wasm|glb|wav)$/i.test(path)
       const rootFile = path === '/' || ['/index.html','/mark.svg','/favicon.ico','/dorm/render.webp'].includes(path)
       const templateFile = /^\/templates\/(?:asset-v1|c3-dorm-v1)\.(?:zip|json|txt)$/.test(path)
-      if (!deskTemplate && !deskAsset && !asset && !rootFile && !templateFile &&
+      const walkPeople = /^\/walk-people\/(?:walker|hiker|older)\.glb$/.test(path)
+      const surroundings = /^\/surroundings\/[A-Za-z0-9_-][A-Za-z0-9_.-]*\.glb$/.test(path)
+      const tutorial = path === '/tutorial/co-building-tutorial.mp4' ||
+        /^\/tutorial\/[\w.-]+\.(?:mp4|webm|jpg|png|webp)$/.test(path)
+      if (!deskTemplate && !deskAsset && !asset && !rootFile && !templateFile && !walkPeople && !surroundings && !tutorial &&
           !['/dorm/room.glb','/dorm/c3-public.glb'].includes(path) && !printFiles.includes(path.slice(1))) {
         return deny(res,'文件不存在',404)
       }
@@ -137,7 +153,7 @@ export function guestHandler(root, dist, { allowLan = process.env.OPENZGCA_ALLOW
           {'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'})
         return res.end(JSON.stringify({ok:true}))
       }
-      if (!user.id && !calibration) return deny(res,'请允许本站保存 Cookie，刷新后重试',401)
+      if (!user.id && !calibration && !tokenTaskAction) return deny(res,'请允许本站保存 Cookie，刷新后重试',401)
       if (!account) return await api(req,res,next)
       return deny(res,'请允许本站保存 Cookie，刷新后重试',401)
     } catch (error) {

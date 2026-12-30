@@ -1,5 +1,31 @@
 import * as T from 'three'
-import {at,box,span,face,plane,block,pole,label,text,PI} from './geometry.js'
+import {at,subpart,box,span,face,plane,block,pole,label,text,PI,canvas,mats,viewerLite} from './geometry.js'
+
+export function ensurePlanksMaterial(){
+ if(mats.planks)return mats.planks
+ let state=918273
+ const rand=()=>((state=Math.imul(state,1664525)+1013904223>>>0)/4294967296)
+ const s=viewerLite?.5:1
+ const map=canvas(Math.round(1024*s),Math.round(1024*s),(c,W,H)=>{
+  c.save();if(s!==1)c.scale(s,s)
+  for(let j=0;j<32;j++){
+   const a=Math.floor(114+rand()*17)
+   c.fillStyle='rgb('+a+','+(a-31)+','+(a-38)+')';c.fillRect(0,j*32,1024,32)
+   c.fillStyle='#37262a';c.fillRect(0,j*32,1024,1.8)
+   c.fillStyle='#ffffff3b';c.fillRect(0,j*32+2,1024,1)
+   for(let i=0;i<5;i++) {c.fillStyle='#42221e25';c.fillRect(0,j*32+6+i*5,1024,1)}
+  }
+  c.restore()
+  const im=c.getImageData(0,0,W,H),v=im.data
+  for(let k=0;k<v.length;k+=4){
+   const b=(rand()+rand()+rand()-1.5)*24
+   for(let j=0;j<3;j++)v[k+j]+=b
+  }
+  c.putImageData(im,0,0)
+ },true)
+ map.anisotropy=8
+ return mats.planks=new T.MeshLambertMaterial({map,vertexColors:true,side:T.DoubleSide})
+}
 
 // All three elements share the stair landing as their datum. The outline and
 // clearances are fitted to photographs, not survey measurements.
@@ -68,6 +94,7 @@ function column(x,z){
  block(x,z,.8,.8,bottom,0,false)
 }
 export function teaDeck(){
+ ensurePlanksMaterial()
  const ring=outer.concat(opening),points=p=>p.map(v=>new T.Vector2(...v))
  for(let ids of T.ShapeUtils.triangulateShape(points(outer),[points(opening)])){
   const v=ids.map(i=>ring[i]),uv=v=>v.flatMap(([x,z])=>[x/5,-z/5])
@@ -96,7 +123,7 @@ export function teaDeck(){
  }
  column(6.51,-20.72);column(9.36,3.58);column(28.89,-5.48)
  soffit()
- at(...lift,axis,tower)
+ at(...lift,axis,()=>subpart('c4_glass_lift',tower))
 }
 // Clip every panel joint to the soffit, removing the light well on each
 // row. The old strip of joints stopped abruptly on the shop side.

@@ -25,13 +25,15 @@ OpenZGCA 是一个由个人发起的校园三维共建项目，非学院官方�
 5. 已有投稿可直接用旧回执更新原任务：运行 `python contribute.py update --receipt <旧回执> --approved-version <新版本码> --changes "改动说明"`。工具会先绑定原任务身份再提交新版本，不重新创建工位或资产；第一次绑定后要保留工具目录中的私密身份文件。
 6. 独立家具、设施、工位、建筑或通用部件可在「上传为模板」提交新模板候选。官方 Blender 工具包也提供专用流程：用 `prepare --template-candidate --template-title … --template-category … --template-description …` 完成本机验收，再以 `upload-template --approved-version … --reuse-consent` 单独确认公开复用后投稿。候选不会立即公开，须经审核员确认隐私、来源和授权后才会进入模板列表。
 
+完整的上手流程（三种共建模式、`extract-base` 提取底模、`patch.json` 与 `interaction.json`、`validate`/`verify-views`、网页三维校准和命令速查）见[共建完整教程](docs/co-building-tutorial.md)，站内版在 [#tutorial](https://openzgca.resha.top/#tutorial)。
+
 | 可下载的工具和模板 | 适用场景 |
 | --- | --- |
 | [Blender 工具包](https://openzgca.resha.top/templates/asset-v1.zip) | 用 Blender 和 Python 生成工程、GLB、预览和版本码，支持室内私有投稿 |
 | [单工位](https://openzgca.resha.top/templates/desk-single.zip) · [三联排](https://openzgca.resha.top/templates/desk-row3.zip) | 在 `editable/template.blend` 中独立调整家具、设备与隔板 |
 | [C3 宿舍](https://openzgca.resha.top/templates/c3-dorm-v1.zip) | 编辑脱敏参考户型，未绑定实际房号或楼层 |
 
-想把校园放在桌上，可以打开 [C 区沙盘](https://openzgca.resha.top/#print/zone-c)或 [C3 剖面模型](https://openzgca.resha.top/#print/c3-dorm)，设置成品最长边并下载 STL。切片时按毫米核对尺寸和薄壁，详见 [3D 打印说明](docs/3d-print.md)。
+在 [三维打印中心](https://openzgca.resha.top/#print-hub) 组合学院沙盘、制作宿舍铭牌或载入定制工位，设置最长边并导出 STL 或 3MF。切片时按毫米核对尺寸和薄壁，详见 [3D 打印说明](docs/3d-print.md)。
 
 ## 本地运行
 
@@ -64,6 +66,7 @@ GitHub 的 Download ZIP 提供源码，需要安装依赖。独立运行包已�
 | 你想做的事 | 对应文档 |
 | --- | --- |
 | 添加楼层、登记工位、修正位置 | [分层共建地图](docs/spaces.md) |
+| 试玩 12 种游戏模板，创建校园小游戏 | [Play 游戏开发指南](docs/play-games.md) |
 | 编辑部件、预览和更新模型 | [Blender 制作约定](docs/blender.md) |
 | 保留未知区域、拆分模块、记录对齐锚点 | [局部重建与合并](docs/merging.md) |
 | 调整网页模型、坐标与材质 | [Web 交付约定](docs/web.md) |

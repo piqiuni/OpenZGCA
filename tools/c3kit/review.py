@@ -13,6 +13,8 @@ parser = argparse.ArgumentParser()
 parser.add_argument('output', type=Path)
 parser.add_argument('--asset', action='store_true')
 parser.add_argument('--draft', action='store_true')
+parser.add_argument('--base', type=Path)
+parser.add_argument('--cameras', type=Path)
 args = parser.parse_args(sys.argv[sys.argv.index('--')+1:])
 out = args.output.resolve()
 report = dict(draft=args.draft, views={}, warnings=[], blankViews=[])
@@ -54,6 +56,7 @@ def configure(scene):
     scene.cycles.use_denoising = True
     scene.cycles.use_adaptive_sampling = True
     scene.cycles.max_bounces = 6
+    scene.cycles.transparent_max_bounces = 32
     scene.render.use_persistent_data = True
     scene.render.resolution_percentage = 100
     scene.render.resolution_x, scene.render.resolution_y = (480, 270) if args.draft else (1920, 1080)
@@ -175,18 +178,98 @@ def cutaway(meshes, subjects):
             obj.hide_render = False
 
 
+def enhance_foliage_materials():
+    for mat in bpy.data.materials:
+        if not mat or not mat.node_tree:
+            continue
+        tree = mat.node_tree
+        is_foliage = mat.name.startswith(('Mat_leaf', 'Mat_willow')) or any(
+            n.type == 'TEX_IMAGE' and n.image and n.image.name.startswith(('OZ_PUBLIC_BASE_leaf', 'OZ_PUBLIC_BASE_willow'))
+            for n in tree.nodes
+        )
+        if not is_foliage:
+            continue
+        mat.use_backface_culling = False
+        if any(n.type == 'BSDF_TRANSLUCENT' for n in tree.nodes):
+            continue
+        principled = next((n for n in tree.nodes if n.type == 'BSDF_PRINCIPLED'), None)
+        output = next((n for n in tree.nodes if n.type == 'OUTPUT_MATERIAL' and n.is_active_output), None) or next((n for n in tree.nodes if n.type == 'OUTPUT_MATERIAL'), None)
+        if not principled or not output or not principled.inputs['Alpha'].is_linked:
+            continue
+        alpha_link = principled.inputs['Alpha'].links[0]
+        alpha_socket = alpha_link.from_socket
+        base_color_inp = principled.inputs['Base Color']
+        base_color_socket = base_color_inp.links[0].from_socket if base_color_inp.is_linked else None
+        tree.links.remove(alpha_link)
+        principled.inputs['Alpha'].default_value = 1.0
+        translucent = tree.nodes.new('ShaderNodeBsdfTranslucent')
+        translucent.location = (principled.location.x, principled.location.y - 260)
+        if base_color_socket is not None:
+            tree.links.new(base_color_socket, translucent.inputs['Color'])
+        else:
+            translucent.inputs['Color'].default_value = base_color_inp.default_value
+        mix_leaf = tree.nodes.new('ShaderNodeMixShader')
+        mix_leaf.location = (principled.location.x + 280, principled.location.y)
+        mix_leaf.inputs['Fac'].default_value = 0.24
+        tree.links.new(principled.outputs['BSDF'], mix_leaf.inputs[1])
+        tree.links.new(translucent.outputs['BSDF'], mix_leaf.inputs[2])
+        transparent = tree.nodes.new('ShaderNodeBsdfTransparent')
+        transparent.location = (principled.location.x + 280, principled.location.y - 180)
+        mix_alpha = tree.nodes.new('ShaderNodeMixShader')
+        mix_alpha.location = (principled.location.x + 480, principled.location.y)
+        tree.links.new(alpha_socket, mix_alpha.inputs['Fac'])
+        tree.links.new(transparent.outputs['BSDF'], mix_alpha.inputs[1])
+        tree.links.new(mix_leaf.outputs['Shader'], mix_alpha.inputs[2])
+        tree.links.new(mix_alpha.outputs['Shader'], output.inputs['Surface'])
+
+
 bpy.ops.wm.open_mainfile(filepath=str(out/'model.blend'), load_ui=False, use_scripts=False)
 scene = bpy.context.scene
 configure(scene)
+# Optionally load read-only base scene for review rendering without modifying model.glb.
+if args.base and args.base.is_file():
+    before_objs = set(bpy.data.objects)
+    bpy.ops.import_scene.gltf(filepath=str(args.base.resolve()))
+    bg_col = bpy.data.collections.new('Environment')
+    scene.collection.children.link(bg_col)
+    for o in list(bpy.data.objects):
+        if o not in before_objs:
+            for c in list(o.users_collection):
+                c.objects.unlink(o)
+            bg_col.objects.link(o)
+enhance_foliage_materials()
 meshes = inventory(scene, report)
 subjects = [o for o in meshes if not environment(o)]
 if not subjects:
     report['warnings'].append('All geometry is Environment. No separable subject was found.')
     subjects = meshes
 lights = lighting(scene, subjects)
-report['originalCamera'] = sees_subject(scene, scene.camera, set(subjects))
-if report['originalCamera']:
+# Prefer calibrated OZ_CAM_* cameras from model.blend or cameras.json before falling back to auto framing.
+preferred_cam = scene.camera if (scene.camera and scene.camera.name.startswith('OZ_CAM_')) else None
+if not preferred_cam:
+    oz_cams = sorted([o for o in scene.objects if o.type == 'CAMERA' and o.name.startswith('OZ_CAM_')], key=lambda o: o.name)
+    if oz_cams:
+        preferred_cam = oz_cams[0]
+if not preferred_cam and args.cameras and args.cameras.is_file():
+    cam_doc = json.loads(args.cameras.read_text(encoding='utf-8'))
+    first_view = (cam_doc.get('views') or [None])[0]
+    if first_view:
+        from mathutils import Euler
+        cd = bpy.data.cameras.new(f"OZ_CAM_{first_view['viewId']}")
+        cd.lens = float(first_view.get('focalMm', 26.0))
+        cd.sensor_width = float(first_view.get('sensorWidthMm', 36.0))
+        co = bpy.data.objects.new(cd.name, cd)
+        co.location = Vector(first_view['location'])
+        co.rotation_euler = Euler(first_view['rotationEuler'], 'XYZ')
+        scene.collection.objects.link(co)
+        preferred_cam = co
+report['originalCamera'] = bool(preferred_cam) or sees_subject(scene, scene.camera, set(subjects))
+if preferred_cam:
+    hero = preferred_cam
+    report['cameraSource'] = preferred_cam.name
+elif report['originalCamera']:
     hero = scene.camera
+    report['cameraSource'] = hero.name
 else:
     report['warnings'].append('No usable reference camera. Inspect the automatic perspective framing.')
     hero = camera_for(scene, subjects, (.43, -1, .38))
@@ -225,6 +308,7 @@ bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.gltf(filepath=str(out/'model.glb'))
 scene = bpy.context.scene
 configure(scene)
+enhance_foliage_materials()
 report['glb'] = {}
 meshes = inventory(scene, report['glb'])
 for obj in meshes:

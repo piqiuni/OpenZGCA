@@ -18,6 +18,7 @@
 @media not all and (pointer:fine){.walk-pad{display:none}}
 .walk-motion{right:var(--gap);bottom:calc(var(--gap) + 52px);display:flex;gap:8px}
 #walkControls .walk-motion button{width:46px;height:46px;border-radius:50%}
+#walkControls :is(.walk-motion,[data-start]) small{display:none}
 .walk-actions{right:var(--gap);display:flex}
 .walk-rest{position:absolute;right:var(--gap);top:var(--gap);display:flex;gap:6px}
 #walkControls [data-quick],#walkControls [data-entry]{background:#075f54;color:white}
@@ -56,17 +57,23 @@
 .walk-interact:is(:hover,:focus-visible){outline:2px solid #ffffffb8;outline-offset:2px}
 .walk-look-zone{display:none}
 .walk-interact kbd{display:grid;place-items:center;width:28px;height:28px;border-radius:6px;background:white;color:#0a554c;box-shadow:inset 0 -2px #bfd3cf;font:700 15px/1 system-ui,sans-serif}
+.walk-interact .touch-badge{display:inline-flex;align-items:center;height:26px;padding:0 8px;border-radius:6px;background:white;color:#0a554c;font-size:12px;font-weight:700}
 .walk-interact span{font-size:13px;font-weight:650}
 #walkControls output{bottom:135px;left:50%;transform:translateX(-50%);background:#142c2de8;color:white;padding:10px 15px;border-radius:6px;width:max-content;max-width:88%;font-size:13px}
 @media(max-width:680px){
-  .walk-motion{bottom:calc(var(--gap) + 96px);right:calc(var(--gap) + 49px)}
-  #walkControls .walk-motion button{width:42px;height:42px}
-  #walkControls .walk-actions{display:grid;grid-template-columns:repeat(2,1fr)}
-  #walkControls .walk-actions button{padding:0 8px;gap:4px;min-height:40px}
-  #walkControls .walk-actions [data-start]{position:absolute;bottom:98px;right:0;width:40px}
-  #walkControls output{bottom:212px}
-  #roomModes{max-width:calc(100% - 24px);overflow-x:auto}
-  #roomModes button{padding:8px 6px}
+  #walkControls .walk-rest{top:66px;right:12px}
+  .walk-motion{bottom:var(--gap);right:calc(var(--gap) + 50px)}
+  #walkControls .walk-motion button,#walkControls .walk-actions [data-start]{width:42px;height:42px;border-radius:50%;padding:0;flex-direction:column;gap:0;line-height:1}
+  #walkControls :is(.walk-motion,[data-start]) svg{width:17px;height:17px}
+  #walkControls :is(.walk-motion,[data-start]) small{display:block;font-size:10px;font-weight:600;line-height:1}
+  #walkControls .walk-actions{bottom:var(--gap);right:var(--gap);display:flex}
+  #walkControls .walk-actions [data-device]{display:none}
+  #walkControls .walk-actions [data-start]{position:static}
+  #walkControls output{bottom:170px}
+  #roomModes{max-width:calc(100% - 24px);overflow-x:auto;padding:3px;gap:1px}
+  #roomModes button{padding:7px 8px;font-size:12px}
+  #roomModes #dormBack{flex:none;width:34px;padding:0}
+  #dormBack span{display:none}
 }
 @media(max-width:360px){
   #roomModes button{font-size:11px;padding:8px 4px}

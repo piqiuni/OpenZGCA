@@ -1,4 +1,5 @@
 """Exercise the packaged uploader and lost responses against a disposable loopback queue."""
+import http.cookiejar
 import importlib.util
 import json
 from pathlib import Path
@@ -158,7 +159,9 @@ def check(root, url, original=None):
     if original:
         return
 
-    owner = kit.guest(True)
+    owner = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+    owner.addheaders = [('User-Agent', 'OpenZGCA-Assets/1.0')]
+    owner.open(url+'/api/me', timeout=15).close()
     def post(client,path,body):
         req = urllib.request.Request(url+path,data=json.dumps(body).encode(),
             headers={'Origin':url,'Content-Type':'application/json'})

@@ -1,4 +1,4 @@
-import {at,section,box,plane,pole,span,face,beam,slab,poly,block,outlineBlock,label,text,rnd,tint,pick,PI,tau,path,mats} from './geometry.js'
+import {at,section,subpart,box,plane,pole,span,face,beam,slab,poly,block,outlineBlock,label,text,rnd,tint,pick,PI,tau,path,mats} from './geometry.js'
 import {lite,roofJoints} from './courtDetail.js'
 import {bed,hedge,shrub,tree,shade,lamp,bench} from './garden.js'
 import {c5RoofOutline} from './c5-plan.js'
@@ -241,56 +241,76 @@ function terraceEnd(){
   })
  })
 }
-function roof(w,d,Y,side,outline){
+function roof(w,d,Y,side,outline,idPrefix=''){
+ const build=()=>{
  const west=side<0
  const plan=outline||[[-w/2,-d],[w/2,-d],[w/2,0],[-w/2,0]]
- poly(plan,Y,'fafafa','roof',0,9.6)
- roofJoints(plan,Y,0)
- for(let i=0;i<plan.length;i++){
-  const a=plan[i],b=plan[(i+1)%plan.length],length=Math.hypot(b[0]-a[0],b[1]-a[1])
-  at((a[0]+b[0])/2,(a[1]+b[1])/2,Math.atan2(b[1]-a[1],b[0]-a[0]),()=>{
-   box(0,Y,0,length,.66,.35,'c1bcb1')
-   box(0,Y+.65,0,length,.08,.47,'f1ece7')
-  })
+ const deck=()=>{
+  poly(plan,Y,'fafafa','roof',0,9.6)
+  roofJoints(plan,Y,0)
  }
+ if(idPrefix)subpart(`${idPrefix}_roof_deck`,deck)
+ else deck()
+ const parapet=()=>{
+  for(let i=0;i<plan.length;i++){
+   const a=plan[i],b=plan[(i+1)%plan.length],length=Math.hypot(b[0]-a[0],b[1]-a[1])
+   at((a[0]+b[0])/2,(a[1]+b[1])/2,Math.atan2(b[1]-a[1],b[0]-a[0]),()=>{
+    box(0,Y,0,length,.66,.35,'c1bcb1')
+    box(0,Y+.65,0,length,.08,.47,'f1ece7')
+   })
+  }
+ }
+ if(idPrefix)subpart(`${idPrefix}_roof_parapet`,parapet)
+ else parapet()
  // The long service enclosures are offset on the two roofs. The plant
  // groups are diagrammatic; counts and profiles are not surveyed.
  const dx=west?-3.65:-.69,dz=west?-18.4:-17.03,W=west?30.1:31.46,D=west?8.95:9.1
  at(dx,dz,0,()=>{
-  box(0,Y,0,W,2.24,D,'cfccc5')
-  box(0,Y+2.24,0,W+.28,.19,D+.36,'ece7de')
-  for(let s of [-1,1]){
-   box(0,Y+2.427,s*D*.5,W+.223,.102,.14,'e1ddd4')
-   box(s*W*.5,Y+2.427,0,.14,.102,D-.018,'e1ddd4')
-   box(0,Y+.214,s*(D*.5+.009),W-.9,1.756,.036,'777a77')
-   for(let j=0;j<7;j++)box(0,Y+.285+j*.268,s*(D*.5+.064),W-.66,.072,.121,'b8b9b5')
+  const plant=()=>{
+   box(0,Y,0,W,2.24,D,'cfccc5')
+   box(0,Y+2.24,0,W+.28,.19,D+.36,'ece7de')
+   for(let s of [-1,1]){
+    box(0,Y+2.427,s*D*.5,W+.223,.102,.14,'e1ddd4')
+    box(s*W*.5,Y+2.427,0,.14,.102,D-.018,'e1ddd4')
+    box(0,Y+.214,s*(D*.5+.009),W-.9,1.756,.036,'777a77')
+    for(let j=0;j<7;j++)box(0,Y+.285+j*.268,s*(D*.5+.064),W-.66,.072,.121,'b8b9b5')
+   }
+   const n=west?7:4
+   for(let j=0;j<n;j++){
+    const x=(j-(n-1)*.5)*(W-.74)/n
+    slab(x,Y+2.434,0,(W-.88)/n-.091,D-.57,west?(j%2?'b6bcbb':'bfc4c2'):'e2e0d9')
+    if(!west)continue
+    slab(x,Y+2.442,-.58,(W-.88)/n-.264,.248,'aeb2b0')
+   }
   }
-  const n=west?7:4
-  for(let j=0;j<n;j++){
-   const x=(j-(n-1)*.5)*(W-.74)/n
-   slab(x,Y+2.434,0,(W-.88)/n-.091,D-.57,west?(j%2?'b6bcbb':'bfc4c2'):'e2e0d9')
-   if(!west)continue
-   slab(x,Y+2.442,-.58,(W-.88)/n-.264,.248,'aeb2b0')
+  if(idPrefix)subpart(`${idPrefix}_roof_plant`,plant)
+  else plant()
+  const hvac=()=>{
+   const z=west?D*.5+1.944:-D*.5-1.996
+   const x0=west?1.42:-6.84,units=west?4:5
+   for(let i=0;i<units;i++){
+    const x=x0+i*2.603
+    box(x,Y,z,2.261,.181,2.492,'999b99')
+    box(x,Y+.18,z,2.119,1.452,2.26,'b6bcbd')
+    pole(x,Y+1.632,z,.819,.064,'797d7d',12)
+    pole(x,Y+1.691,z,.715,.021,'4a5356',12)
+    for(let j=0;j<4;j++)at(x,z,j*PI*.25,()=>slab(0,Y+1.72+j*.001,0,1.511,.044,'a3aaaa'))
+    for(let s of [-1,1])box(x,Y+.324,z+s*1.133,1.92,.921,.037,'858e90')
+   }
+   const v=z+Math.sign(z)*1.541
+   for(const gap of [0,.286]){
+    const q=v+gap
+    beam([x0-.69,Y+.916,q],[x0+units*2.603,Y+.916,q],.108,'acb4b6')
+    beam([x0+units*2.603,Y+.916,q],[x0+units*2.603,Y+.917,z>0?D/2:-D/2],.108,'b5bab9')
+   }
+   for(let j=0;j<units;j++)box(x0+2.603*j,Y,v+.139,.163,.911,.56,'919697')
   }
-  const z=west?D*.5+1.944:-D*.5-1.996
-  const x0=west?1.42:-6.84,units=west?4:5
-  for(let i=0;i<units;i++){
-   const x=x0+i*2.603
-   box(x,Y,z,2.261,.181,2.492,'999b99')
-   box(x,Y+.18,z,2.119,1.452,2.26,'b6bcbd')
-   pole(x,Y+1.632,z,.819,.064,'797d7d',12)
-   pole(x,Y+1.691,z,.715,.021,'4a5356',12)
-   for(let j=0;j<4;j++)at(x,z,j*PI*.25,()=>slab(0,Y+1.72+j*.001,0,1.511,.044,'a3aaaa'))
-   for(let s of [-1,1])box(x,Y+.324,z+s*1.133,1.92,.921,.037,'858e90')
-  }
-  const v=z+Math.sign(z)*1.541
-  for(const gap of [0,.286]){
-   const q=v+gap
-   beam([x0-.69,Y+.916,q],[x0+units*2.603,Y+.916,q],.108,'acb4b6')
-   beam([x0+units*2.603,Y+.916,q],[x0+units*2.603,Y+.917,z>0?D/2:-D/2],.108,'b5bab9')
-  }
-  for(let j=0;j<units;j++)box(x0+2.603*j,Y,v+.139,.163,.911,.56,'919697')
+  if(idPrefix)subpart(`${idPrefix}_roof_hvac`,hvac)
+  else hvac()
  })
+ }
+ if(idPrefix)subpart(`${idPrefix}_roof`,build)
+ else build()
 }
 // Each projecting belt stops just beyond the face. Close the remaining
 // outside quadrant once, here at the common corner of its two elevations.
@@ -312,6 +332,7 @@ import {registered} from './registration.js'
 export function c5(){
  for(let s of [1,-1]){
   section(s===1?'C5-1':'C9')
+  subpart(s===1?'c5_building':'c9_building',()=>{
   let w=60,d=34
   at(...registered(s===1?'c5':'c9',[s*12,0]),-ang*s,()=>at(s*w/2,0,0,()=>{
    const outline=s===1?c5RoofOutline.map(([x,z])=>[x-w/2,z]):null
@@ -335,37 +356,48 @@ export function c5(){
     at(0,-d,PI,()=>mainFront(w,-s,true,false,s))
     for(let j of [-1,1])at(j*w/2,-d/2,-j*PI/2,()=>mainFront(d,j,true,true,s))
     cornerReturns(w,d)
-    roof(w,d,18.37,s)
+    roof(w,d,18.37,s,null,s===1?'c5':'c9')
    }
-   if(outline)roof(w,d,18.37,s,outline)
-   if(s<0)terraceEnd()
-   at(-s*w/2,-d*.5,s*PI/2,()=>{
+   if(outline)roof(w,d,18.37,s,outline,s===1?'c5':'c9')
+   if(s<0)subpart('c9_terrace_end',()=>terraceEnd())
+   subpart(s===1?'c5_columns':'c9_columns',()=>at(-s*w/2,-d*.5,s*PI/2,()=>{
     for(let j=0;j<7;j++)box(-12+j*4,0,.31,.51,9,.51,'b88459')
-   })
-   for(let j=0;j<2;j++){
-    let x=s*(1+j*17.3)
-    bed(x,2.27,16.75,3.59)
-    hedge(x,3.78,16.3,.55,.14,.47)
-    for(let i=0;i<4;i++){
-     let X=x-6.22+i*4.06
-     if(i%2===0)shrub(X,2.47,1.8,.16,pick(['8aaf4c','799048']))
-     else tree(X,2.37,4.63+rnd(),.16)
+   }))
+   subpart(s===1?'c5_forecourt_landscape':'c9_forecourt_landscape',()=>{
+    for(let j=0;j<2;j++){
+     let x=s*(1+j*17.3)
+     bed(x,2.27,16.75,3.59)
+     hedge(x,3.78,16.3,.55,.14,.47)
+     for(let i=0;i<4;i++){
+      let X=x-6.22+i*4.06
+      if(i%2===0)shrub(X,2.47,1.8,.16,pick(['8aaf4c','799048']))
+      else tree(X,2.37,4.63+rnd(),.16)
+     }
     }
-   }
-   for(let x of [-20,0,22])lamp(x,4.22,0,3.96)
+    for(let x of [-20,0,22])lamp(x,4.22,0,3.96)
+   })
   }))
- }
- section('C5 · pergola')
- for(let j=0;j<20;j++){
-  let z=.3-j*1.79,w=24+z*Math.tan(ang)*2+.13
-  span([-w/2,z],registered('c5',[w/2,z]),length=>{
-   box(0,18.29,0,length,.71,j===0||j===19?1.6:.52,j%3?'dfc7af':'e5d2ba')
-   if(j===0||j===19)box(0,19,0,length,.112,1.72,'eedece')
   })
  }
- for(let s of [-1,1])at(...registered(s===1?'c5':'c9',[s*12,0]),-s*ang,()=>{
-  box(.03,18.19,-17,1.48,.9,34,'efe4d5')
-  box(0,8.92,-17,1.39,.7,34,'e3d5be')
+ section('C5 · pergola')
+ subpart('c5_c9_pergola',()=>{
+  subpart('c5_c9_pergola_beams',()=>{
+   for(let j=0;j<20;j++){
+    subpart(`c5_c9_pergola_beam_${j}`,()=>{
+     let z=.3-j*1.79,w=24+z*Math.tan(ang)*2+.13
+     span([-w/2,z],registered('c5',[w/2,z]),length=>{
+      box(0,18.29,0,length,.71,j===0||j===19?1.6:.52,j%3?'dfc7af':'e5d2ba')
+      if(j===0||j===19)box(0,19,0,length,.112,1.72,'eedece')
+     })
+    })
+   }
+  })
+  subpart('c5_c9_pergola_side_beams',()=>{
+   for(let s of [-1,1])subpart(s===1?'c5_c9_pergola_side_beam_east':'c5_c9_pergola_side_beam_west',()=>at(...registered(s===1?'c5':'c9',[s*12,0]),-s*ang,()=>{
+    box(.03,18.19,-17,1.48,.9,34,'efe4d5')
+    box(0,8.92,-17,1.39,.7,34,'e3d5be')
+   }))
+  })
  })
 }
 export function companion(x,z,a,w,d,style=0){
@@ -409,6 +441,6 @@ export function companion(x,z,a,w,d,style=0){
     if(j===0)letters(-l*.36,16.84,.94,2.7,1.31,style)
    })
   }
-  roof(w,d,18.35,1)
+  roof(w,d,18.35,1,null,typeof style==='string'&&style?style.toLowerCase():'')
  })
 }

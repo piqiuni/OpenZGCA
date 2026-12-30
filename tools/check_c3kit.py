@@ -15,7 +15,7 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
 KIT = ROOT/'public'/'templates'/'c3-dorm-v1.zip'
-SCRIPTS = ['README.md','contribute.py','prepare.py','reference.py','review.py']
+SCRIPTS = ['README.md','camera_solver.py','contribute.py','prepare.py','project_state.py','reference.py','review.py','spatial_validate.py','verify_views.py']
 ALIGNMENT = ['alignment.mjs','alignment-viewer.js','alignment.html','alignment.css',
              'licenses/gltf-transform.txt','licenses/property-graph.txt','licenses/three.txt','licenses/lucide.txt']
 SCRIPTS = sorted(SCRIPTS + ALIGNMENT)
@@ -63,7 +63,13 @@ def reference_clip(work):
     subprocess.run(command,cwd=work,check=True)
     frames = work/'reference'/'frames'
     assert (frames/'contact.jpg').is_file() and len(list(frames.glob('frame-*.jpg')))==4
+    manifest = json.loads((frames/'evidence-manifest.json').read_text(encoding='utf-8'))
+    assert manifest['decodeMode']=='sequential' and manifest['totalFrames']==30
+    assert len(manifest['frames'])==4 and all('sha256' in f and 'frameIndex' in f for f in manifest['frames'])
     assert subprocess.run(command,cwd=work,capture_output=True).returncode != 0
+    crop_dir = work/'reference'/'crops'
+    subprocess.run([sys.executable,'reference.py','--crop',str(frames/'frame-01.jpg'),'--box','10,10,80,60','--label','gate_sign','--out',str(crop_dir)],cwd=work,check=True)
+    assert (crop_dir/'crop-gate_sign.png').is_file()
     assert original == video.read_bytes()
     return frames/'frame-01.jpg'
 
@@ -89,7 +95,7 @@ def check(work, url):
     assert digest == json.loads(KIT.with_suffix('.json').read_text())['sha256']
     assert digest in KIT.with_suffix('.txt').read_text(encoding='utf-8')
     with zipfile.ZipFile(KIT) as archive:
-        assert sorted(archive.namelist()) == SCRIPTS+['template.blend']
+        assert sorted(archive.namelist()) == sorted(SCRIPTS+['template.blend'])
         archive.extractall(work)
     shutil.copyfile(work/'template.blend', work/'work.blend')
     subprocess.run([sys.executable, 'contribute.py', 'prepare'], cwd=work, check=True)
@@ -145,9 +151,9 @@ def check(work, url):
     assert digest == json.loads(general.with_suffix('.json').read_text())['sha256']
     assert digest in prompt and 'asset-v1.zip' in prompt and 'c3-dorm' not in prompt
     assert all(term in prompt for term in (
-        '横向四列对比拼接图','每两列为一组','左列是建模渲染图',
-        '右列是对应视频抽帧','整体俯视图','两组分别突出互补的关键结构或视角',
-        '独立于拼接图','不能只生成文件而不交付'))
+        '2 图','3 图','实景原帧｜原始底模｜修改后模型',
+        'overview-plan.png','Subagent','qa-report.json',
+        'extract-base','不要要求用户再次绑定'))
     with zipfile.ZipFile(general) as archive:
         assert sorted(archive.namelist()) == SCRIPTS
         archive.extractall(work)

@@ -30,9 +30,9 @@
 ### 从影像还原现场
 
 1. 只处理用户指定且有权使用的素材。在本次目录执行 `python reference.py "reference/现场.mp4"`，查看 `reference/frames/contact.jpg`，从 `frame-*.jpg` 选出清晰主帧和互补视角。下一份素材用 `--out "reference/frames-02"` 指定新目录。缺少可选的 `opencv-python` 和 `numpy` 时，可用已有工具抽帧并手工对比。原件、抽帧和对比图仅作本机参考，展示前遮蔽敏感内容。
-2. 按主帧调整 Blender 活动透视相机的高度、方向、焦距与构图，其他角度用于核对遮挡与间距。工具只负责拼图，机位由建模者校准。按 1 单位 = 1 米、Z 向上建模。通用模型的原点取主体占地中心的地面投影，添加环境后保持不动。记录朝向、已知尺寸和估计项。打印缩尺模型须先还原到实景尺寸。
-3. 按需建立 `Structure`、`Movable`、`Equipment`、`Environment`、`Lighting`、`Cameras` 六类集合。可移动部件各自设置原点与层级，试移并确认邻物保持原位。周边环境保留在投稿中，与主体分开建模，避免相互嵌套或重复。通用房间的墙地面属于主体，工位周围的墙地面属于环境。C3 模板沿用 `Shell` 和 `Openings`，渲染 `subject.png` 时会隐藏外壳和门窗。
-4. 优先复用允许修改和随模型再分发的匹配资产，记录来源、作者、许可和署名条件。逐项核对颜色、木纹方向、织物尺度、金属和玻璃反射、倒角、接缝与接触阴影。检查法线、重复面、悬浮物体与活动 UV。仅将确认可分享且无隐私内容的纹理打包，并将图像数据块名称以 `OZ_PUBLIC_` 开头。复杂程序材质为 GLB 烘焙成 PBR 贴图。完成上文隐私自查后，另存可编辑源文件，将投稿所用 `work.blend` 中的集合和几何节点实例转为真实对象。
+2. 按主帧调整 Blender 活动透视相机的高度、方向、焦距与构图，其他角度用于核对遮挡与间距。工具只负责拼图，机位由建模者校准。按 1 单位 = 1 米、Z 向上建模。**基于线上底模（`base-scene.glb`）的室外修订/纠错保留世界坐标原点 `[0,0,0]`（`coordinateSpace: "world"`）**，不要移回局部原点，并一并上传 `placement.json`（或写入 `asset.json`）记录 `coordinateSpace` 与 `baseVersion`；仅独立新建资产取主体占地中心的地面投影为原点。记录朝向、已知尺寸和估计项。打印缩尺模型须先还原到实景尺寸。
+3. 室外修订统一使用 `Original`、`Context`、`Added`、`Modified`、`Removed`、`Reference` 六集合；独立新建资产按需建立 `Structure`、`Movable`、`Equipment`、`Environment`、`Lighting`、`Cameras` 六类集合。可移动部件各自设置原点与层级，试移并确认邻物保持原位。**使用 `python contribute.py list-ids` 获取真实语义 ID（含组合 ID 如 `c5_roof`、`c5_c9_pergola_beams`、`east_gate_bollards` 等），在 `patch.json` 中用 `targetSemanticId` / `targetSemanticIds` 或 `targetPolygon` 替换/切洞原构件，并在 `blendBounds` 过渡区内主动融合相邻人行道、路缘、坡道、屋面与横梁接缝（标记 `zoneRole: "transition"` 与 `blendedConnections`）。** 周边环境保留在投稿中，与主体分开建模，避免相互嵌套或重复。通用房间的墙地面属于主体，工位周围的墙地面属于环境。C3 模板沿用 `Shell` 和 `Openings`，渲染 `subject.png` 时会隐藏外壳和门窗。
+4. 优先复用允许修改和随模型再分发的匹配资产，记录来源、作者、许可和署名条件。逐项核对颜色、木纹方向、织物尺度、金属和玻璃反射、倒角、接缝与接触阴影。检查法线、重复面、悬浮物体与活动 UV。仅将确认可分享且无隐私内容的纹理打包，并将图像数据块名称以 `OZ_PUBLIC_` 开头。修订场景从 `extract-base` 获取的底模已内嵌 `OZ_PUBLIC_BASE_*` 贴图（树叶 `leaf` 512×512 镂空、垂柳 `willow`、草地、沥青、铺装、屋面、树影、钢丝网栏、扶梯踏板、标牌图集及旗帜）与精确顶点色/`1-v` glTF UV；新增行道树/绿篱/灌木与过渡路面可直接复用 `Mat_leaf`、`Mat_pave`、`Mat_road`、`Mat_lawn`（`prepare.py` 保留 `VERTEX_COLOR`/`ATTRIBUTE`/`BSDF_TRANSLUCENT` 与 `color_attributes`，Cycles 核验自动开启 `transparent_max_bounces = 32` 与叶片背面透光），但**严禁把 `Original`/`Context` 中整片原始树木打包进 `Added`/`Modified` 回传**（`spatial_validate.py` 会直接阻断）。复杂程序材质为 GLB 烘焙成 PBR 贴图。完成上文隐私自查后，另存可编辑源文件，将投稿所用 `work.blend` 中的集合和几何节点实例转为真实对象。
 
 以标准工位为例，先做单工位，桌子、椅子、活动柜、显示器和电脑分别建模，清除桌面与地面杂物。再复用成一排三个可分别移动的单元，共享隔板只建一次。两份模板另存本机并分别渲染给用户看。提交的 `work.blend` 只保留现场有依据的工位与可拆分环境，推测出的排布留在本机模板中。
 

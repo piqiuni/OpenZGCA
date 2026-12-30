@@ -2,13 +2,13 @@
 
 适用于工位、家具、房间、走廊、建筑及其他设施。使用 Python 3.10+ 和 Blender 5.2。工具包只含说明及脚本。工位先按 https://openzgca.resha.top/templates/asset-v1.txt 核验并复用单工位或三联排模板，其他对象优先编辑匹配的授权模板副本。
 
-1. 在本次共建子目录生成 `work.blend`。以主体占地中心的地面投影为原点，增加环境时保持原点不动。已有工程先备份，再修订。只读取用户指定的授权素材，缺少时停下等待。
+1. 在本次共建子目录生成 `work.blend`。**基于线上底模（`base-scene.glb`）的室外修订/纠错必须保持底模世界坐标原点 `[0,0,0]`**（`coordinateSpace: "world"`），并在 `blendBounds` 内一并融合相邻人行道、路缘、坡道、屋顶与横梁接口；底模已内嵌 `OZ_PUBLIC_BASE_*` 官方贴图（`leaf`/`willow` 镂空树叶、`lawn`/`road`/`pave`/`roof` 地表、`shade` 树影、`pickets`/`comb`/`decalAtlas*`/旗帜等），新增或优化的行道树、绿篱、灌木可直接复用 `Mat_leaf` + `Color` 顶点色，但**严禁将 `Original`/`Context` 的整片原始树木打包进 `Added`/`Modified` 上传**。仅独立新建且无底模参考的资产以主体占地中心的地面投影为原点。已有工程先备份，再修订。只读取用户指定的授权素材，缺少时停下等待。
 2. 对标准工位，保留桌子、可单独移动的椅子和活动柜，桌面仅保留显示器和电脑。清除杂物。只制作本次需要的排布。投稿的 `work.blend` 只含现场有依据的单元和可拆分的周边环境。
-3. 试渲染前创建 UTF-8 的 `asset.json`，例如 `{"kind":"工位","spaceId":"","reference":"","note":""}`。`kind` 必填，可取工位、宿舍、房间、家具、走廊、建筑、设施或其他。`spaceId` 为已确认的空间 ID，`reference` 为已有工位编号，`note` 为位置描述。未知值留空。用户确认后，校园坐标可写入 `point`（`[x,z]`，单位米），朝向写入 `yaw`（度）。
-4. 试渲染、修正并正式导出。展示实景对比和各视角成品，附模型链接、大小、原片清单、位置、编号、估计项、差异及 `output/review.json` 版本码。仅在用户看过此版并回复“同意上传 <本次版本码>”后，执行一次 `python contribute.py upload --approved-version 版本码`，使用实际版本码。修改后须重新生成、展示并确认。
-5. 网页授权投稿自动关联。妥善保管 `output/receipt-*.json`，不要转发回执，也不要在上传结果不明时自动重传。
+3. 试渲染前创建 UTF-8 的 `asset.json`，例如 `{"kind":"工位","spaceId":"","reference":"","note":""}`；基于室外底模时增加 `"scope":"exterior","coordinateSpace":"world","baseVersion":"...","sourceEdit":true` 并可另写 `placement.json`（含 `anchor`/`translation`/`rotation`/`scale`/`autoGround`）。用 `python contribute.py list-ids` 查询官方语义 ID（含组合 ID 如 `c5_roof`、`c5_c9_pergola_beams`、`east_gate_bollards` 与 `connectionZones`），并在 `patch.json` 用 `targetSemanticId` / `targetSemanticIds` 或连续地面 `targetPolygon` 替换原构件，标记过渡连接区 `zoneRole: "transition"` 与 `blendedConnections`。`kind` 必填，可取工位、宿舍、房间、家具、走廊、建筑、设施或其他。`spaceId` 为已确认的空间 ID，`reference` 为已有工位编号，`note` 为位置描述。未知值留空。
+4. 试渲染、校验（`validate --asset --patch --placement`、`verify-views --patch --base-manifest`）并正式导出。展示实景对比和各视角成品，附模型链接、大小、原片清单、坐标空间、替换语义 ID、融合连接区、编号、估计项、差异及 `output/review.json` 版本码。仅在用户看过此版并回复“同意上传 <本次版本码>”后，执行一次 `python contribute.py upload --approved-version 版本码`，使用实际版本码。修改后须重新生成、展示并确认。
+5. 网页认领时已确定任务与身份关联，自动沿用且不再要求用户重复绑定或导入回执。妥善保管 `output/receipt-*.json`（自动关联含 `updateToken` 供后续免绑定更新），不要转发回执，也不要在上传结果不明时自动重传。
 
-更新历史资产时使用 `update --receipt 旧回执.json --approved-version 新版本码 --changes "改动说明"`。工具会绑定原任务并提交新版本，不重新分配工位或资产 ID。
+更新历史资产或修订待校准/待审核版本时使用 `update --receipt 旧回执.json --approved-version 新版本码 --changes "改动说明"`。工具会直接凭回执中的 `updateToken` 提交新版本（支持 `calibrate`、`review`、`done` 状态），不重新分配工位或资产 ID。
 
 ## 独立公共模板候选
 

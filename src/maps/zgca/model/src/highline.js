@@ -1,4 +1,4 @@
-import {teaCut,clearCourt,onSite,lift} from './teaDeck.js'
+import {teaCut,clearCourt,onSite,lift,ensurePlanksMaterial} from './teaDeck.js'
 import {isTeaStair,teaStair} from './teaStair.js'
 import {floorY,inBasement} from './courtPlan.js'
 import {isGardenStair,atRearDoor,grandStair} from './grandStair.js'
@@ -7,13 +7,12 @@ import {roads} from './approach.js'
 import * as T from 'three'
 import { cLinks,dLinks,stops,mallSpans,deck as level } from './sky-plan.js'
 import { label,text } from './geometry.js'
-import {at,box,beam,plane,face,block,path,section,canvas,mats,obstacles,span} from './geometry.js'
+import {at,box,beam,plane,face,block,path,section,canvas,mats,obstacles,span,viewerLite} from './geometry.js'
 // Survey control points from the site modules. Assemble the entire trunk
 // before sweeping the deck, so crossing a district boundary has no seam.
-const edges=[]
-export const promenade=[],flights=[]
-export const collectDeck=(a,b,w,y,track)=>edges.push({a,b,w,y,track})
-export const collectFlight=(a,b,w,y,h)=>flights.push({a,b,w,y,h})
+import {edges,flights} from './skywaySections.js'
+export {flights,collectDeck,collectFlight} from './skywaySections.js'
+export const promenade=[]
 const dist=(a,b)=>Math.hypot(b[0]-a[0],b[1]-a[1])
 const lerp=(a,b,f)=>[a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f]
 const unit=(a,b)=>[(b[0]-a[0])/dist(a,b),(b[1]-a[1])/dist(a,b)]
@@ -122,10 +121,12 @@ export function deckView(f){
  return [p,b]
 }
 function customMaterials(){
+ ensurePlanksMaterial()
  let state=31825
  const rand=()=>((state=Math.imul(state,1664525)+1013904223>>>0)/4294967296)
- const texture=(w,h,fn)=>canvas(w,h,(c,W,H)=>{
-  fn(c,W,H)
+ const s=viewerLite?.5:1
+ const texture=(w,h,fn)=>canvas(Math.round(w*s),Math.round(h*s),(c,W,H)=>{
+  c.save();if(s!==1)c.scale(s,s);fn(c,w,h);c.restore()
   const im=c.getImageData(0,0,W,H),v=im.data
   for(let k=0;k<v.length;k+=4){
    const b=(rand()+rand()+rand()-1.5)*24
@@ -137,26 +138,20 @@ function customMaterials(){
   c.fillStyle='#e18b46';c.fillRect(0,0,w,h)
   for(let i of [0,251,502]){c.fillStyle='#fff9e5';c.fillRect(0,i,w,10)}
  })
- const boards=texture(1024,1024,(c,w,h)=>{
-  for(let j=0;j<32;j++){
-   const a=Math.floor(114+rand()*17)
-   c.fillStyle='rgb('+a+','+(a-31)+','+(a-38)+')';c.fillRect(0,j*32,1024,32)
-   c.fillStyle='#37262a';c.fillRect(0,j*32,1024,1.8)
-   c.fillStyle='#ffffff3b';c.fillRect(0,j*32+2,1024,1)
-   for(let i=0;i<5;i++){c.fillStyle='#42221e25';c.fillRect(0,j*32+6+i*5,w,1)}
-  }
- })
  // One repeating steel screen per pair of uprights. Subpixel coverage
  // comes from mipmaps instead of sub-centimetre overlapping triangles.
- const pickets=canvas(1024,512,(c,w,h)=>{
+ const pickets=canvas(Math.round(1024*s),Math.round(512*s),(c)=>{
+  c.save();if(s!==1)c.scale(s,s)
   for(let k=0;k<9;k++){
    const m=57+1024/9*k
    c.lineWidth=10;c.strokeStyle='#a35d35';c.lineCap='round';c.beginPath()
    c.moveTo(m-47,0);c.lineTo(m-21,479);c.bezierCurveTo(m-19,509,m+19,509,m+21,479);c.lineTo(m+47,0);c.stroke()
    c.translate(-3,0);c.lineWidth=2.5;c.strokeStyle='#e4a675';c.stroke();c.translate(3,0)
   }
+  c.restore()
  },true)
- for(const [id,map] of Object.entries({rubber:track,planks:boards,pickets})){
+ for(const [id,map] of Object.entries({rubber:track,pickets})){
+  if(mats[id])continue
   const grate=id==='pickets'
   map.anisotropy=8
   const material=new T.MeshLambertMaterial({map,vertexColors:true,side:T.DoubleSide,alphaTest:grate?.005:0})
@@ -331,6 +326,26 @@ function parapet(line,s,y){
   }
  }
 }
+const PIER_CELL=16
+let pierObsGrid=null,pierObsIndexed=0
+function ensurePierGrid(){
+ if(!pierObsGrid||obstacles.length<pierObsIndexed){
+  pierObsGrid=new Map();pierObsIndexed=0
+ }
+ while(pierObsIndexed<obstacles.length){
+  const b=obstacles[pierObsIndexed++]
+  if(!(b.base<1&&b.top>2))continue
+  const r=Math.hypot(b.w+.83,b.d+.83)
+  const x0=Math.floor((b.x-r)/PIER_CELL),x1=Math.floor((b.x+r)/PIER_CELL)
+  const z0=Math.floor((b.z-r)/PIER_CELL),z1=Math.floor((b.z+r)/PIER_CELL)
+  for(let ix=x0;ix<=x1;ix++)for(let iz=z0;iz<=z1;iz++){
+   const k=ix*4096+iz
+   let cell=pierObsGrid.get(k)
+   if(!cell)pierObsGrid.set(k,cell=[])
+   cell.push(b)
+  }
+ }
+}
 function pierAllowed(p){
  const [x,z]=p
  // Allow for the 2.8 m sidewalk and the half-diagonal of the pier footing.
@@ -348,8 +363,10 @@ function pierAllowed(p){
    if(dist(p,lerp(a,b,t))<(i===3?5.6:4.75))return false
   }
  }
- for(let b of obstacles)if(b.base<1&&b.top>2){
-  const X=x-b.x,Z=z-b.z
+ ensurePierGrid()
+ const cell=pierObsGrid.get(Math.floor(x/PIER_CELL)*4096+Math.floor(z/PIER_CELL))
+ if(cell)for(let i=0;i<cell.length;i++){
+  const b=cell[i],X=x-b.x,Z=z-b.z
   if(Math.abs(X*b.c+Z*b.s)<b.w+.83&&Math.abs(Z*b.c-X*b.s)<b.d+.83)return false
  }
  return true

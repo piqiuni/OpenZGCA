@@ -2,7 +2,7 @@ import { bindCampus } from './campus.js'
 import { A, B, local } from './model/c2/build.js'
 import * as light from './model/src/light.js'
 import * as geometry from './model/src/geometry.js'
-import * as site from './model/src/site.js'
+import * as site from './model/src/siteCore.js'
 import * as context from './model/src/contextCore.js'
 import * as indirect from './model/src/indirect.js'
 import * as marks from './model/src/marks.js'
@@ -10,6 +10,7 @@ import * as garden from './model/src/garden.js'
 import * as grandStair from './model/src/grandStair.js'
 import * as walking from './model/src/walking.js'
 import * as viewerGeometry from './model/src/viewerGeometry.js'
+import * as whiteMassing from './model/src/whiteMassing.js'
 
 const createCampus = bindCampus({
   light,
@@ -22,6 +23,7 @@ const createCampus = bindCampus({
   grandStair,
   walking,
   viewerGeometry,
+  whiteMassing,
 })
 
 function inC2({ x, z, y }) {
@@ -53,6 +55,7 @@ export async function createScene(map, progress) {
         seminar()
         geometry.finish({ merge: true, lite: light.lite })
         viewerGeometry.prepareViewer(geometry.model, light.renderer?.getContext())
+        terrain.onGeometryUpdated?.()
         seminarInstalled = true
         terrain.redraw?.()
       })
@@ -111,7 +114,7 @@ export async function createScene(map, progress) {
   terrain.indoors = inC2
   terrain.walkIn = (place) => place.id === 'c2' || place.id?.startsWith('c2-')
   terrain.preparePlace = async (place) => {
-    if (place?.id && place.id !== 'home') await terrain.ensureFullDistrict?.()
+    if (place?.id && place.id !== 'home' && (!place.directWalk || ['shop','mall'].includes(place.id))) await terrain.ensureFullDistrict?.()
     if (place?.id === 'c2' || place?.id?.startsWith('c2-')) await ensureC2()
   }
   return terrain

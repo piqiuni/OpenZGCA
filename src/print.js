@@ -1,7 +1,6 @@
 import * as T from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { STLExporter } from 'three/addons/exporters/STLExporter.js'
-import { STLLoader } from 'three/addons/loaders/STLLoader.js'
 import { printCatalog } from '../server/print-catalog.js'
 import { dispose, loadContribution } from './view/explorer.js'
 import { apiUrl } from './api.js'
@@ -26,7 +25,9 @@ export function printableTask(task) {
 
 function addTask(task) {
   const key = `task-${task.id}`
-  if (!tasks.has(key)) select.add(new Option(`共建 · ${task.title}`, key))
+  const placeholder = Array.from(select.options).find(o => o.value === key)
+  if (placeholder) placeholder.text = `共建 · ${task.title}`
+  else select.add(new Option(`共建 · ${task.title}`, key))
   tasks.set(key, task)
   return key
 }
@@ -56,13 +57,10 @@ export async function openPrint(item) {
     const printable = Array.isArray(data) ? data.filter(printableTask) : []
     printable.forEach(addTask)
     if (requestedTaskKey && select.value === requestedTaskKey) {
-      select.value = tasks.has(requestedTaskKey) ? requestedTaskKey : 'zone-c'
       load()
     }
   } catch {
-    /* Built-in prints work independently of the task service. */
     if (requestedTaskKey && token === session && select.value === requestedTaskKey) {
-      select.value = 'zone-c'
       load()
     }
   }
@@ -145,7 +143,17 @@ async function load() {
   $('printStatus').textContent = '正在准备模型…'
   $('printNote').textContent = ''
   try {
-    const geometry = task ? await contribution(task) : await new STLLoader().loadAsync(`/print/${id}.stl`)
+    if (!task) {
+      if (Object.hasOwn(printCatalog,id)) {
+        dialog.close()
+        location.hash = `#print-hub/${id}`
+      } else {
+        select.selectedOptions[0].text = '共建模型不可用'
+        $('printStatus').textContent = '无法读取该公开模型，请重新选择。'
+      }
+      return
+    }
+    const geometry = await contribution(task)
     if (version !== token) return geometry.dispose()
     geometry.computeBoundingBox()
     const box = geometry.boundingBox
@@ -157,9 +165,7 @@ async function load() {
     geometry.translate(-box.min.x, -box.min.y, -box.min.z)
     source = {id, geometry, dims, length:Math.max(...dims)}
     $('printStatus').textContent = ''
-    $('printNote').textContent = task ? '共建模型 · 未检查封闭性、壁厚和悬空部件，请先在切片软件中检查。' :
-      id === 'c3-dorm' ? '公开模板 · 一体式剖面，家具已加厚。请在切片时检查悬挑支撑。' :
-      '缩尺外景 · 含底座，立面已简化。原作 liwenyu2002，校园适配 Campus Games。'
+    $('printNote').textContent = '共建模型 · 未检查封闭性、壁厚和悬空部件，请先在切片软件中检查。'
     measure()
     try {
       preview = renderPreview(source)
@@ -208,7 +214,7 @@ function renderPreview({geometry,dims,length,id}) {
     controls.minZoom = .5
     controls.maxZoom = 8
     controls.enablePan = false
-    material = new T.MeshStandardMaterial({color:0x92cdbf,roughness:.8,flatShading:true,side:T.DoubleSide})
+    material = new T.MeshStandardMaterial({color:0xffffff,roughness:.8,flatShading:true,side:T.DoubleSide})
     const mesh = new T.Mesh(geometry,material)
     mesh.rotation.x = -Math.PI/2
     mesh.scale.setScalar(1/length)

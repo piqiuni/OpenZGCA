@@ -1,6 +1,6 @@
-import {at,box,outlineBlock,poly,section,span,slab,pole,batches,face} from './geometry.js'
+import {at,box,outlineBlock,poly,section,span,slab,pole,batches,flatTris} from './geometry.js'
 import {regionFeatures} from './region-plan.js'
-import terrain from './registered-ground.json' with {type:'json'}
+import {loadGroundCore} from './ground-core.js'
 
 const customNorth=new Set(['palace-north','north-a','north-b','north-c','north-east'])
 
@@ -40,11 +40,8 @@ export function regionModel(raw=false){
  if(raw)return
  // Replace source ribbons after generating the kerbs and markings.
  for(const [key,b] of batches)if(b.k==='road'&&!key.startsWith('Detail roads')&&!key.startsWith('Palace roads')&&!key.startsWith('Outer roads'))batches.delete(key)
- for(const [kind,color,y,points] of terrain){
+ for(const [kind,color,y,points] of loadGroundCore()){
   section('Region · '+kind)
-  for(let i=0;i<points.length;i+=6){
-   const tri=[i,i+2,i+4].map(j=>[points[j],y,points[j+1]])
-   face(tri,color,kind==='road'?'road':'solid',tri.flatMap(([x,,z])=>[x/7,-z/7]),[0,1,0])
-  }
+  flatTris(points,y,color,kind==='road'?'road':'solid',7)
  }
 }

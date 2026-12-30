@@ -27,6 +27,7 @@ export function requestRenderer() {
     reversedDepthBuffer: reversed,
     logarithmicDepthBuffer: !reversed,
   })
+  renderer.debug.checkShaderErrors = Boolean(import.meta.env?.DEV)
   renderer.shadowMap.enabled = true
   renderer.shadowMap.autoUpdate = false
   renderer.shadowMap.type = T.PCFSoftShadowMap

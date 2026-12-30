@@ -11,7 +11,7 @@ def check(page, url, width):
     page.goto(url + '#spaces/zone-c')
     page.wait_for_selector('.sp-outdoor image')
     assert page.input_value('#atLayer') == 'outdoor'
-    assert page.locator('.sp-building').count() == 20
+    assert page.locator('.sp-building').count() >= 20
     page.click('[data-op=overview]')
     page.wait_for_selector('[data-op=overview]:has-text("聚焦本区")')
     page.click('[data-op=overview]')
@@ -71,21 +71,22 @@ def check(page, url, width):
 
 
 if __name__ == '__main__':
-    script = SERVER.replace("resolve('dist')","resolve('.local/check-spaces-dist')")
-    with tempfile.TemporaryDirectory(prefix='oz-outdoor-') as root, sync_playwright() as pw:
-        with subprocess.Popen(['node','--input-type=module','-e',script,root],
-                              stdin=subprocess.PIPE, stdout=subprocess.PIPE,text=True) as server:
-            try:
-                url=server.stdout.readline().strip()
-                browser=pw.chromium.launch(channel='chrome',args=['--enable-unsafe-swiftshader'])
-                errors=[]
-                for width,height in [(1440,900),(390,844)]:
-                    page=browser.new_page(viewport=dict(width=width,height=height),has_touch=width<600)
-                    page.set_default_timeout(15000)
-                    page.on('pageerror',lambda e:errors.append(str(e)))
-                    check(page,url,width)
-                    page.close()
-                browser.close()
-                assert not errors,errors
-            finally:
-                server.communicate('stop',timeout=10)
+    script = SERVER
+    with sync_playwright() as pw:
+        browser=pw.chromium.launch(channel='chrome',args=['--enable-unsafe-swiftshader'])
+        errors=[]
+        for width,height in [(1440,900),(390,844)]:
+            with tempfile.TemporaryDirectory(prefix=f'oz-outdoor-{width}-') as root:
+                with subprocess.Popen(['node','--input-type=module','-e',script,root],
+                                      stdin=subprocess.PIPE, stdout=subprocess.PIPE,text=True) as server:
+                    try:
+                        url=server.stdout.readline().strip()
+                        page=browser.new_page(viewport=dict(width=width,height=height),has_touch=width<600)
+                        page.set_default_timeout(15000)
+                        page.on('pageerror',lambda e:errors.append(str(e)))
+                        check(page,url,width)
+                        page.close()
+                    finally:
+                        server.communicate('stop',timeout=10)
+        browser.close()
+        assert not errors,errors

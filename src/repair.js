@@ -1,5 +1,3 @@
-import * as T from 'three'
-import {loadLayout,dispose} from './view/explorer.js'
 import {apiUrl} from './api.js'
 
 export const width=4
@@ -85,7 +83,11 @@ export function repairText(r,claim,guide) {
 
 // Clip triangles at the four cell edges so crossing walls do not leak past the selection.
 export async function downloadRegion(r,name) {
-  const {GLTFExporter}=await import('three/addons/exporters/GLTFExporter.js')
+  const [T,{loadLayout,dispose},{GLTFExporter}]=await Promise.all([
+    import('three'),
+    import('./view/explorer.js'),
+    import('three/addons/exporters/GLTFExporter.js'),
+  ])
   const group=await loadLayout(apiUrl(r.url))
   const [x,z]=limits(r),vertices=[]
   const geometry=new T.BufferGeometry(), material=new T.MeshStandardMaterial({side:T.DoubleSide})

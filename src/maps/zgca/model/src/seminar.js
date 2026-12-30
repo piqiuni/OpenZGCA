@@ -238,7 +238,7 @@ function workstation(x,z){
   })
  })
 }
-function meeting(){
+export function meeting({laptops=true}={}){
  W(0,.734,-15.27,1.966,.085,5.023,'f5dec1')
  B(0,.047,-15.27,.445,.688,4.312,'dcc1a0')
  B(0,.82,-15.27,.119,.012,4.383,'a79888')
@@ -247,7 +247,7 @@ function meeting(){
  for(let i=0;i<4;i++)for(let s of [-1,1]){
   const z=-17.09+i*1.21
   seat(s*1.35,z,-s*PI/2,true)
-  if((i+s+2)%3!==0)at(s*.612,z,-s*PI/2,()=>{
+  if(laptops&&(i+s+2)%3!==0)at(s*.612,z,-s*PI/2,()=>{
    B(0,.82,0,.36,.022,.247,'a5a9af')
    B(0,.842,-.108,.357,.228,.018,black)
    plane(0,.85,-.097,.326,.209,'385976',room)

@@ -90,8 +90,8 @@ try {
     build: { outDir: join(stage, 'dist'), emptyOutDir: false, copyPublicDir: false, sourcemap: false },
   })
   // Include the approved reusable desk templates, but exclude private room models by default.
-  const publicAssets = ['mark.svg', 'dorm/render.webp', ...printFiles,
-    ...['desk-single','desk-row3'].flatMap(name => ['zip','glb'].map(ext => `templates/${name}.${ext}`)),
+  const publicAssets = ['mark.svg', 'dorm/render.webp', 'dorm/c3-public.glb', ...printFiles,
+    ...['desk-single','desk-row3','meeting-c8'].flatMap(name => ['zip','glb'].map(ext => `templates/${name}.${ext}`)),
     ...['asset-v1','c3-dorm-v1'].flatMap(name => ['zip','json','txt'].map(ext => `templates/${name}.${ext}`))]
   if (process.env.OPENZGCA_INCLUDE_INDOOR === '1') publicAssets.push('dorm/room.glb')
   for (const path of publicAssets) {

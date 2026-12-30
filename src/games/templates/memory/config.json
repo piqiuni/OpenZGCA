@@ -1,0 +1,6 @@
+{
+  "title": "翻开校园一角",
+  "seconds": 90,
+  "ids": ["gate", "plaza", "bridge", "court", "tea", "atrium"],
+  "revealMs": 800
+}

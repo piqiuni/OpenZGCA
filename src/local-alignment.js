@@ -13,7 +13,9 @@ import './local-alignment.css'
 const round = n => Math.round(n*1000)/1000
 const fields = [
   ['x','X (m)',-1100,1500,.01],['z','Z (m)',-700,800,.01],
-  ['y','Y · 相对高度 (m)',-500,500,.01],['yaw','朝向 (°)',-180,180,.1],['scale','缩放',.001,1000,.01],
+  ['y','Y · 相对高度 (m)',-500,500,.01],
+  ['pitch','旋转 X (°)',-180,180,.1],['yaw','朝向 Y (°)',-180,180,.1],['roll','旋转 Z (°)',-180,180,.1],
+  ['scale','缩放',.001,1000,.01],
 ]
 const fieldBounds = Object.fromEntries(fields.map(([key,,min,max])=>[key,{min,max}]))
 const clampField = (key,value)=>Math.min(fieldBounds[key].max,Math.max(fieldBounds[key].min,value))
@@ -184,8 +186,7 @@ export async function openLocalAlignment(dialog,context={}) {
       setTool(true)
       if (mode==='translate' && top) cameraMode(false)
       gizmo.setMode(mode)
-      gizmo.showX=gizmo.showZ=mode==='translate'
-      gizmo.showY=true
+      gizmo.showX=gizmo.showY=gizmo.showZ=true
       gizmo.attach(active.group)
     }
     redraw()
@@ -202,8 +203,12 @@ export async function openLocalAlignment(dialog,context={}) {
   gizmo.addEventListener('change',draw)
   gizmo.addEventListener('objectChange',()=>{
     const g=active.group
-    if (axisMode==='rotate') active.pose.yaw=round(clampField('yaw',wrapYaw(T.MathUtils.radToDeg(2*Math.atan2(g.quaternion.y,g.quaternion.w)))))
-    else for(const k of ['x','y','z']) active.pose[k]=round(clampField(k,g.position[k]))
+    if (axisMode==='rotate') {
+      const euler=new T.Euler().setFromQuaternion(g.quaternion,'XYZ')
+      active.pose.pitch=round(clampField('pitch',wrapYaw(T.MathUtils.radToDeg(euler.x))))
+      active.pose.yaw=round(clampField('yaw',wrapYaw(T.MathUtils.radToDeg(euler.y))))
+      active.pose.roll=round(clampField('roll',wrapYaw(T.MathUtils.radToDeg(euler.z))))
+    } else for(const k of ['x','y','z']) active.pose[k]=round(clampField(k,g.position[k]))
     sync()
   })
   canvas.addEventListener('pointerleave',()=>{
@@ -213,7 +218,20 @@ export async function openLocalAlignment(dialog,context={}) {
     }
   })
   button('ground').onclick=()=>{
-    active.pose.y=round(clampField('y',-active.surface*active.pose.scale))
+    if (active.group && ((active.pose.pitch || 0) !== 0 || (active.pose.roll || 0) !== 0)) {
+      active.group.rotation.set(
+        T.MathUtils.degToRad(active.pose.pitch || 0),
+        T.MathUtils.degToRad(active.pose.yaw || 0),
+        T.MathUtils.degToRad(active.pose.roll || 0),
+        'XYZ',
+      )
+      active.group.scale.setScalar(active.pose.scale)
+      active.group.updateMatrixWorld(true)
+      const box=new T.Box3().setFromObject(active.group)
+      if (Number.isFinite(box.min.y)) active.pose.y=round(clampField('y',active.pose.y - box.min.y))
+    } else {
+      active.pose.y=round(clampField('y',-active.surface*active.pose.scale))
+    }
     sync()
     editor?.commit()
     commitAlignHistory()
@@ -295,15 +313,20 @@ export async function openLocalAlignment(dialog,context={}) {
     fit()
   }
   function locationOf(entry) {
-    const {x,y,z,yaw,scale}=entry.pose
-    return {spaceId:floor.value,point:[x,z],yaw,height:y,scale}
+    const {x,y,z,pitch=0,yaw,roll=0,scale}=entry.pose
+    return {spaceId:floor.value,point:[x,z],pitch,yaw,roll,height:y,scale}
   }
   const valid = entry=>!scope || contains(scope.polygon,locationOf(entry).point)
   function sync(editing) {
-    const {x,y,z,yaw,scale}=active.pose
+    const {x,y,z,pitch=0,yaw,roll=0,scale}=active.pose
     if (active.group) {
       active.group.position.set(x,y,z)
-      active.group.rotation.y=T.MathUtils.degToRad(yaw)
+      active.group.rotation.set(
+        T.MathUtils.degToRad(pitch),
+        T.MathUtils.degToRad(yaw),
+        T.MathUtils.degToRad(roll),
+        'XYZ',
+      )
       active.group.scale.setScalar(scale)
       if (!layout) outline.box.setFromObject(active.group)
     }
@@ -323,7 +346,7 @@ export async function openLocalAlignment(dialog,context={}) {
       feedback.textContent=`${label}超出楼层轮廓，请调整位置`
     } else feedback.textContent=''
     button('copy').disabled=!valid(active)
-    button('apply').disabled=!invalid || !scope || (single && (!active.group || pending || Math.abs(y)>30 || scale<.01 || scale>100))
+    button('apply').disabled=Boolean(invalid) || !scope || (single && (!active.group || pending || Math.abs(y)>30 || scale<.01 || scale>100))
     for (const key of ['axis','turn','ground']) button(key).disabled=!active.group
     button('coords').disabled=Boolean(invalid)
     button('merge').disabled=!entries.length || pending || button('coords').disabled
@@ -365,7 +388,7 @@ export async function openLocalAlignment(dialog,context={}) {
   const cursor = {}
   function resetCursor(point,yaw=0) {
     const [x,z]=point || scope?.center || [controls.target.x,controls.target.z]
-    cursor.start={x:round(x),z:round(z),y:0,yaw:yaw||0,scale:1}
+    cursor.start={x:round(x),z:round(z),y:0,pitch:0,yaw:yaw||0,roll:0,scale:1}
     cursor.pose={...cursor.start}
     choose(cursor)
   }
@@ -404,7 +427,12 @@ export async function openLocalAlignment(dialog,context={}) {
       entry.pose={...pose}
       if (entry.group) {
         entry.group.position.set(entry.pose.x,entry.pose.y,entry.pose.z)
-        entry.group.rotation.y=T.MathUtils.degToRad(entry.pose.yaw)
+        entry.group.rotation.set(
+          T.MathUtils.degToRad(entry.pose.pitch || 0),
+          T.MathUtils.degToRad(entry.pose.yaw || 0),
+          T.MathUtils.degToRad(entry.pose.roll || 0),
+          'XYZ',
+        )
         entry.group.scale.setScalar(entry.pose.scale)
       }
     }
@@ -771,8 +799,17 @@ export async function openLocalAlignment(dialog,context={}) {
         const [raw,...locked]=await Promise.all([context.readModel(),...refs.map(t=>loadLayout(t.modelUrl))])
         const group=draft?raw:await parseContribution(raw)
         if (closed) {for (const g of [group,...locked]) dispose(g);return}
+        const initRot = context.initialTransform?.rotation || [0, context.yaw ?? 0, 0]
+        const initTrans = context.initialTransform?.translation
         const surface=floorSurface(group), scale=context.initialTransform?.scale ?? draft?.transform?.scale ?? 1
-        const start={...cursor.pose,scale,y:clampField('y',context.initialTransform?.lift ?? round(-surface*scale))}
+        const start={
+          ...cursor.pose,
+          scale,
+          pitch: initRot[0] || 0,
+          yaw: initRot[1] ?? cursor.pose.yaw,
+          roll: initRot[2] || 0,
+          y:clampField('y',(Array.isArray(initTrans) ? initTrans[1] : context.initialTransform?.lift) ?? round(-surface*scale)),
+        }
         const entry={group,name:context.title,start,surface,pose:{...start}}
         const fits=[]
         for(const [i,g] of locked.entries()){

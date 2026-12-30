@@ -7,7 +7,7 @@ import cv2
 from playwright.sync_api import sync_playwright
 from check_tasks import SERVER
 
-script = SERVER.replace("resolve('dist')","resolve('.local/check-spaces-dist')")
+script = SERVER
 with tempfile.TemporaryDirectory(prefix='oz-gallery-') as root, sync_playwright() as pw:
     with subprocess.Popen(['node','--input-type=module','-e',script,root],
                           stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True) as server:

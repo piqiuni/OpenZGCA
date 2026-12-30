@@ -18,9 +18,9 @@ try {
  graphics=extension?gl.getParameter(extension.UNMASKED_RENDERER_WEBGL):(gl?.getParameter(gl.RENDERER)||'')
 } catch { /* Renderer names are optional diagnostics. */ }
 const softwareRenderer=/swiftshader|llvmpipe|software/i.test(graphics)
-const lowPower=(navigator.hardwareConcurrency||8)<=4 || (navigator.deviceMemory||8)<=2
-const highQuality=new URLSearchParams(location.search).get('quality')==='high'
-export const lite=small || softwareRenderer || lowPower || !highQuality
+const lowPower=(navigator.hardwareConcurrency||8)<=2 || (navigator.deviceMemory||8)<=2
+const quality=new URLSearchParams(location.search).get('quality')
+export const lite=quality==='low' || (quality!=='high' && (small || softwareRenderer || lowPower))
 export const cam=new T.PerspectiveCamera(56,1,.105,1900),scene=new T.Scene()
 scene.add(model)
 scene.background=new T.Color(0xcfdeea)
@@ -28,8 +28,10 @@ scene.background=new T.Color(0xcfdeea)
 const sun=new T.DirectionalLight(0xfff1d8,2.25),amb=new T.HemisphereLight(0xe0efff,0xf4decb,1.78)
 sun.castShadow=!lite
 sun.target.position.set(0,0,-39);scene.add(amb,sun,sun.target)
-Object.assign(sun.shadow.camera,{left:-130,right:130,top:130,bottom:-130,near:10,far:590})
-sun.shadow.camera.updateProjectionMatrix()
+if(!lite){
+ Object.assign(sun.shadow.camera,{left:-130,right:130,top:130,bottom:-130,near:10,far:590})
+ sun.shadow.camera.updateProjectionMatrix()
+}
 const detailSize=Math.min((renderer?.capabilities.maxTextureSize ?? 0),small?1536:3072)
 // Three initializes this state at first draw, after LightShadow has copied
 // the projection matrix for the first cascade. Set it before that copy.
@@ -74,7 +76,8 @@ export function region(camera){
 }
 scene.fog=new T.FogExp2(0xd0dfeb,.00186)
 const uniform=val=>({value:val})
-const shared={sunVec:uniform(new V()),high:uniform(new T.Color()),low:uniform(new T.Color()),warm:uniform(new T.Color()),evening:uniform(0),autumn:uniform(0),snow:uniform(0)}
+const shared={sunVec:uniform(new V()),high:uniform(new T.Color()),low:uniform(new T.Color()),warm:uniform(new T.Color()),evening:uniform(0),autumn:uniform(0),snow:uniform(0),lightingMix:uniform(1),hasReflection:uniform(0)}
+export const walkSun = { light:sun, direction:shared.sunVec.value }
 const cloudMap=new T.Texture()
 const regionColorMap=(()=>{
  const fallback=typeof document==='undefined'?null:(()=>{
@@ -137,33 +140,47 @@ const sky=new T.Mesh(new T.SphereGeometry(1500,lite?24:48,lite?12:24),new T.Shad
  }`
 }))
 sky.frustumCulled=false;sky.renderOrder=-5;scene.add(sky)
+const stoneBase={pave:'#888a8b',road:'#666573',lawn:'#819055',roof:'#94938f'}
+function paintStone(mode,c,w,h){
+ c.fillStyle=stoneBase[mode];c.fillRect(0,0,w,h)
+ const photo=decoded[mode]
+ if(photo)c.drawImage(photo,0,0,w,h)
+ if(mode==='pave'||mode==='roof')for(let y=0;y<16;y++)for(let x=0;x<=(mode==='roof'?16:8);x++){
+  let g=(mode==='roof'?149:pick([197,201,204,205,211,215,217,193,192]))+Math.floor(rnd()*6)
+  c.fillStyle='rgb('+g+','+(g+1)+','+(g+3)+')'
+  let sz=mode==='roof'?64:128,X=sz*x-(y%2)*sz*.5
+  c.fillRect(X+1,y*64+1,sz-1,63);c.fillStyle='#ffffff45';c.fillRect(X+1,y*64+1,sz-2,1)
+ }
+ let im=c.getImageData(0,0,w,h),a=im.data
+ const grain={pave:23,lawn:photo?21:64,road:photo?8:37,roof:16}[mode]
+ for(let j=0;j<a.length;j+=4){
+  const b=(rnd()+rnd()-1)*grain
+  if(photo&&mode==='lawn'){
+   const dry=a[j]-a[j+1]-14
+   a[j]+=16+.47*dry+b;a[j+1]+=47-.67*dry+b;a[j+2]+=27+b
+  }else if(photo&&mode==='road'){
+   a[j]+=b+8;a[j+1]+=b+5;a[j+2]+=b+6
+  }else{a[j]+=b;a[j+1]+=b;a[j+2]+=b}
+ }
+ c.putImageData(im,0,0)
+ if(mode==='lawn'){
+  const blades=['#d3d65999','#ffffaaa0','#455b3990','#204b4680']
+  for(let b=0;b<4;b++){
+   c.fillStyle=blades[b]
+   for(let i=0;i<8750;i++){c.fillRect(rnd()*1024,rnd()*1024,1.4,5)}
+  }
+ }
+}
+function paintStoneCanvas(mode){
+ const im=document.createElement('canvas');im.width=im.height=1024
+ paintStone(mode,im.getContext('2d',{willReadFrequently:true}),1024,1024)
+ return im
+}
 function stone(mode){
- return canvas(1024,1024,(c,w,h)=>{
-  c.fillStyle={pave:'#888a8b',road:'#666573',lawn:'#819055',roof:'#94938f'}[mode];c.fillRect(0,0,w,h)
-  const photo=decoded[mode]
-  if(photo)c.drawImage(photo,0,0,w,h)
-  if(mode==='pave'||mode==='roof')for(let y=0;y<16;y++)for(let x=0;x<=(mode==='roof'?16:8);x++){
-   let g=(mode==='roof'?149:pick([197,201,204,205,211,215,217,193,192]))+Math.floor(rnd()*6)
-   c.fillStyle='rgb('+g+','+(g+1)+','+(g+3)+')'
-   let sz=mode==='roof'?64:128,X=sz*x-(y%2)*sz*.5
-   c.fillRect(X+1,y*64+1,sz-1,63);c.fillStyle='#ffffff45';c.fillRect(X+1,y*64+1,sz-2,1)
-  }
-  let im=c.getImageData(0,0,w,h),a=im.data
-  const grain={pave:23,lawn:photo?21:64,road:photo?8:37,roof:16}[mode]
-  for(let j=0;j<a.length;j+=4){
-   const b=(rnd()+rnd()-1)*grain
-   if(photo&&mode==='lawn'){
-    const dry=a[j]-a[j+1]-14
-    a[j]+=16+.47*dry+b;a[j+1]+=47-.67*dry+b;a[j+2]+=27+b
-   }else if(photo&&mode==='road'){
-    a[j]+=b+8;a[j+1]+=b+5;a[j+2]+=b+6
-   }else{a[j]+=b;a[j+1]+=b;a[j+2]+=b}
-  }
-  c.putImageData(im,0,0)
-  if(mode==='lawn')for(let i=0;i<35000;i++){
-   c.fillStyle=pick(['#d3d65999','#ffffaaa0','#455b3990','#204b4680']);c.fillRect(rnd()*1024,rnd()*1024,1.4,5)
-  }
- },true)
+ return canvas(1024,1024,(c,w,h)=>paintStone(mode,c,w,h),true)
+}
+function placeholderStone(mode){
+ return canvas(1,1,c=>{c.fillStyle=stoneBase[mode];c.fillRect(0,0,1,1)},true)
 }
 function probe(x,y,z,resolution){
  const cube=new T.WebGLCubeRenderTarget(small?128:resolution,{generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter})
@@ -183,38 +200,39 @@ function ensureProbes(){
  probes.boulevard.value=probeD.renderTarget.texture
 }
 let mallPending=true,probeMall,mallCapturing=false
+let reflectionsActive=null,reflectionsDirty=false,reflectionsCallbacks=[]
 // The guided routes always pass the glazed plaza. Prepare reflections
 // during setup so the six cubemap passes don't interrupt the crossing.
 export function preparePlaza(){
  if(lite)return
  ensureProbes()
- if(mallPending&&broadMap)return captureMall()
+ if(mallPending&&broadMap&&!reflectionsActive)return captureMall()
 }
 async function captureMall(){
  if(lite)return
  ensureProbes()
- if(mallCapturing||!mallPending||!broadMap)return
+ if(mallCapturing||!mallPending||!broadMap||reflectionsActive)return
  mallCapturing=true
  // Reuse the cached distant illumination while capturing the plaza.
  // Only visitors to the north side need this fourth cubemap.
- const shadow=sun.shadow,local=shadow.map,matrix=shadow.matrix.clone()
- const dirty=renderer.shadowMap.needsUpdate,density=scene.fog.density
- let hidden=[]
  try{
   probeMall??=probe(489,10,117,384)
-  hidden=model.children.filter(m=>m.visible&&(['glass','rail','shade'].includes(m.userData.kind)||/^D[1-9 ]/.test(m.userData.group)))
-  for(const m of hidden)m.visible=false
-  shadow.map=broadMap;shadow.mapSize.setScalar(broadSize);shadow.matrix.copy(coverage.broadMatrix.value)
-  renderer.shadowMap.needsUpdate=false;scene.fog.density=horizonFog
-  await updateProbe(probeMall)
+  await updateProbe(probeMall,()=>{
+   const shadow=sun.shadow,local=shadow.map,localSize=shadow.mapSize.x,matrix=shadow.matrix.clone()
+   const dirty=renderer.shadowMap.needsUpdate,density=scene.fog.density
+   const hidden=model.children.filter(m=>m.visible&&(['glass','rail','shade'].includes(m.userData.kind)||/^D[1-9 ]/.test(m.userData.group)))
+   for(const m of hidden)m.visible=false
+   shadow.map=broadMap;shadow.mapSize.setScalar(broadSize);shadow.matrix.copy(coverage.broadMatrix.value)
+   renderer.shadowMap.needsUpdate=false;scene.fog.density=horizonFog
+   return ()=>{
+    shadow.map=local;shadow.mapSize.setScalar(localSize);shadow.matrix.copy(matrix)
+    renderer.shadowMap.needsUpdate=dirty;scene.fog.density=density
+    for(const m of hidden)m.visible=true
+   }
+  })
   probes.plaza.value=probeMall.renderTarget.texture
   mallPending=false
  }finally{
-  if(sun.shadow.map){
-   shadow.map=local;shadow.mapSize.setScalar(detailSize);shadow.matrix.copy(matrix)
-  }
-  renderer.shadowMap.needsUpdate=dirty;scene.fog.density=density
-  for(const m of hidden)m.visible=true
   mallCapturing=false
  }
 }
@@ -227,34 +245,50 @@ const coverage={broadShadow:uniform(null),broadMatrix:uniform(new T.Matrix4()),d
 const shadows=T.ShaderChunk.lights_fragment_begin.replace('getShadow( directionalShadowMap','campusShadow( directionalShadowMap')
 const SDF_SIZE=128,SDF_MIN_X=-3200,SDF_SPAN_X=6200,SDF_MIN_Z=-2600,SDF_SPAN_Z=6200
 function createBoundarySdf(){
- const data=new Uint8Array(SDF_SIZE*SDF_SIZE*4)
- for(let j=0;j<SDF_SIZE;j++){
-  const z=SDF_MIN_Z+(j+.5)/SDF_SIZE*SDF_SPAN_Z
-  for(let i=0;i<SDF_SIZE;i++){
-   const x=SDF_MIN_X+(i+.5)/SDF_SIZE*SDF_SPAN_X
-   let inside=false,best=Infinity
-   for(let a=0,b=worldBoundary.length-1;a<worldBoundary.length;b=a++){
-    const [ax,az]=worldBoundary[b],[bx,bz]=worldBoundary[a],dx=bx-ax,dz=bz-az
-    if((az>z)!==(bz>z)&&x<(dx*(z-az))/(dz||1)+ax)inside=!inside
-    const t=Math.max(0,Math.min(1,((x-ax)*dx+(z-az)*dz)/(dx*dx+dz*dz||1)))
-    const d=Math.hypot(x-ax-t*dx,z-az-t*dz)
-    if(d<best)best=d
+ const sdfSize=lite?64:SDF_SIZE
+ const data=new Uint8Array(sdfSize*sdfSize*4)
+ const n=worldBoundary.length
+ const edges=new Array(n)
+ for(let a=0,b=n-1;a<n;b=a++){
+  const [ax,az]=worldBoundary[b],[bx,bz]=worldBoundary[a],dx=bx-ax,dz=bz-az
+  edges[a]={ax,az,dx,dz,invLenSq:1/(dx*dx+dz*dz||1)}
+ }
+ for(let j=0;j<sdfSize;j++){
+  const z=SDF_MIN_Z+(j+.5)/sdfSize*SDF_SPAN_Z
+  for(let i=0;i<sdfSize;i++){
+   const x=SDF_MIN_X+(i+.5)/sdfSize*SDF_SPAN_X
+   let inside=false,bestSq=Infinity
+   for(let k=0;k<n;k++){
+    const e=edges[k],ax=e.ax,az=e.az,dx=e.dx,dz=e.dz
+    if((az>z)!==((az+dz)>z)&&x<(dx*(z-az))/(dz||1)+ax)inside=!inside
+    let t=((x-ax)*dx+(z-az)*dz)*e.invLenSq
+    t=t<0?0:t>1?1:t
+    const ex=x-ax-t*dx,ez=z-az-t*dz
+    const dSq=ex*ex+ez*ez
+    if(dSq<bestSq)bestSq=dSq
    }
-   const sd=inside?-best:best
+   const sd=inside?-Math.sqrt(bestSq):Math.sqrt(bestSq)
    const v=Math.round(T.MathUtils.clamp((sd+600)/1700,0,1)*255)
-   const idx=(j*SDF_SIZE+i)*4
+   const idx=(j*sdfSize+i)*4
    data[idx]=v;data[idx+1]=v;data[idx+2]=v;data[idx+3]=255
   }
  }
- const tex=new T.DataTexture(data,SDF_SIZE,SDF_SIZE,T.RGBAFormat)
+ const tex=new T.DataTexture(data,sdfSize,sdfSize,T.RGBAFormat)
  tex.minFilter=tex.magFilter=T.LinearFilter
  tex.wrapS=tex.wrapT=T.ClampToEdgeWrapping
  tex.flipY=false
  tex.needsUpdate=true
  return tex
 }
-const boundarySdf=createBoundarySdf()
-const mistUniforms={boundarySdf:uniform(boundarySdf)}
+let boundarySdf=null
+const mistUniforms={boundarySdf:uniform(null)}
+function ensureBoundarySdf(){
+ if(!boundarySdf){
+  boundarySdf=createBoundarySdf()
+  mistUniforms.boundarySdf.value=boundarySdf
+ }
+ return boundarySdf
+}
 const mistHeader=`
 uniform sampler2D boundarySdf;
 float mHash(vec2 p){vec3 p3=fract(p.xyx*.1031);p3+=dot(p3,p3.yzx+33.33);return fract((p3.x+p3.y)*p3.z);}
@@ -302,6 +336,7 @@ const outerPatchColor=`
 }
 `
 const mistKinds=new Set(['lawn','solid','road','roof','outerGround','outerContext','regionGround'])
+const liteMistKinds=new Set([...mistKinds,'pave','line','paint','lit','signStone','poolWater'])
 const fog=T.ShaderChunk.fog_fragment.replace('gl_FragColor.rgb = mix(',`
  float bMist=computeBoundaryMist(wp);
  fogFactor=max(fogFactor,bMist);
@@ -337,15 +372,15 @@ function material(kind,options={},shader='',before=''){
   const simple={...options}
   if (kind==='glass') Object.assign(simple,{transparent:true,opacity:.3,depthWrite:false})
   const mat=mats[kind]=new T.MeshLambertMaterial({vertexColors:true,...simple})
-  if (mistKinds.has(kind)) attachMist(mat,kind)
+  if (liteMistKinds.has(kind)) attachMist(mat,kind)
   return mat
  }
  let mat=mats[kind]=new T.MeshLambertMaterial({vertexColors:true,...options})
- mat.customProgramCacheKey=()=>kind
+ mat.customProgramCacheKey=()=>!shader&&!before&&kind!=='leaf'?'campus-base':kind
  mat.onBeforeCompile=s=>{
   Object.assign(s.uniforms,probes,coverage,mistUniforms)
   s.vertexShader='varying vec3 wp;varying vec2 tex;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n wp=(modelMatrix*vec4(position,1.0)).xyz;tex=uv;')
-  s.fragmentShader=`varying vec3 wp;varying vec2 tex;uniform vec3 sunVec,high,low,warm; uniform float evening,autumn,snow;
+  s.fragmentShader=`varying vec3 wp;varying vec2 tex;uniform vec3 sunVec,high,low,warm; uniform float evening,autumn,snow,lightingMix,hasReflection;
   uniform sampler2D courtLight;
   uniform samplerCube exterior,garden,boulevard,plaza;`+mistHeader+`
   float hash(vec2 p){vec3 p3=fract(p.xyx*.1031);p3+=dot(p3,p3.yzx+33.33);return fract((p3.x+p3.y)*p3.z);}
@@ -370,7 +405,8 @@ function material(kind,options={},shader='',before=''){
  }
  return mat
 }
-export function materials(leaves){
+export function materials(leaves,prebaked=null,deferStone=false){
+ ensureBoundarySdf()
  material('solid',{},`
  vec3 wn=inverseTransformDirection(normal,viewMatrix);
  vec3 ray=normalize(wp-cameraPosition);
@@ -389,10 +425,12 @@ export function materials(leaves){
  outgoingLight*=mix(vec3(1.),vec3(.82,.81,.78),brushed);
  outgoingLight+=reflectedLight.directDiffuse*brushed*(glint*.52+.17*sin(wp.y*.55));
  float rim=pow(max(dot(reflect(normalize(wp-cameraPosition),wn),sunVec),0.),24.);
- outgoingLight+=reflectedLight.directDiffuse*rim*(.3+brushed*.8);
+ outgoingLight+=reflectedLight.directDiffuse*rim*(.3+brushed*.8)*lightingMix;
  float railLight=exp(-abs(wp.y-8.74)*3.)*step(abs(wp.x),74.)*step(-42.,wp.z)*step(wp.z,2.);
+ vec3 preIndirect=outgoingLight;
  ${indirect}
- outgoingLight+=evening*railLight*vec3(.68,.34,.087);
+ outgoingLight=mix(preIndirect,outgoingLight,lightingMix);
+ outgoingLight+=evening*railLight*vec3(.68,.34,.087)*lightingMix;
  `,`diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.9,.96,1.),snow*step(-.05,wp.y)*smoothstep(.62,.97,inverseTransformDirection(normalize(vNormal),viewMatrix).y)*.86);`)
  // The six lanes share one plane. Project the strip lights into it in
  // pool-local metres and break up their reflections with short waves.
@@ -415,7 +453,7 @@ export function materials(leaves){
  vec3 water=vec3(.016,.238,.316)*(.91+.09*a+.18*focus-.13*grout);
  vec3 above=mix(vec3(.116,.173,.205),vec3(.30,.302,.286),wall);
  above+=vec3(2.2,2.09,1.87)*wall*lamp;
- outgoingLight=mix(water,above,fresnel);
+ outgoingLight=mix(water,above,fresnel*lightingMix);
  `)
  material('signStone',{},indirect+'outgoingLight+=diffuseColor.rgb*(.09+evening*.39);')
  material('paint')
@@ -434,6 +472,9 @@ export function materials(leaves){
  else if(wp.x<-131.)refl=textureCube(boulevard,rd).rgb;
  else if(wp.z<-28.)refl=textureCube(garden,rd).rgb;
  else refl=textureCube(exterior,rd).rgb;
+ vec3 skyRefl=mix(low,high,1.-exp(-max(0.,rd.y)*4.8));
+ if(rd.y<0.)skyRefl=mix(low*.65,vec3(.28,.34,.36),clamp(-rd.y*2.5,0.,1.));
+ refl=mix(skyRefl,refl,hasReflection);
  float level=(wp.y+.18)/4.38+.17*i.y;
  float y=fract(level);
  float blind=band(level,.84-a*.21,.16+a*.21)*step(.37,a);
@@ -451,10 +492,11 @@ export function materials(leaves){
  room+=vec3(.85,.57,.27)*light*evening*(.35+.52*y);
  float strip=band(level,.773,.034)*step(.3,a);
  room+=strip*vec3(.07,.08,.084);
- vec3 mirror=refl*vec3(.72,.89,.98)*(.325+f*f*.49+.075*a);
- outgoingLight=outgoingLight*.142+mirror+room*(1.-f*.72)*(.73+evening*.75);
- outgoingLight+=warm*pow(max(dot(r,sunVec),0.),360.)*1.3;
+ vec3 mirror=refl*vec3(.72,.89,.98)*(.325+f*f*.49+.075*a)*lightingMix;
+ outgoingLight=mix(diffuseColor.rgb*.55,outgoingLight*.142+mirror+room*(1.-f*.72)*(.73+evening*.75),lightingMix);
+ outgoingLight+=warm*pow(max(dot(r,sunVec),0.),360.)*1.3*lightingMix;
  `)
+ mats.bark=mats.solid
  material('far',{},`
  float a=hash(floor(wp.xz*.26)+floor(wp.y*.31)*31.);
  float w=band((wp.x+wp.z)*.31,.21,.79)*band(wp.y*.306,.3,.6);
@@ -501,26 +543,138 @@ export function materials(leaves){
   pave:indirect+`float fine=grainAA(wp.xz*209.);
    outgoingLight*=1.+(fine-.5)*.09*(1.-smoothstep(4.,14.,distance(wp,cameraPosition)));`
  }
- for(let k of ['pave','road','roof','lawn'])material(k,lite?{}:{map:stone(k)},detailPass[k]||'',`diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.84,.92,1.),snow*step(-.05,wp.y)*${{pave:'.35',lawn:'.92',roof:'.9',road:'.065'}[k]});`)
+ for(let k of ['pave','road','roof','lawn'])material(k,lite?{}:{map:prebaked?.[k]??(deferStone?placeholderStone(k):stone(k))},detailPass[k]||'',`diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.84,.92,1.),snow*step(-.05,wp.y)*${{pave:'.35',lawn:'.92',roof:'.9',road:'.065'}[k]});`)
  mats.shade=new T.MeshBasicMaterial({transparent:true,depthWrite:false,vertexColors:true,map:canvas(128,128,c=>{
   let g=c.createRadialGradient(64,64,1,64,64,64);g.addColorStop(0,'#151924a0');g.addColorStop(.57,'#20243353');g.addColorStop(1,'#20263300');c.fillStyle=g;c.fillRect(0,0,128,128)
  })})
+}
+export async function hydrateDetailTextures(){
+ if(lite||typeof document==='undefined')return
+ await loadDetailSurfaces()
+ const yieldFrame=()=>new Promise(r=>setTimeout(r,0))
+ for(const k of ['pave','road','roof','lawn']){
+  const mat=mats[k]
+  if(!mat?.map)continue
+  const old=mat.map.image
+  mat.map.image=paintStoneCanvas(k)
+  mat.map.needsUpdate=true
+  // Drop the superseded staging canvas's backing store instead of waiting for GC.
+  if(old&&old!==mat.map.image&&old.getContext)old.width=old.height=0
+  await yieldFrame()
+ }
+}
+export function setStageVisual(stage){
+ if(stage==='white'||stage==='detail'){
+  sky.visible=false
+  scene.background.setHex(0xdde6ee)
+  scene.fog.color.setHex(0xdde6ee)
+  scene.fog.density=horizonFog=0.00085
+  sun.castShadow=false
+  sun.color.setHex(0xfffaf2)
+  sun.intensity=1.45
+  sun.position.set(-140,180,120)
+  sun.target.position.set(12,4,-30)
+  amb.color.setHex(0xf4f8fc)
+  amb.groundColor.setHex(0xcbd4dc)
+  amb.intensity=1.55
+  shared.lightingMix.value=0
+  return
+ }
+ if(stage==='material'){
+  sky.visible=false
+  scene.background.setHex(0xd6e3ec)
+  scene.fog.color.setHex(0xd6e3ec)
+  scene.fog.density=horizonFog=0.00095
+  sun.castShadow=false
+  sun.color.setHex(0xfffdf8)
+  sun.intensity=1.05
+  amb.color.setHex(0xf0f6fc)
+  amb.groundColor.setHex(0xd9d4cc)
+  amb.intensity=1.72
+  shared.lightingMix.value=0
+  return
+ }
+ sky.visible=true
+ sun.castShadow=!lite
+ shared.lightingMix.value=1
+}
+export async function materialsAsync(leaves){
+ ensureBoundarySdf()
+ if(lite){materials(leaves);return}
+ const yieldFrame=()=>new Promise(r=>setTimeout(r,0))
+ const prebaked={}
+ for(const k of ['pave','road','roof','lawn']){
+  prebaked[k]=stone(k)
+  await yieldFrame()
+ }
+ materials(leaves,prebaked)
 }
 const times=[
  [0x294f78,0xd0dce7,0xfff4e7,[-.85,.94,.74],3.42,.94,0xd1e4ff,0xdad1ce,0],
  [0x4a86c1,0xffd2ac,0xffb46e,[-.64,.43,-.69],2.73,1.36,0xc8dfff,0xffd4bb,.15],
  [0x102348,0x708ab0,0xb3ccff,[.24,.61,-.74],.35,.74,0x829fd5,0x84759a,1]
 ]
+// A tiny sky/horizon/ground equirect, prefiltered once, so metallic PBR community GLBs never render pitch black.
+let envTex=null
+function applyEnvironment(i,season){
+ if(lite||!renderer||typeof document==='undefined')return
+ if(!envTex){
+  const c=document.createElement('canvas');c.width=64;c.height=32
+  const g=c.getContext('2d'),f=g.createLinearGradient(0,0,0,32)
+  for(const [s,col] of [[0,'#4f7fc4'],[.3,'#9ec2e8'],[.49,'#eef0ee'],[.52,'#b3aa98'],[.72,'#7d7a70'],[1,'#4f4e49']])f.addColorStop(s,col)
+  g.fillStyle=f;g.fillRect(0,0,64,32)
+  const src=new T.CanvasTexture(c);src.mapping=T.EquirectangularReflectionMapping;src.colorSpace=T.SRGBColorSpace
+  const pmrem=new T.PMREMGenerator(renderer)
+  try{envTex=pmrem.fromEquirectangular(src).texture}catch{return}finally{pmrem.dispose();src.dispose()}
+ }
+ if(scene.environment&&scene.environment!==envTex)return // a walk probe owns the environment
+ scene.environment=envTex
+ scene.environmentIntensity=[.52,.42,.25][i]*(season===2?1.1:1)
+}
 export function light(i,season=0,deferReflections=false){
+ sky.visible=true
+ sun.castShadow=!lite
+ shared.lightingMix.value=1
  let [hi,lo,w,dir,p,a,top,lower,e]=times[i]
+ applyEnvironment(i,season)
  shared.sunVec.value.set(...dir).normalize()
  skyUniforms.yaw.value=1218/2048-Math.atan2(dir[2],dir[0])/(2*Math.PI)
  shared.high.value.set(hi);shared.low.value.set(lo);shared.warm.value.set(w).multiplyScalar(1-e)
  shared.evening.value=e;shared.autumn.value=season===1?1:0;shared.snow.value=season===2?1:0
- scene.background.set(lo);scene.fog.color.set(lo);scene.fog.density=horizonFog=[.00172,.002,.00225][i]
+ scene.background.set(lo);scene.fog.color.set(lo);scene.fog.density=horizonFog=[.00158,.00188,.00225][i]
  sun.color.set(w);sun.intensity=p
  amb.color.set(top);amb.groundColor.set(lower);amb.intensity=a
  for(let k of decals)mats[k].emissive.setScalar(.12+e*.61)
+ if(lite){
+  for(const k of ['leaf','lawn','roof','pave','solid','outerGround','regionGround','glass','lit','signStone','far']){
+   const m=mats[k];if(!m)continue
+   m.color.setHex(0xffffff);m.emissive.setHex(0x000000);m.emissiveIntensity=1
+  }
+  if(season===1){
+   if(mats.leaf){mats.leaf.color.setHex(0xffa82e);mats.leaf.emissive.setHex(0x7c3e08);mats.leaf.emissiveIntensity=.72}
+   if(mats.lawn){mats.lawn.color.setHex(0xf4cf6a);mats.lawn.emissive.setHex(0x423008);mats.lawn.emissiveIntensity=.45}
+   if(mats.outerGround){mats.outerGround.color.setHex(0xe8d09a);mats.outerGround.emissive.setHex(0x261d09);mats.outerGround.emissiveIntensity=.3}
+   if(mats.regionGround){mats.regionGround.color.setHex(0xe8d09a);mats.regionGround.emissive.setHex(0x261d09);mats.regionGround.emissiveIntensity=.3}
+  }else if(season===2){
+   const sb=i===2?.32:i===1?.6:1
+   if(mats.roof){mats.roof.color.setHex(0xf8fbff);mats.roof.emissive.setHex(0xaabed2);mats.roof.emissiveIntensity=sb}
+   if(mats.lawn){mats.lawn.color.setHex(0xf4f9ff);mats.lawn.emissive.setHex(0x9fb4c8);mats.lawn.emissiveIntensity=sb}
+   if(mats.pave){mats.pave.color.setHex(0xedf4fb);mats.pave.emissive.setHex(0x7d92a8);mats.pave.emissiveIntensity=sb}
+   if(mats.leaf){mats.leaf.color.setHex(0xeaf2fa);mats.leaf.emissive.setHex(0x8ea3b8);mats.leaf.emissiveIntensity=sb}
+   if(mats.outerGround){mats.outerGround.color.setHex(0xeaf2fa);mats.outerGround.emissive.setHex(0x7c90a4);mats.outerGround.emissiveIntensity=sb}
+   if(mats.regionGround){mats.regionGround.color.setHex(0xeaf2fa);mats.regionGround.emissive.setHex(0x7c90a4);mats.regionGround.emissiveIntensity=sb}
+   if(mats.solid){mats.solid.color.setHex(0xf6f9fc);mats.solid.emissive.setHex(0x222e3c);mats.solid.emissiveIntensity=sb}
+   if(i===0){scene.background.setHex(0xe2ebf2);scene.fog.color.setHex(0xe2ebf2)}
+  }
+  if(mats.glass){
+   if(i===2){mats.glass.emissive.setHex(0xffb85c);mats.glass.emissiveIntensity=.65;mats.glass.opacity=.66}
+   else if(i===1){mats.glass.emissive.setHex(0xffa652);mats.glass.emissiveIntensity=.22;mats.glass.opacity=.42}
+   else mats.glass.opacity=.30
+  }
+  if(mats.lit){mats.lit.emissive.setHex(0xffe09c);mats.lit.emissiveIntensity=i===2?1.8:i===1?.6:.25}
+  if(mats.signStone){mats.signStone.emissive.setHex(0xffebd0);mats.signStone.emissiveIntensity=i===2?.55:i===1?.22:.08}
+  if(mats.far){mats.far.emissive.setHex(0x45311e);mats.far.emissiveIntensity=i===2?.45:i===1?.15:0}
+ }
  coverage.detailOn.value=false;coverage.broadShadow.value=null
  sun.shadow.mapSize.setScalar(detailSize)
  shadowAt(8,13,606)
@@ -528,7 +682,7 @@ export function light(i,season=0,deferReflections=false){
  if(!deferReflections)prepareReflections()
 }
 
-async function updateProbe(probe) {
+async function updateProbe(probe, prepareFace) {
  if (probe.coordinateSystem!==renderer.coordinateSystem) {
   probe.coordinateSystem=renderer.coordinateSystem
   probe.updateCoordinateSystem()
@@ -537,12 +691,17 @@ async function updateProbe(probe) {
  const current=renderer.getRenderTarget(), currentFace=renderer.getActiveCubeFace(), currentMip=renderer.getActiveMipmapLevel()
  const xr=renderer.xr.enabled, generate=target.texture.generateMipmaps
  renderer.xr.enabled=false
- target.texture.generateMipmaps=false
  for (let face=0;face<6;face++) {
-  if (face===5) target.texture.generateMipmaps=generate
-  renderer.setRenderTarget(target,face,mip)
-  renderer.render(scene,probe.children[face])
-  renderer.setRenderTarget(current,currentFace,currentMip)
+  let cleanup
+  try {
+   cleanup=prepareFace?.(face)
+   target.texture.generateMipmaps=face===5?generate:false
+   renderer.setRenderTarget(target,face,mip)
+   renderer.render(scene,probe.children[face])
+  } finally {
+   renderer.setRenderTarget(current,currentFace,currentMip)
+   cleanup?.()
+  }
   await new Promise(resolve=>requestAnimationFrame(resolve))
  }
  target.texture.generateMipmaps=generate
@@ -550,30 +709,110 @@ async function updateProbe(probe) {
  renderer.xr.enabled=xr
 }
 
-// Cubemap probes render the complete campus several times. Spread one face per
-// frame and run them after the essential scene is already interactive.
-export async function prepareReflections(){
- if (lite) return
+async function runReflectionPass(onPrimaryReady){
  ensureProbes()
- const detailMap=sun.shadow.map
- const detailFog=scene.fog.density
- sun.shadow.map=broadMap
- sun.shadow.mapSize.setScalar(broadSize)
- coverage.detailOn.value=false;coverage.broadShadow.value=null
- shadowAt(8,13,606)
- renderer.shadowMap.needsUpdate=true
- let hidden=model.children.filter(m=>m.visible&&['glass','rail'].includes(m.userData.kind))
- for(let m of hidden)m.visible=false
- await updateProbe(probeA)
- await updateProbe(probeB)
- await updateProbe(probeD)
- for(let m of hidden)m.visible=true
- broadMap=sun.shadow.map
- coverage.broadMatrix.value.copy(sun.shadow.matrix)
- coverage.broadShadow.value=broadMap.texture;coverage.detailOn.value=true
- sun.shadow.map=detailMap;sun.shadow.mapSize.setScalar(detailSize)
- scene.fog.density=detailFog
- probes.plaza.value=probeA.renderTarget.texture;mallPending=true
+ let broadCaptured=false
+ const prepareFace=()=>{
+  const shadow=sun.shadow
+  const savedMap=shadow.map
+  const savedSize=shadow.mapSize.x
+  const savedMatrix=shadow.matrix.clone()
+  const savedPos=sun.position.clone()
+  const savedTarget=sun.target.position.clone()
+  const savedCam={
+   left:shadow.camera.left,right:shadow.camera.right,
+   top:shadow.camera.top,bottom:shadow.camera.bottom,
+   near:shadow.camera.near,far:shadow.camera.far,
+  }
+  const savedFog=scene.fog.density
+  const savedDetailOn=coverage.detailOn.value
+  const savedBroadShadow=coverage.broadShadow.value
+  const savedDirty=renderer.shadowMap.needsUpdate
+  const savedShadowEnabled=renderer.shadowMap.enabled
+  const hidden=model.children.filter(m=>m.visible&&['glass','rail'].includes(m.userData.kind))
+  for(const m of hidden)m.visible=false
+  scene.fog.density=horizonFog
+  coverage.detailOn.value=false;coverage.broadShadow.value=null
+  shadow.map=broadMap
+  shadow.mapSize.setScalar(broadSize)
+  if(!broadCaptured){
+   shadowAt(8,13,606)
+   renderer.shadowMap.enabled=true
+   renderer.shadowMap.needsUpdate=true
+  }else{
+   shadow.matrix.copy(coverage.broadMatrix.value)
+   renderer.shadowMap.needsUpdate=false
+  }
+  return ()=>{
+   if(!broadCaptured&&shadow.map){
+    broadMap=shadow.map
+    coverage.broadMatrix.value.copy(shadow.matrix)
+    broadCaptured=true
+   }
+   shadow.map=savedMap
+   shadow.mapSize.setScalar(savedSize)
+   shadow.matrix.copy(savedMatrix)
+   sun.position.copy(savedPos)
+   sun.target.position.copy(savedTarget)
+   Object.assign(shadow.camera,savedCam)
+   shadow.camera.updateProjectionMatrix()
+   scene.fog.density=savedFog
+   coverage.detailOn.value=savedDetailOn
+   coverage.broadShadow.value=savedBroadShadow
+   renderer.shadowMap.enabled=savedShadowEnabled
+   renderer.shadowMap.needsUpdate=savedMap?savedDirty:true
+   for(const m of hidden)m.visible=true
+  }
+ }
+ await updateProbe(probeA,prepareFace)
+ const primaryTex=probeA.renderTarget.texture
+ probes.exterior.value=primaryTex
+ probes.garden.value=primaryTex
+ probes.boulevard.value=primaryTex
+ probes.plaza.value=primaryTex
+ shared.hasReflection.value=1
+ if(broadMap){
+  coverage.broadShadow.value=broadMap.texture
+  coverage.detailOn.value=true
+ }
+ mallPending=true
  zone=null;region(cam)
  renderer.shadowMap.needsUpdate=true
+ performance.mark?.('openzgca:campus:reflections-ready')
+ onPrimaryReady?.()
+ await updateProbe(probeB,prepareFace)
+ probes.garden.value=probeB.renderTarget.texture
+ await updateProbe(probeD,prepareFace)
+ probes.boulevard.value=probeD.renderTarget.texture
+ performance.mark?.('openzgca:campus:reflections-full')
+}
+
+// Cubemap probes render the complete campus several times. Spread one face per
+// frame and restore glass/shadows between faces so the live canvas never flickers.
+export function prepareReflections({onPrimaryReady}={}){
+ if (lite) {
+  onPrimaryReady?.()
+  return Promise.resolve()
+ }
+ if (onPrimaryReady) reflectionsCallbacks.push(onPrimaryReady)
+ if (reflectionsActive) {
+  reflectionsDirty=true
+  return reflectionsActive
+ }
+ reflectionsActive=(async()=>{
+  do {
+   reflectionsDirty=false
+   await runReflectionPass(()=>{
+    const cbs=reflectionsCallbacks
+    reflectionsCallbacks=[]
+    for(const cb of cbs)cb()
+   })
+  } while (reflectionsDirty)
+ })().finally(()=>{
+  reflectionsActive=null
+  const cbs=reflectionsCallbacks
+  reflectionsCallbacks=[]
+  for(const cb of cbs)cb()
+ })
+ return reflectionsActive
 }

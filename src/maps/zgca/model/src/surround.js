@@ -102,11 +102,32 @@ function canopyHeight(x,z,h,y){
  }
  return h
 }
+const TREE_OBS_CELL=16
+let treeObsGrid=null,treeObsIndexed=0
+function ensureTreeObsGrid(){
+ if(!treeObsGrid||obstacles.length<treeObsIndexed){
+  treeObsGrid=new Map();treeObsIndexed=0
+ }
+ while(treeObsIndexed<obstacles.length){
+  const o=obstacles[treeObsIndexed++]
+  const r=Math.hypot(o.w+1.9,o.d+1.9)
+  const x0=Math.floor((o.x-r)/TREE_OBS_CELL),x1=Math.floor((o.x+r)/TREE_OBS_CELL)
+  const z0=Math.floor((o.z-r)/TREE_OBS_CELL),z1=Math.floor((o.z+r)/TREE_OBS_CELL)
+  for(let ix=x0;ix<=x1;ix++)for(let iz=z0;iz<=z1;iz++){
+   const k=ix*4096+iz
+   let cell=treeObsGrid.get(k)
+   if(!cell)treeObsGrid.set(k,cell=[])
+   cell.push(o)
+  }
+ }
+}
 function streetTree(x,z,h,y,type=0){
  const [u,v]=to(x,z)
  if(u>505&&v>93&&v<136)return
- for(const o of obstacles){
-  const dx=u-o.x,dz=v-o.z
+ ensureTreeObsGrid()
+ const cell=treeObsGrid.get(Math.floor(u/TREE_OBS_CELL)*4096+Math.floor(v/TREE_OBS_CELL))
+ if(cell)for(let i=0;i<cell.length;i++){
+  const o=cell[i],dx=u-o.x,dz=v-o.z
   if(Math.abs(dx*o.c+dz*o.s)<o.w+1.9&&Math.abs(dz*o.c-dx*o.s)<o.d+1.9)return
  }
  tree(x,z,u>210&&v>50?canopyHeight(x,z,h,y):h,y,type,0)

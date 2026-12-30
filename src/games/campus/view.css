@@ -1,0 +1,31 @@
+.zg-flight{position:relative;isolation:isolate;overflow:hidden;height:clamp(420px,calc(100dvh - 285px),900px);width:100%;background:#daebe9;color:white;font:600 14px/1.4 system-ui,sans-serif;user-select:none;container-type:inline-size}
+.zg-flight canvas,.zg-flight-load{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}
+.zg-flight canvas:active{cursor:grabbing}
+.zg-flight-load{display:grid;place-content:center;background:linear-gradient(#11263044,#11263099),url('../../maps/zgca/preview.webp') center/cover;z-index:3;font-size:16px;text-shadow:0 1px 5px #0008}
+.zg-flight-load:after{content:'';display:block;width:140px;height:3px;margin:14px auto;background:linear-gradient(90deg,transparent,#fff,transparent) 0 0/50% 100% no-repeat #ffffff50;animation:zg-progress 1s ease-in-out infinite alternate}
+@keyframes zg-progress{to{background-position:100% 0}}
+.zg-flight-nav,.zg-flight-time,.zg-flight-tools button,.zg-flight-pad{position:absolute;border:1px solid #ffffff55;box-shadow:0 4px 16px #0e232b30;background:#112931d9;backdrop-filter:blur(12px);color:#fff;border-radius:7px}
+.zg-flight-nav,.zg-flight-time{display:flex;align-items:center;gap:8px;top:18px;padding:10px 14px;min-height:44px;font-variant-numeric:tabular-nums;pointer-events:none}
+.zg-flight-nav{left:18px;max-width:calc(100% - 215px)}
+.zg-flight-nav svg,.zg-flight-time svg{flex:none;width:18px;height:18px;color:#84f2d9}
+.zg-flight-nav svg{fill:#84f2d9;transition:transform .12s}
+.zg-flight-time{right:18px}
+.zg-flight-time svg:first-child{color:#ffcd6e}
+.zg-flight-time b{padding-right:12px;border-right:1px solid #fff5;margin-right:3px}
+.zg-flight-tools{position:absolute;bottom:20px;right:20px;display:grid;gap:10px}
+.zg-flight .zg-flight-tools button{position:relative;display:grid;place-items:center;width:42px;height:42px;min-width:0;padding:0;background:#102c35d9;border:1px solid #ffffff70;color:white;border-radius:7px;cursor:pointer}
+.zg-flight-tools button svg{width:21px;height:21px}
+.zg-flight .zg-flight-tools button:hover{background:#087761}
+.zg-flight-pad{display:grid;place-items:center;left:22px;bottom:22px;width:94px;height:94px;border:1px solid #fffd;border-radius:50%;background:#102d3859;touch-action:none;cursor:move;backdrop-filter:blur(4px);outline:1px dashed #fffa;outline-offset:-8px}
+.zg-flight-pad i{width:35px;height:35px;border-radius:50%;background:#fffffff5;box-shadow:0 3px 9px #18372d55;pointer-events:none}
+.game-shell.game-focus .zg-flight{height:calc(100dvh - 78px)}
+@container (max-width:540px){
+  .zg-flight-nav,.zg-flight-time{top:10px;font-size:12px;padding:8px 9px;min-height:36px;gap:5px}
+  .zg-flight-nav{left:10px;max-width:calc(100% - 149px)}
+  .zg-flight-time{right:10px}
+  .zg-flight-time svg,.zg-flight-nav svg{width:15px;height:15px}
+  .zg-flight-time b{padding-right:6px;margin:0}
+  .zg-flight-pad{width:80px;height:80px;left:14px;bottom:14px}
+  .zg-flight-tools{bottom:14px;right:14px}
+}
+@media(max-width:820px){.zg-flight{height:clamp(350px,calc(100dvh - 318px),680px)}}

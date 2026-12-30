@@ -43,22 +43,34 @@ function ease(points){
 }
 export const avenues=alignments.map(([width,points],id)=>{
  const route=ease(points),rows=[]
- let length=0
+ let length=0,minX=Infinity,maxX=-Infinity,minZ=Infinity,maxZ=-Infinity
+ const half=width/2
  for(let i=1;i<route.length;i++){
   const a=route[i-1],b=route[i],l=dist(a,b),c=(b[0]-a[0])/l,s=(b[1]-a[1])/l
   rows.push({a,b,c,s,l,from:length})
+  if(a[0]<minX)minX=a[0];if(a[0]>maxX)maxX=a[0]
+  if(b[0]<minX)minX=b[0];if(b[0]>maxX)maxX=b[0]
+  if(a[1]<minZ)minZ=a[1];if(a[1]>maxZ)maxZ=a[1]
+  if(b[1]<minZ)minZ=b[1];if(b[1]>maxZ)maxZ=b[1]
   length+=l
  }
- return {width,route,rows,length,id}
+ return {width,route,rows,length,id,minX:minX-half,maxX:maxX+half,minZ:minZ-half,maxZ:maxZ+half}
 })
 export function atRoad(run,t,offset=0){
- const row=run.rows.find(r=>t<=r.from+r.l)||run.rows.at(-1)
+ const rows=run.rows
+ let lo=0,hi=rows.length-1,row=rows[hi]
+ while(lo<=hi){
+  const mid=(lo+hi)>>1,cand=rows[mid]
+  if(t<=cand.from+cand.l){row=cand;hi=mid-1}
+  else lo=mid+1
+ }
  const {a,c,s,from}=row
  return [a[0]+c*(t-from)-s*offset,a[1]+s*(t-from)+c*offset,Math.atan2(s,c)]
 }
 export function onRoad(x,z,buffer=0,skip=-1){
- for(const {rows,width,id} of avenues){
+ for(const {rows,width,id,minX,maxX,minZ,maxZ} of avenues){
   if(skip===id)continue
+  if(x<minX-buffer||x>maxX+buffer||z<minZ-buffer||z>maxZ+buffer)continue
   const w=width/2+buffer
   for(const {a,c,s,l} of rows){
    const u=x-a[0],v=z-a[1],d=u*c+v*s

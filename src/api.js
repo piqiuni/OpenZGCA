@@ -17,16 +17,23 @@ export function invalidateCache(prefix = '') {
 
 export async function cachedJson(path, { ttl = 8000, force = false } = {}) {
   const now = Date.now()
+  const hit = jsonCache.get(path)
   if (!force) {
-    const hit = jsonCache.get(path)
     if (hit && hit.expires > now) return hit.data
     const pending = inflightJson.get(path)
     if (pending) return pending
   }
-  const req = fetch(apiUrl(path), { cache: 'no-store' }).then(async res => {
+  // Expired entries with a validator revalidate (If-None-Match -> 304) instead of re-downloading.
+  const validator = !force && hit?.etag ? hit.etag : null
+  const init = validator ? { cache: 'no-store', headers: { 'If-None-Match': validator } } : { cache: 'no-store' }
+  const req = fetch(apiUrl(path), init).then(async res => {
+    if (res.status === 304 && hit) {
+      hit.expires = Date.now() + ttl
+      return hit.data
+    }
     if (!res.ok) throw Error(`请求失败 (${res.status})`)
     const data = await res.json()
-    jsonCache.set(path, { data, expires: Date.now() + ttl })
+    jsonCache.set(path, { data, expires: Date.now() + ttl, etag: res.headers.get('ETag') || null })
     return data
   }).finally(() => {
     if (inflightJson.get(path) === req) inflightJson.delete(path)

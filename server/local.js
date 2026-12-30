@@ -1,5 +1,6 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
-import { createGzip } from 'node:zlib'
+import { brotliCompress as brotliCb, constants as zlibConstants, createGzip, gzip as gzipCb } from 'node:zlib'
+import { promisify } from 'node:util'
 import { archiveLayout, deskIndex, floorPlacement, newAsset, positionAsset, suggestLocation, updateLayout } from './assets.js'
 import { mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -8,19 +9,30 @@ import { createReadStream } from 'node:fs'
 import { localUser } from './auth.js'
 import { classifyMedia } from './media.js'
 import { validateGLB } from './model.js'
+import { parseByteRange } from './static.js'
 import { createSpaceStore, readSpaceBody } from './spaces.js'
 import { floorShells } from './space-seed.js'
 import { deskDesigns } from './desk-designs.js'
+import { printTransfer } from './print-transfer.js'
 import { createClaimStore } from './claims.js'
 import { exampleMedia } from './example-media.js'
 import { createChunkStore, previousSubmission, readChunk, uploadIdentity } from './submission-chunks.js'
 import { renameWithRetry, stageUploadFiles } from './storage-layout.js'
+import { COORDINATE_SPACES, normalizeSpatialTransform, parseAssetPlacement, parseAssetPlacementWithReason, parseGroundEvidence, parseSpatialTransform } from '../src/spatial-transform.js'
+import {
+  parseInteractionSchemaWithReason,
+  parseQaReportWithReason,
+  parseReviewCamerasWithReason,
+  parseScenePatchWithReason,
+} from '../src/scene-patch.js'
+import { fileURLToPath } from 'node:url'
+import { spawn } from 'node:child_process'
 
 const limit = 256 * 1024 * 1024
 const calibrationLifetime = 48 * 60 * 60 * 1000
-const templateBases = new Set(['desk-single','desk-row3','c3-dorm-v1'])
+const templateBases = new Set(['desk-single','desk-row3','c3-dorm-v1','meeting-c8'])
 const templateCategories = new Set(['家具','工位','建筑','设施','通用部件','其他'])
-const templateBaseCategories = { 'desk-single':'工位', 'desk-row3':'工位', 'c3-dorm-v1':'建筑' }
+const templateBaseCategories = { 'desk-single':'工位', 'desk-row3':'工位', 'c3-dorm-v1':'建筑', 'meeting-c8':'建筑' }
 const indoorPlaces = new Set(['dorm', 'c2-hall', 'c2-third', 'c2-lounge', 'c2-lift'])
 const builtinTemplates = [
   { id:'desk-single', title:'单工位', category:'工位', description:'单人办公桌与椅子基础模板',
@@ -32,6 +44,10 @@ const builtinTemplates = [
   { id:'c3-dorm-v1', title:'C3 脱敏参考户型', category:'建筑', description:'C3 宿舍脱敏公共参考户型',
     scope:'exterior', builtin:true, downloadUrl:'/templates/c3-dorm-v1.zip',
     previewUrl:'/dorm/render.webp', modelUrl:'/dorm/c3-public.glb', source:'builtin', updatedAt:null },
+  { id:'meeting-c8', title:'C8 四楼会议室', category:'建筑',
+    description:'由 C8 四楼会议室拆出的独立会议室模板，含会议长桌、座椅、壁挂屏与四面墙体',
+    scope:'exterior', builtin:true, downloadUrl:'/templates/meeting-c8.zip',
+    previewUrl:'/templates/meeting-c8.glb', modelUrl:'/templates/meeting-c8.glb', source:'builtin', updatedAt:null },
   { id:'asset-v1', title:'通用 Blender 工具包', category:'其他', description:'通用资产建模与导出工具包',
     scope:'exterior', builtin:true, downloadUrl:'/templates/asset-v1.zip',
     previewUrl:null, modelUrl:null, source:'builtin', updatedAt:null },
@@ -57,9 +73,175 @@ function fail(status, message) {
   throw Object.assign(new Error(message), { status })
 }
 
+const brotliCompress = promisify(brotliCb)
+const gzipAsync = promisify(gzipCb)
+const JSON_COMPRESS_MIN_BYTES = 1024
+
+function etagMatches(header, etag) {
+  if (typeof header !== 'string' || !header) return false
+  const trimmed = header.trim()
+  if (trimmed === '*') return true
+  const bare = value => value.trim().replace(/^W\//, '')
+  return trimmed.split(',').some(part => bare(part) === bare(etag))
+}
+
+const GLB_CACHE_MAX_BYTES = 32 * 1024 * 1024
+const GLB_COMPRESS_MAX_BYTES = 64 * 1024 * 1024
+const glbCompressed = new Map()
+const glbInflight = new Map()
+let compressionCacheBytes = 0
+
+function glbCacheGet(key) {
+  const buf = glbCompressed.get(key)
+  if (!buf) return null
+  glbCompressed.delete(key)
+  glbCompressed.set(key, buf)
+  return buf
+}
+
+function glbCacheSet(key, buf) {
+  if (buf.length > GLB_CACHE_MAX_BYTES) return
+  if (glbCompressed.has(key)) {
+    compressionCacheBytes -= glbCompressed.get(key).length
+    glbCompressed.delete(key)
+  }
+  while (compressionCacheBytes + buf.length > GLB_CACHE_MAX_BYTES && glbCompressed.size) {
+    const oldest = glbCompressed.keys().next().value
+    compressionCacheBytes -= glbCompressed.get(oldest).length
+    glbCompressed.delete(oldest)
+  }
+  glbCompressed.set(key, buf)
+  compressionCacheBytes += buf.length
+}
+
+// Empty buffer = "compression does not help"; remembered so we do not retry per request.
+async function compressedGlb(filePath, meta, encoding) {
+  const key = `${filePath}:${meta.size}:${Math.floor(meta.mtimeMs)}:${encoding}`
+  const hit = glbCacheGet(key)
+  if (hit) return hit.length ? hit : null
+  if (glbInflight.has(key)) return glbInflight.get(key)
+  const task = (async () => {
+    const raw = await readFile(filePath)
+    const packed = encoding === 'br'
+      ? await brotliCompress(raw, { params: { [zlibConstants.BROTLI_PARAM_QUALITY]: 4 } })
+      : await gzipAsync(raw, { level: 4 })
+    if (packed.length < raw.length) {
+      glbCacheSet(key, packed)
+      return packed
+    }
+    glbCacheSet(key, Buffer.alloc(0))
+    return null
+  })().finally(() => glbInflight.delete(key))
+  glbInflight.set(key, task)
+  return task
+}
+
+const weakEtag = meta => `W/"${meta.size.toString(16)}-${Math.floor(meta.mtimeMs).toString(16)}"`
+
+// Shared by community files and extracted scene bases: ETag/304, byte ranges for GLB,
+// and br/gzip negotiation through the bounded LRU above.
+async function sendBinary(req, res, { filePath, meta, type, disposition, cacheControl, glb = false }) {
+  const etag = weakEtag(meta)
+  res.setHeader('X-Content-Type-Options', 'nosniff')
+  res.setHeader('Cache-Control', cacheControl)
+  res.setHeader('ETag', etag)
+  if (glb) {
+    res.setHeader('Accept-Ranges', 'bytes')
+    res.setHeader('Vary', 'Accept-Encoding')
+  }
+  if (etagMatches(req.headers['if-none-match'], etag)) return res.writeHead(304).end()
+  res.setHeader('Content-Type', type)
+  res.setHeader('Content-Disposition', disposition)
+  const head = req.method === 'HEAD'
+  if (glb && req.headers.range && !req.headers['if-range']) {
+    const range = parseByteRange(req.headers.range, meta.size)
+    if (range === 'unsatisfiable') {
+      res.setHeader('Content-Range', `bytes */${meta.size}`)
+      res.setHeader('Content-Length', 0)
+      return res.writeHead(416).end()
+    }
+    if (range) {
+      res.setHeader('Content-Range', `bytes ${range.start}-${range.end}/${meta.size}`)
+      res.setHeader('Content-Length', range.end - range.start + 1)
+      res.writeHead(206)
+      if (head) return res.end()
+      return await pipeline(createReadStream(filePath, { start: range.start, end: range.end }), res)
+    }
+  }
+  const encoding = glb && meta.size >= JSON_COMPRESS_MIN_BYTES && meta.size <= GLB_COMPRESS_MAX_BYTES
+    ? negotiateJsonEncoding(req.headers['accept-encoding']) : null
+  if (encoding) {
+    const packed = await compressedGlb(filePath, meta, encoding)
+    if (packed) {
+      res.setHeader('Content-Encoding', encoding)
+      res.setHeader('Content-Length', packed.length)
+      res.writeHead(200)
+      return res.end(head ? undefined : packed)
+    }
+  }
+  res.setHeader('Content-Length', meta.size)
+  res.writeHead(200)
+  if (head) return res.end()
+  return await pipeline(createReadStream(filePath), res)
+}
+
+function negotiateJsonEncoding(acceptEncoding = '') {
+  if (/\bbr\b/i.test(acceptEncoding)) return 'br'
+  if (/\bgzip\b/i.test(acceptEncoding)) return 'gzip'
+  return null
+}
+
 function json(res, data, status = 200) {
-  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' })
-  res.end(JSON.stringify(data))
+  const req = res.req
+  const isHead = req?.method === 'HEAD'
+  const body = Buffer.from(JSON.stringify(data), 'utf8')
+  const headers = { 'Content-Type': 'application/json; charset=utf-8' }
+  const validatable = (req?.method === 'GET' || isHead) && status === 200 && body.length >= 256 &&
+    !/^\/api\/(?:me|account|print-transfer|calibration)(?:\/|$)/.test((req.url || '').split('?')[0])
+  if (validatable) {
+    // Conditional GET: body-derived weak validator, never reused across different bodies.
+    const etag = `W/"${createHash('sha1').update(body).digest('base64url')}"`
+    headers.ETag = etag
+    if (res.getHeader('Cache-Control') === 'no-store') headers['Cache-Control'] = 'private, no-cache'
+    if (etagMatches(req.headers['if-none-match'], etag)) {
+      const notModified = { ETag: etag, 'Cache-Control': headers['Cache-Control'] || res.getHeader('Cache-Control') }
+      if (body.length >= JSON_COMPRESS_MIN_BYTES) notModified.Vary = 'Accept-Encoding'
+      res.writeHead(304, notModified)
+      return res.end()
+    }
+  }
+  if (body.length < JSON_COMPRESS_MIN_BYTES) {
+    headers['Content-Length'] = body.length
+    res.writeHead(status, headers)
+    return res.end(isHead ? undefined : body)
+  }
+  headers.Vary = 'Accept-Encoding'
+  const enc = negotiateJsonEncoding(req?.headers?.['accept-encoding'])
+  if (!enc) {
+    headers['Content-Length'] = body.length
+    res.writeHead(status, headers)
+    return res.end(isHead ? undefined : body)
+  }
+  const compress = enc === 'br'
+    ? brotliCompress(body, { params: { [zlibConstants.BROTLI_PARAM_QUALITY]: 4 } })
+    : gzipAsync(body, { level: 6 })
+  return compress.then(packed => {
+    if (packed.length < body.length) {
+      headers['Content-Encoding'] = enc
+      headers['Content-Length'] = packed.length
+      res.writeHead(status, headers)
+      res.end(isHead ? undefined : packed)
+    } else {
+      headers['Content-Length'] = body.length
+      res.writeHead(status, headers)
+      res.end(isHead ? undefined : body)
+    }
+  }).catch(() => {
+    if (res.headersSent) return res.destroy()
+    headers['Content-Length'] = body.length
+    res.writeHead(status, headers)
+    res.end(isHead ? undefined : body)
+  })
 }
 
 async function readForm(req, maxBytes = limit) {
@@ -142,11 +324,9 @@ function getPoint(form, place) {
 }
 
 function getTransform(form) {
-  const { yaw, scale, lift } = parseField(form, 'transform') ?? {}
-  if (![yaw, scale, lift].every(Number.isFinite) || Math.abs(yaw) > 180 || scale < 0.01 || scale > 100 || Math.abs(lift) > 30) {
-    fail(400, '请检查旋转角度、比例和离地高度')
-  }
-  return { yaw, scale, lift }
+  const transform = parseSpatialTransform(parseField(form, 'transform'))
+  if (!transform) fail(400, '请检查三轴平移、三轴旋转和比例')
+  return transform
 }
 
 function getScope(form, place) {
@@ -251,7 +431,7 @@ async function kitSubmission(req, route) {
     for (const key of ['templateCandidate','title','templateCategory','description','reuseConsent']) allowed.add(key)
   } else {
     if (generic) allowed.add('asset')
-    for (const key of ['claimId','claimToken','mediaConsent','originals']) allowed.add(key)
+    for (const key of ['claimId','claimToken','mediaConsent','originals','patch','cameras','qaReport','interaction','projectState','placement']) allowed.add(key)
   }
   const required = template
     ? ['version','privacyConfirmed','files','templateCandidate','title','templateCategory','description','reuseConsent']
@@ -293,7 +473,120 @@ async function kitSubmission(req, route) {
       !templateCategories.has(text(form,'templateCategory',32)))) {
     fail(400, '新模板须填写类别和用途，并确认可公开复用')
   }
-  return { version, form: clean, meta, grant, route, template }
+  const extras = template ? {} : parseWorkflowExtras(form)
+  return { version, form: clean, meta, grant, route, template, extras }
+}
+
+function parseJsonField(form, key, maxBytes, parser, label) {
+  const raw = form.get(key)
+  if (raw == null || raw === '') return null
+  let textValue
+  if (typeof raw === 'string') textValue = raw
+  else fail(400, `${label}格式无效`)
+  if (Buffer.byteLength(textValue, 'utf8') > maxBytes) fail(413, `${label}过大`)
+  let parsed
+  try { parsed = JSON.parse(textValue) } catch { fail(400, `${label}不是有效 JSON`) }
+  if (!parser) return parsed
+  const validated = parser(parsed)
+  if (validated && typeof validated === 'object' && 'value' in validated && 'error' in validated) {
+    if (!validated.value) {
+      fail(400, validated.error ? `${label}字段校验未通过：${validated.error}` : `${label}字段校验未通过`)
+    }
+    return validated.value
+  }
+  if (!validated) fail(400, `${label}字段校验未通过`)
+  return validated
+}
+
+function parseWorkflowExtras(form) {
+  const scenePatch = parseJsonField(form, 'patch', 256 * 1024, parseScenePatchWithReason, 'Scene Patch')
+  const reviewCameras = parseJsonField(form, 'cameras', 256 * 1024, parseReviewCamerasWithReason, '审核相机配置')
+  const qaReport = parseJsonField(form, 'qaReport', 256 * 1024, parseQaReportWithReason, '核验报告')
+  const interactionSchema = parseJsonField(form, 'interaction', 128 * 1024, parseInteractionSchemaWithReason, '可动对象描述')
+  const projectState = parseJsonField(form, 'projectState', 128 * 1024, value => (
+    value && typeof value === 'object' && !Array.isArray(value) ? value : null
+  ), '项目状态摘要')
+  const placement = parseJsonField(form, 'placement', 64 * 1024, parseAssetPlacementWithReason, '模型坐标与姿态')
+  const asset = parseJsonField(form, 'asset', 64 * 1024, value => (
+    value && typeof value === 'object' && !Array.isArray(value) ? value : null
+  ), '资产元数据')
+  return {
+    ...(scenePatch ? { scenePatch } : {}),
+    ...(reviewCameras ? { reviewCameras } : {}),
+    ...(qaReport ? { qaReport } : {}),
+    ...(interactionSchema ? { interactionSchema } : {}),
+    ...(projectState ? { projectState } : {}),
+    ...(placement ? { placement } : {}),
+    ...(asset ? { asset } : {}),
+  }
+}
+
+function applyWorkflowExtras(target, extras) {
+  if (!extras) return
+  for (const key of ['scenePatch', 'reviewCameras', 'qaReport', 'interactionSchema', 'projectState', 'placement']) {
+    if (extras[key] != null) target[key] = structuredClone(extras[key])
+  }
+}
+
+function resolvePlacement(extras, meta) {
+  if (extras?.placement) return extras.placement
+  if (meta?.placement != null) {
+    const parsed = parseAssetPlacement(meta.placement)
+    if (!parsed) fail(400, 'asset.json 中的 placement 字段无效')
+    return parsed
+  }
+  if (meta?.coordinateSpace === 'world') {
+    return parseAssetPlacement({
+      coordinateSpace: 'world',
+      baseVersion: meta.baseVersion,
+      translation: [0, 0, 0],
+      rotation: [0, 0, 0],
+      scale: 1,
+      autoGround: false,
+    })
+  }
+  return null
+}
+
+function hasDestructivePatch(scenePatch) {
+  return Boolean(scenePatch?.ops?.some(op =>
+    ['REMOVE', 'REPLACE', 'TRANSFORM', 'UPDATE_MATERIAL', 'UPDATE_GEOMETRY'].includes(op.op)))
+}
+
+function boundsCenter(bounds) {
+  if (!Array.isArray(bounds) || bounds.length !== 6 || !bounds.every(Number.isFinite)) return null
+  return [(bounds[0] + bounds[3]) / 2, Math.max(0, bounds[1]), (bounds[2] + bounds[5]) / 2]
+}
+
+function patchTargetKeys(task) {
+  const ops = task?.scenePatch?.ops
+  if (!Array.isArray(ops) || !ops.length) return null
+  const keys = new Set()
+  for (const op of ops) {
+    if (!['REMOVE', 'REPLACE', 'TRANSFORM', 'UPDATE_MATERIAL', 'UPDATE_GEOMETRY'].includes(op.op)) continue
+    const ids = [
+      ...(op.targetSemanticId ? [op.targetSemanticId] : []),
+      ...(Array.isArray(op.targetSemanticIds) ? op.targetSemanticIds : []),
+    ]
+    if (!ids.length && !op.targetPart) return null
+    for (const id of ids) keys.add(`id:${id}`)
+    if (op.targetPart) keys.add(`part:${op.targetPart}`)
+  }
+  return keys.size ? keys : null
+}
+
+function sourceEditsConflict(a, b) {
+  const ka = patchTargetKeys(a)
+  const kb = patchTargetKeys(b)
+  if (ka === null || kb === null) return true
+  for (const key of ka) if (kb.has(key)) return true
+  return false
+}
+
+function matchUpdateToken(task, req) {
+  const token = req?.headers?.['x-task-update-token']
+  if (typeof token !== 'string' || !/^[a-f0-9]{64}$/.test(token) || !task?.updateTokenHash) return false
+  return task.updateTokenHash === receiptHash(`update:${token}`)
 }
 
 const receiptHash = token => createHash('sha256').update(token).digest('hex')
@@ -348,39 +641,59 @@ function spaceElevation(space) {
   return (space?.parentId === 'c7' || space?.parentId === 'c8' ? courtLevels[level] : undefined) ?? level * 3.5
 }
 
-function calibrationPose(task, space) {
-  const transform = task.transform || {
-    yaw: task.asset?.yaw ?? 0,
-    scale: 1,
-    lift: 0,
+function calibrationPose(task, space, version = spatialVersion(task)) {
+  const initialPose = version?.initialPose
+  const coordSpace = version?.coordinateSpace || initialPose?.coordinateSpace || task.coordinateSpace || 'local'
+  const prealigned = Boolean(version?.prealigned || initialPose?.prealigned || task.prealigned)
+  const autoGround = version?.autoGround ?? initialPose?.autoGround ?? task.autoGround ?? (coordSpace !== 'world')
+  const baseVersion = version?.baseVersion || task.baseVersion || null
+  const baseTransform = initialPose?.transform || task.transform || {
+    rotation: [0, task.asset?.yaw ?? 0, 0], scale: 1, translation: [0, 0, 0],
   }
-  if (task.point) return { point: task.point, transform }
-  if (!space?.center) return { point: null, transform }
+  const transform = normalizeSpatialTransform(baseTransform)
+  const surface = initialPose ? null : (task.surface || version?.calibration?.pose?.surface || null)
+  const extra = {
+    coordinateSpace: coordSpace,
+    prealigned,
+    autoGround,
+    ...(baseVersion ? { baseVersion } : {}),
+    ...(surface ? { surface } : {}),
+  }
+  if (initialPose?.point) return { point: initialPose.point, transform, ...extra }
+  if (task.point) return { point: task.point, transform, ...extra }
+  if (!space?.center) return { point: null, transform, ...extra }
   const [x, z] = task.asset?.point || space.center
   const y = spaceElevation(space)
   return {
     point: { target: [x, y, z], orbit: [.25, 1.15, 18] },
     transform,
+    ...extra,
   }
 }
 
-function validateCalibrationPose(body) {
+function validateCalibrationPose(body, fallbackCoordinateSpace = 'local') {
   const point = body?.point
-  const transform = body?.transform
   const triple = value => Array.isArray(value) && value.length === 3 && value.every(Number.isFinite)
   if (!triple(point?.target) || point.target.some(value => Math.abs(value) > 100000) ||
       !triple(point?.orbit) || point.orbit[2] <= 0) {
     fail(400, '请重新选择模型位置')
   }
-  const { yaw, scale, lift } = transform || {}
-  if (![yaw, scale, lift].every(Number.isFinite) || Math.abs(yaw) > 180 ||
-      scale < .01 || scale > 100 || Math.abs(lift) > 30) {
-    fail(400, '请检查朝向、比例和高度')
+  const transform = parseSpatialTransform(body?.transform)
+  if (!transform) fail(400, '请检查三轴平移、三轴旋转和比例')
+  const surface = body?.surface == null ? null : parseGroundEvidence(body.surface)
+  if (body?.surface != null && !surface) fail(400, '贴地证据格式无效')
+  const coordinateSpace = body?.coordinateSpace ?? fallbackCoordinateSpace ?? 'local'
+  if (!COORDINATE_SPACES.includes(coordinateSpace)) fail(400, '坐标系标识无效')
+  return {
+    point: { target: point.target, orbit: point.orbit },
+    transform,
+    coordinateSpace,
+    ...(surface ? { surface } : {}),
   }
-  return { point: { target: point.target, orbit: point.orbit }, transform: { yaw, scale, lift } }
 }
 
 function calibrationDetails(task, version, space) {
+  const pose = calibrationPose(task, space, version)
   return {
     task: {
       id: task.id,
@@ -389,9 +702,13 @@ function calibrationDetails(task, version, space) {
       scope: isIndoorTask(task) ? 'interior' : 'exterior',
       openSource: false,
       modelVersion: version.number,
+      coordinateSpace: pose.coordinateSpace,
+      sourceEdit: Boolean(version.sourceEdit ?? task.sourceEdit),
+      scenePatch: version.scenePatch || task.scenePatch || null,
+      reviewCameras: version.reviewCameras || task.reviewCameras || null,
     },
     placeId: isIndoorTask(task) && task.spaceId ? 'home' : task.place,
-    pose: calibrationPose(task, space),
+    pose,
     space: space ? {
       id: space.id,
       kind: space.kind,
@@ -416,11 +733,11 @@ async function indoorCalibrationPlacement(root, spaces, task, pose) {
       spaceId:task.spaceId,
       note:task.asset.note || '',
       point:[pose.point.target[0],pose.point.target[2]],
-      yaw:pose.transform.yaw,
+      yaw:pose.transform.rotation[1],
     }, spaces, author, await deskIndex(root))
   } else {
     draft.asset.point = [pose.point.target[0],pose.point.target[2]]
-    draft.asset.yaw = pose.transform.yaw
+    draft.asset.yaw = pose.transform.rotation[1]
     draft.asset.revision = (draft.asset.revision || 0) + 1
     draft.asset.state = '已标点'
   }
@@ -493,7 +810,7 @@ async function save(root, index, tasks, task, form, user, logger = console, oper
         fail(400, error.message || 'GLB 文件无效')
       }
     }
-    if (!evolving) task.transform = null
+    if (!evolving && !task.prealigned) task.transform = null
   }
   const dir = join(root, 'files', task.id)
   await mkdir(dir, { recursive: true })
@@ -543,8 +860,10 @@ async function save(root, index, tasks, task, form, user, logger = console, oper
           task.versions.push(version)
           if (task.status==='done') task.pendingVersion=version.number
           else {
-            task.versions.find(v=>v.url===task.modelUrl).status='superseded'
+            const prev = task.versions.find(v=>v.url===task.modelUrl)
+            if (prev) prev.status='superseded'
             task.modelUrl=url
+            if (requiresCalibration) task.status='calibrate'
           }
         } else task.modelUrl = url
       }
@@ -615,7 +934,7 @@ function present(task, user) {
     scope: task.templateCandidate ? 'exterior' : 'interior', openSource: false, mine: false,
     kind: task.kind, status: task.status, description: '', submission: '', files: [], modelUrl: null, point: null,
   }
-  const { ownerId, creatorId, direct, receiptHash, uploadHash, grantHash, archivedLayouts, ...data } = task
+  const { ownerId, creatorId, direct, receiptHash, updateTokenHash, uploadHash, grantHash, archivedLayouts, ...data } = task
   if (!user.reviewer) {
     delete data.floorHistory
     delete data.templateRelease
@@ -748,7 +1067,7 @@ function transition(task, action, form, user) {
     task.owner = task.ownerId = task.modelUrl = task.transform = null
     task.submission = ''
   } else if (action === 'submit') {
-    task.nickname = text(form,'nickname',24)
+    task.nickname = text(form,'nickname',24) || task.nickname || ''
     task.submission = text(form, 'description') || text(form, 'submission')
     if (!task.submission && !hasFile(form)) fail(400, '请填写提交说明或添加附件')
     if (task.kind === '建模' && task.place === 'dorm') fail(400, '示例场景不接受建模任务')
@@ -762,6 +1081,11 @@ function transition(task, action, form, user) {
     task.point = getPoint(form, task.place)
     if (!task.point) fail(400, '请选择模型位置')
     task.transform = getTransform(form)
+    if (form.has('surface')) {
+      const surface = parseGroundEvidence(parseField(form, 'surface'))
+      if (!surface) fail(400, '贴地证据格式无效')
+      task.surface = surface
+    }
   } else if (action === 'approve' && task.kind === '建模' && !task.templateBase && !task.templateCandidate &&
       !isIndoorTask(task) && (!task.modelUrl || !task.point || !task.transform)) {
     fail(400, '请先放置模型并保存位置')
@@ -796,7 +1120,7 @@ function modelUpdate(task, action, form, user) {
       text(form,'mediaConsent')!=='1') fail(400,'请确认授权并选择照片或视频')
     return
   }
-  if (!['review','done'].includes(task.status)) fail(409,'请刷新任务状态')
+  if (!['review','done'].includes(task.status) && !(action==='evolve' && task.status==='calibrate')) fail(409,'请刷新任务状态')
   // Older submissions predate version history. Keep their existing file and identity.
   task.versions ??= [{number:1,url:task.modelUrl,createdAt:task.createdAt,status:task.status==='done'?'approved':'review'}]
   if (action==='evolve') {
@@ -824,9 +1148,17 @@ function modelUpdate(task, action, form, user) {
     if (pose) {
       task.point = structuredClone(pose.point)
       task.transform = structuredClone(pose.transform)
+      if (pose.coordinateSpace) task.coordinateSpace = pose.coordinateSpace
       applyCalibrationPlacement(task,pose.placement)
+    } else if (version.coordinateSpace) {
+      task.coordinateSpace = version.coordinateSpace
     }
+    if (version.baseVersion) task.baseVersion = version.baseVersion
+    if (version.sourceEdit != null) task.sourceEdit = Boolean(version.sourceEdit)
     task.modelUrl=version.url
+    for (const key of ['scenePatch', 'reviewCameras', 'qaReport', 'interactionSchema', 'projectState', 'placement']) {
+      if (version[key] != null) task[key] = structuredClone(version[key])
+    }
     version.status='approved'
     delete version.reviewNote
   } else {
@@ -845,7 +1177,55 @@ export function createApi(root, auth = null, logger = console, mode = 'local') {
   const spaces = createSpaceStore(root)
   const claims = createClaimStore(root, spaces, () => loadTasks(index))
   const gallery = exampleMedia(root,logger)
-  const uploads = createChunkStore()
+  const uploads = createChunkStore(root)
+  const sceneBaseCache = join(root, '.scene-base-cache')
+  const sceneExtractorScript = fileURLToPath(new URL('../tools/extract_base_scene.mjs', import.meta.url))
+  async function ensureSceneBase(params) {
+    const x = Number(params.get('x') ?? 0)
+    const z = Number(params.get('z') ?? 0)
+    const editRadius = Number(params.get('editRadius') ?? 35)
+    const contextRadius = Number(params.get('contextRadius') ?? 100)
+    const blendMargin = Number(params.get('blendMargin') ?? 12)
+    const spaceId = (params.get('spaceId') || '').trim()
+    const format = params.get('format') === 'glb' ? 'glb' : 'manifest'
+    if (![x, z, editRadius, contextRadius, blendMargin].every(Number.isFinite) ||
+        Math.abs(x) > 2400 || Math.abs(z) > 2650 ||
+        editRadius < 4 || editRadius > 120 || contextRadius < editRadius || contextRadius > 260 ||
+        blendMargin < 0 || blendMargin > 40) {
+      fail(400, '底模提取坐标或范围无效（editRadius 4–120m，contextRadius ≤ 260m，blendMargin 0–40m）')
+    }
+    if (spaceId && !/^[\w-]{1,64}$/.test(spaceId)) fail(400, '空间编号无效')
+    const key = createHash('sha256').update(JSON.stringify({ x, z, editRadius, contextRadius, blendMargin, spaceId, v: 3 })).digest('hex').slice(0, 16)
+    const outDir = join(sceneBaseCache, key)
+    const manifestPath = join(outDir, 'base-manifest.json')
+    const glbPath = join(outDir, 'base-scene.glb')
+    const ready = await stat(manifestPath).then(() => stat(glbPath)).then(() => true).catch(() => false)
+    if (!ready) {
+      await mkdir(outDir, { recursive: true })
+      await new Promise((resolve, reject) => {
+        const args = [
+          sceneExtractorScript,
+          '--x', String(x), '--z', String(z),
+          '--edit-radius', String(editRadius),
+          '--context-radius', String(contextRadius),
+          '--blend-margin', String(blendMargin),
+          '--out', outDir,
+          ...(spaceId ? ['--space-id', spaceId] : []),
+        ]
+        const child = spawn(process.execPath, args, { stdio: ['ignore', 'pipe', 'pipe'] })
+        let stderr = ''
+        child.stderr.on('data', chunk => { stderr += chunk.toString() })
+        const timer = setTimeout(() => { child.kill(); reject(new Error('底模提取超时')) }, 60_000)
+        child.once('error', error => { clearTimeout(timer); reject(error) })
+        child.once('exit', code => {
+          clearTimeout(timer)
+          if (code === 0) resolve()
+          else reject(new Error(`底模提取失败: ${stderr.trim() || code}`))
+        })
+      })
+    }
+    return { format, manifestPath, glbPath }
+  }
   async function galleryIds() {
     const tasks = await loadTasks(index)
     const {outcomes} = await spaces.list({})
@@ -900,7 +1280,14 @@ export function createApi(root, auth = null, logger = console, mode = 'local') {
           (origin && origin !== `http://${host}` && origin !== `https://${host}`))) {
         fail(403, '仅允许本机访问')
       }
+      if (path.startsWith('/api/print-transfer/') && ['GET','HEAD'].includes(req.method)) {
+        return await printTransfer(req,res,path)
+      }
       const user = auth ? await auth.identity(req, res) : localUser
+      if (path === '/api/print-transfer') {
+        if (!user?.id) fail(401,'请先登录')
+        return await printTransfer(req,res,path)
+      }
       if (req.method === 'POST' && path === '/api/calibration/open') {
         const { token } = await readSpaceBody(req)
         const result = await serialize(async () => {
@@ -940,7 +1327,7 @@ export function createApi(root, auth = null, logger = console, mode = 'local') {
         const result = await serialize(async () => {
           const tasks = await loadTasks(index)
           const { task, version } = findCalibration(tasks, body.token)
-          const pose = validateCalibrationPose(body)
+          const pose = validateCalibrationPose(body, version.coordinateSpace || task.coordinateSpace || 'local')
           const pending = task.status === 'done' && Boolean(task.pendingVersion)
           const calibrated = isIndoorTask(task)
             ? await indoorCalibrationPlacement(root,spaces,task,pose)
@@ -950,6 +1337,7 @@ export function createApi(root, auth = null, logger = console, mode = 'local') {
             applyCalibrationPlacement(task,calibrated.placement)
             task.point = pose.point
             task.transform = pose.transform
+            task.coordinateSpace = pose.coordinateSpace
           }
           version.calibration = {
             status: 'confirmed',
@@ -1062,7 +1450,20 @@ export function createApi(root, auth = null, logger = console, mode = 'local') {
       }
       if (req.method === 'GET' || req.method === 'HEAD') {
         if (path === '/api/health') {
-          return json(res, { ok:true, mode:runtimeMode, version:'0.1.0', uptime:Math.round(process.uptime()) })
+          const health = { ok:true, mode:runtimeMode, version:'0.1.0', uptime:Math.round(process.uptime()) }
+          // Extra non-sensitive gauges for deployed modes (or ?detail=1). Plain local mode keeps
+          // the original four-field contract.
+          if (runtimeMode !== 'local' || new URL(req.url, 'http://localhost').searchParams.get('detail') === '1') {
+            const rows = await loadTasks(index)
+            Object.assign(health, {
+              uptimeSec: Math.round(process.uptime()),
+              publicModels: rows.filter(task => task.status === 'done' && !isIndoorTask(task) &&
+                task.kind === '建模' && task.modelUrl).length,
+              openTasks: rows.filter(task => task.status === 'open').length,
+              compressionCacheBytes,
+            })
+          }
+          return json(res, health)
         }
         if (path==='/api/example-media') return json(res,{reviewer:user.reviewer,rows:await gallery.list(user.reviewer,await galleryIds())})
         if (mediaPath) {
@@ -1124,6 +1525,7 @@ export function createApi(root, auth = null, logger = console, mode = 'local') {
               { id: 'desk-single', title: '单工位', url: '/templates/desk-single.zip' },
               { id: 'desk-row3', title: '三联排工位', url: '/templates/desk-row3.zip' },
               { id: 'c3-dorm-v1', title: 'C3 脱敏参考户型', url: '/templates/c3-dorm-v1.zip' },
+              { id: 'meeting-c8', title: 'C8 四楼会议室', url: '/templates/meeting-c8.zip' },
             ],
             templates: rows.filter(task => (task.templateBase || task.templateCandidate) && publicModel(task)).map(shape),
             assets: rows.filter(task => !task.templateBase && !task.templateCandidate &&
@@ -1203,12 +1605,29 @@ export function createApi(root, auth = null, logger = console, mode = 'local') {
         if (path === '/api/tasks') {
           return json(res,await presentTasks(tasks,user))
         }
+        if (path === '/api/scene-base') {
+          const params = new URL(req.url, 'http://localhost').searchParams
+          const { format, manifestPath, glbPath } = await serialize(() => ensureSceneBase(params))
+          if (format === 'glb') {
+            const meta = await stat(glbPath)
+            return await sendBinary(req, res, {
+              filePath: glbPath, meta, type: 'model/gltf-binary', glb: true,
+              disposition: 'attachment; filename="base-scene.glb"', cacheControl: 'private, no-cache',
+            })
+          }
+          const manifest = JSON.parse(await readFile(manifestPath, 'utf8'))
+          return json(res, manifest)
+        }
         const singleTask = path.match(/^\/api\/tasks\/([\w-]+)$/)
         if (singleTask) {
-          const task = visibleTasks(tasks,user).find(item => item.id === singleTask[1])
+          const allTasks = tasks
+          const rawTask = allTasks.find(item => item.id === singleTask[1])
+          const tokenAuthorized = matchUpdateToken(rawTask, req)
+          const task = tokenAuthorized ? rawTask : visibleTasks(allTasks, user).find(item => item.id === singleTask[1])
           if (!task) fail(404,'任务不存在')
-          const [row] = await presentTasks([task],user)
-          return json(res,row)
+          const effectiveUser = tokenAuthorized ? { ...user, id: task.ownerId || user.id || 'update-token', login: task.owner || user.login } : user
+          const [row] = await presentTasks([task], effectiveUser)
+          return json(res, row)
         }
         const download = path.match(/^\/api\/files\/([\w-]+)\/([\w-]+)$/)
         if (!download) fail(404, '接口不存在')
@@ -1221,12 +1640,17 @@ export function createApi(root, auth = null, logger = console, mode = 'local') {
         try { meta = await stat(filePath) }
         catch (error) { if (error.code === 'ENOENT') fail(404,'附件不存在'); throw error }
         if (!meta.isFile()) fail(404,'附件不存在')
-        res.setHeader('X-Content-Type-Options', 'nosniff')
-        res.setHeader('Content-Type', file.url === task.modelUrl ? 'model/gltf-binary' : 'application/octet-stream')
-        res.setHeader('Content-Length', meta.size)
-        res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(file.name)}`)
-        if (req.method === 'HEAD') return res.end()
-        return await pipeline(createReadStream(filePath), res)
+        const isGlb = /\.glb$/i.test(file.name) || file.url === task.modelUrl
+        const isPublicApprovedModel = !isIndoorTask(task) && task.status === 'done' &&
+          Boolean(file.openSource) && file.url === task.modelUrl
+        const wantsDownload = new URL(req.url, 'http://localhost').searchParams.get('download') === '1'
+        const name = encodeURIComponent(file.name)
+        return await sendBinary(req, res, {
+          filePath, meta, glb: isGlb,
+          type: file.url === task.modelUrl ? 'model/gltf-binary' : 'application/octet-stream',
+          disposition: `${isPublicApprovedModel && isGlb && !wantsDownload ? 'inline' : 'attachment'}; filename*=UTF-8''${name}`,
+          cacheControl: isPublicApprovedModel ? 'public, max-age=31536000, immutable' : 'private, no-store',
+        })
       }
       const review = path.match(/^\/api\/spaces\/([\w-]+)\/(accept|return|resolve|reopen|restore)$/)
       if (req.method === 'POST' && (path === '/api/spaces' || review)) {
@@ -1253,7 +1677,7 @@ export function createApi(root, auth = null, logger = console, mode = 'local') {
         const identity = uploadIdentity(key,version)
         const result = await serialize(async () => {
           const tasks = await loadTasks(index)
-          return await resumeSubmission(tasks,identity,user) ?? uploads.progress(identity)
+          return await resumeSubmission(tasks,identity,user) ?? await uploads.progress(identity)
         })
         return json(res,result)
       }
@@ -1270,8 +1694,8 @@ export function createApi(root, auth = null, logger = console, mode = 'local') {
             const tasks = await loadTasks(index)
             const previous = await resumeSubmission(tasks,chunk.identity,user)
             if (previous) return { response:previous }
-            const stream = uploads.append(chunk,route)
-            return stream ? { stream } : { response:uploads.progress(chunk.identity) }
+            const stream = await uploads.append(chunk,route)
+            return stream ? { stream } : { response:await uploads.progress(chunk.identity) }
           })
           if (upload.response) return json(res,upload.response,upload.response.id ? 201 : 202)
           submission = await kitSubmission(upload.stream,route)
@@ -1288,7 +1712,7 @@ export function createApi(root, auth = null, logger = console, mode = 'local') {
               const previous = await resumeSubmission(tasks,chunk.identity,user)
               if (previous) return previous
             }
-          const { version, form, meta, grant, template } = submission
+          const { version, form, meta, grant, template, extras } = submission
           const sourceTemplate = template ? 'template-candidate-v1' : generic ? 'asset-v1' : 'c3-dorm-v1'
           if (tasks.some(t => t.sourceTemplateId === sourceTemplate && t.sourceVersion === version)) {
             fail(409,'该版本已有投稿，请使用原上传记录查询回执或联系审核员')
@@ -1303,21 +1727,87 @@ export function createApi(root, auth = null, logger = console, mode = 'local') {
             task.nickname = claim.nickname
             task.grantHash = claim.grantHash
           }
+          let placement = null
           if (generic) {
             task.title = `${task.asset.kind} · ${task.asset.id}`
             task.description = 'Codex 建模投稿。审核 Blender 工程时请禁用自动运行脚本。'
+            // Detect exterior scope for outdoor spaces or explicit exterior assets.
+            const targetSpace = task.spaceId
+              ? await spaces.lookup(task.spaceId, { reviewer: true }).catch(() => null)
+              : null
+            const explicitIndoorKind = ['工位', '宿舍', '房间'].includes(meta?.kind)
+            const wantsExterior = meta?.scope === 'exterior' ||
+              (targetSpace && !targetSpace.indoor && !explicitIndoorKind) ||
+              (!explicitIndoorKind && ['建筑', '设施', '走廊'].includes(meta?.kind) && meta?.scope !== 'interior')
+            if (wantsExterior) {
+              task.scope = 'exterior'
+              task.openSource = true
+            }
+            placement = resolvePlacement(extras, meta)
+            const patchCenter = boundsCenter(extras?.scenePatch?.editBounds)
+            const refPoint = placement?.anchor
+              ? placement.anchor
+              : Array.isArray(claim?.point)
+                ? [claim.point[0], 0, claim.point[1]]
+                : (Array.isArray(meta?.point) && meta.point.length === 2 && meta.point.every(Number.isFinite))
+                  ? [meta.point[0], 0, meta.point[1]]
+                  : patchCenter || (targetSpace?.center ? [targetSpace.center[0], 0, targetSpace.center[1]] : null)
+            if (refPoint && !task.point) {
+              task.point = { target: refPoint, orbit: placement?.orbit || [0.49, 0.83, 65] }
+            }
+            if (placement) {
+              task.coordinateSpace = placement.coordinateSpace
+              task.prealigned = true
+              task.autoGround = placement.autoGround
+              if (placement.baseVersion) task.baseVersion = placement.baseVersion
+              task.transform = normalizeSpatialTransform(placement)
+            }
+            if ((meta?.sourceEdit === true || meta?.taskMode === 'correction' || claim?.taskMode === 'correction' ||
+                 hasDestructivePatch(extras?.scenePatch)) &&
+                task.scope === 'exterior' && task.spaceId && task.point) {
+              task.sourceEdit = true
+            }
           }
+          if (extras && Object.keys(extras).length) applyWorkflowExtras(task, extras)
           task.sourceTemplateId = sourceTemplate
           task.sourceVersion = version
           if (chunk) task.uploadHash = chunk.identity.uploadHash
           const binding = chunk?.identity.binding ?? randomBytes(32).toString('hex')
-          if (!claim) task.receiptHash = receiptHash(binding)
+          let updateToken = null
+          if (!claim) {
+            task.receiptHash = receiptHash(binding)
+          } else {
+            updateToken = chunk?.identity.updateToken ?? randomBytes(32).toString('hex')
+            task.updateTokenHash = receiptHash(`update:${updateToken}`)
+          }
           tasks.unshift(task)
           const saved = await save(root, index, tasks, task, form, author, logger, '',
             chunk?.identity.calibrationToken, staged)
-          return { id:task.id, status:task.status, version, ...(task.asset ? {assetId:task.asset.id} : {}),
+          if (task.versions?.length && ((extras && Object.keys(extras).length) || placement)) {
+            const ver = task.versions.at(-1)
+            applyWorkflowExtras(ver, extras)
+            if (placement) {
+              ver.coordinateSpace = placement.coordinateSpace
+              ver.prealigned = true
+              ver.autoGround = placement.autoGround
+              if (placement.baseVersion) ver.baseVersion = placement.baseVersion
+              ver.initialPose = {
+                point: structuredClone(task.point),
+                transform: normalizeSpatialTransform(placement),
+                coordinateSpace: placement.coordinateSpace,
+                prealigned: true,
+                autoGround: placement.autoGround,
+              }
+            }
+            if (task.sourceEdit) ver.sourceEdit = true
+            await save(root, index, tasks, task, null, author, logger)
+          }
+          return { id:task.id, status:task.status, version, scope:task.scope,
+            ...(task.coordinateSpace ? {coordinateSpace:task.coordinateSpace} : {}),
+            ...(task.asset ? {assetId:task.asset.id} : {}),
             ...(template ? {templateCandidate:true} : {}),
-            mediaCount:form.getAll('originals').length, ...(claim ? {bound:true} : {binding}),
+            mediaCount:form.getAll('originals').length,
+            ...(claim ? {bound:true, updateToken} : {binding}),
             ...(saved?.calibrationToken ? {calibrationPath:`/#calibrate/${saved.calibrationToken}`} : {}) }
           })
         } finally {
@@ -1327,11 +1817,12 @@ export function createApi(root, auth = null, logger = console, mode = 'local') {
       }
       const calibrationLink = path.match(/^\/api\/tasks\/([\w-]+)\/calibration-link$/)
       if (req.method === 'POST' && calibrationLink) {
-        if (!user.id) fail(401, loginMessage)
         const result = await serialize(async () => {
           const tasks = await loadTasks(index)
           const task = tasks.find(item => item.id === calibrationLink[1])
-          if (!task || !(owns(task,user) || user.reviewer)) fail(404, '模型不存在')
+          const tokenAuthorized = matchUpdateToken(task, req)
+          if (!tokenAuthorized && !user.id) fail(401, loginMessage)
+          if (!task || !(tokenAuthorized || owns(task,user) || user.reviewer)) fail(404, '模型不存在')
           const version = spatialVersion(task)
           if (!version || version.calibration?.status === 'confirmed' ||
               !['calibrate','calibrating'].includes(version.status)) {
@@ -1342,6 +1833,23 @@ export function createApi(root, auth = null, logger = console, mode = 'local') {
           return { calibrationPath:`/#calibrate/${token}` }
         })
         return json(res,result)
+      }
+      const submitTokenRoute = path.match(/^\/api\/tasks\/([\w-]+)\/submit-token$/)
+      if (req.method === 'POST' && submitTokenRoute) {
+        if (!user.id) fail(401, loginMessage)
+        const result = await serialize(async () => {
+          const tasks = await loadTasks(index)
+          const task = tasks.find(item => item.id === submitTokenRoute[1])
+          if (!task || !(owns(task, user) || user.reviewer)) fail(404, '任务不存在')
+          if (!['claimed', 'calibrate', 'review', 'done'].includes(task.status)) {
+            fail(409, '当前任务状态不支持生成提交授权')
+          }
+          const token = randomBytes(32).toString('hex')
+          task.updateTokenHash = receiptHash(`update:${token}`)
+          await save(root, index, tasks, task, null, user, logger)
+          return { taskId: task.id, token }
+        })
+        return json(res, result)
       }
       const assetRoute = path.match(/^\/api\/tasks\/([\w-]+)\/(position|bind)$/)
       if (req.method==='POST' && assetRoute) {
@@ -1382,11 +1890,12 @@ export function createApi(root, auth = null, logger = console, mode = 'local') {
       }
       const match = path.match(/^\/api\/tasks\/([\w-]+)\/(claim|release|place|submit|approve|return|withdraw|media|evolve|accept-version|return-version|merge-floor|promote-template)$/)
       if (req.method !== 'POST' || (!match && path !== '/api/tasks')) fail(404, '接口不存在')
-      if (!user.id) fail(401, loginMessage)
       const [, id, action] = match || []
       const updating = ['media','evolve','accept-version','return-version'].includes(action)
       const form = await readActionForm(req,action)
       const uploading = !action || ['submit','media','evolve'].includes(action)
+      const hasUpdateToken = ['submit','evolve'].includes(action) && typeof req.headers['x-task-update-token'] === 'string'
+      if (!user.id && !hasUpdateToken) fail(401, loginMessage)
       const staged = await stageUploadFiles(root,uploading ? formFiles(form) : [],logger)
       try {
         // Serialize only the read-modify-write, final moves and atomic JSON commit.
@@ -1394,15 +1903,61 @@ export function createApi(root, auth = null, logger = console, mode = 'local') {
           const tasks = await loadTasks(index)
           const spaceId = !action && text(form, 'spaceId', 128)
           const space = spaceId ? await spaces.lookup(spaceId, user) : null
-          const task = action ? tasks.find(item => item.id === id) : createTask(form, user, space)
-          if (!task || !canAccessTask(task, user)) fail(404, '任务不存在')
-          if (updating) modelUpdate(task,action,form,user)
+          const rawTask = action ? tasks.find(item => item.id === id) : createTask(form, user, space)
+          const tokenAuthorized = ['submit','evolve'].includes(action) && matchUpdateToken(rawTask, req)
+          if (['submit','evolve'].includes(action) && !tokenAuthorized && !user.id) fail(401, loginMessage)
+          const effectiveUser = tokenAuthorized
+            ? { ...user, id: rawTask.ownerId || user.id || 'update-token', login: rawTask.owner || user.login }
+            : user
+          const task = rawTask
+          if (!task || !(tokenAuthorized || canAccessTask(task, effectiveUser))) fail(404, '任务不存在')
+          const extras = ['submit','evolve'].includes(action) ? parseWorkflowExtras(form) : null
+          const incomingPlacement = extras ? resolvePlacement(extras, extras.asset) : null
+          let incomingInitialPose = null
+          let incomingDestructive = false
+          if (updating) {
+            modelUpdate(task,action,form,effectiveUser)
+            if (action === 'evolve') {
+              const targetSpace = task.spaceId
+                ? await spaces.lookup(task.spaceId, { reviewer: true }).catch(() => null)
+                : null
+              if (task.status !== 'done' && extras?.asset?.scope === 'exterior' &&
+                  targetSpace && !targetSpace.indoor && !['工位', '宿舍', '房间'].includes(task.asset?.kind)) {
+                task.scope = 'exterior'
+                task.openSource = true
+              }
+              incomingDestructive = hasDestructivePatch(extras?.scenePatch)
+              if (incomingPlacement) {
+                const anchor = incomingPlacement.anchor || task.point?.target ||
+                  boundsCenter(extras?.scenePatch?.editBounds) ||
+                  (targetSpace?.center ? [targetSpace.center[0], 0, targetSpace.center[1]] : null)
+                incomingInitialPose = {
+                  point: anchor ? { target: anchor, orbit: incomingPlacement.orbit || task.point?.orbit || [0.49, 0.83, 65] } : task.point,
+                  transform: normalizeSpatialTransform(incomingPlacement),
+                  coordinateSpace: incomingPlacement.coordinateSpace,
+                  prealigned: true,
+                  autoGround: incomingPlacement.autoGround,
+                }
+                if (task.status !== 'done') {
+                  task.coordinateSpace = incomingPlacement.coordinateSpace
+                  task.prealigned = true
+                  task.autoGround = incomingPlacement.autoGround
+                  if (incomingPlacement.baseVersion) task.baseVersion = incomingPlacement.baseVersion
+                  if (incomingInitialPose.point) task.point = structuredClone(incomingInitialPose.point)
+                  task.transform = structuredClone(incomingInitialPose.transform)
+                }
+              }
+              if (task.status !== 'done' && incomingDestructive && task.scope === 'exterior' && task.spaceId && task.point) {
+                task.sourceEdit = true
+              }
+            }
+          }
           else if (action) {
             if (action === 'promote-template') promoteTemplate(task, form, user)
             else if (action === 'approve' && task.sourceEdit &&
                 tasks.some(item => item.id !== task.id && item.sourceEdit && item.status === 'done' &&
-                  item.spaceId === task.spaceId)) {
-              fail(409, '该空间已有生效的源模型修订，请先恢复原源模型')
+                  item.spaceId === task.spaceId && sourceEditsConflict(task, item))) {
+              fail(409, '该空间已有冲突的源模型修订，请先核对替换 ID 或恢复原源模型')
             } else if (action==='merge-floor') {
               transition(task,'approve',form,user)
               task.floorPlacement = await floorPlacement(task,parseField(form,'layout'),spaces,user)
@@ -1412,9 +1967,30 @@ export function createApi(root, auth = null, logger = console, mode = 'local') {
                 await registerAsset(root,spaces,tasks,task,{
                   kind:text(form,'assetKind',12) || '其他', reference:text(form,'reference',32),
                   spaceId:task.spaceId || '', note:text(form,'locationNote',300),
-                },user)
+                },effectiveUser)
               }
-              transition(task, action, form, user)
+              if (action === 'submit' && incomingPlacement) {
+                const anchor = incomingPlacement.anchor || task.point?.target || boundsCenter(extras?.scenePatch?.editBounds)
+                incomingInitialPose = {
+                  point: anchor ? { target: anchor, orbit: incomingPlacement.orbit || task.point?.orbit || [0.49, 0.83, 65] } : task.point,
+                  transform: normalizeSpatialTransform(incomingPlacement),
+                  coordinateSpace: incomingPlacement.coordinateSpace,
+                  prealigned: true,
+                  autoGround: incomingPlacement.autoGround,
+                }
+                task.coordinateSpace = incomingPlacement.coordinateSpace
+                task.prealigned = true
+                task.autoGround = incomingPlacement.autoGround
+                if (incomingPlacement.baseVersion) task.baseVersion = incomingPlacement.baseVersion
+                if (incomingInitialPose.point) task.point = structuredClone(incomingInitialPose.point)
+                task.transform = structuredClone(incomingInitialPose.transform)
+              }
+              transition(task, action, form, effectiveUser)
+              if (action==='submit' && hasDestructivePatch(extras?.scenePatch) &&
+                  task.scope === 'exterior' && task.spaceId && task.point) {
+                task.sourceEdit = true
+                incomingDestructive = true
+              }
               if (action==='withdraw') archiveLayout(task)
             }
           }
@@ -1427,9 +2003,27 @@ export function createApi(root, auth = null, logger = console, mode = 'local') {
             }
             tasks.unshift(task)
           }
-          const saved = await save(root, index, tasks, task, uploading ? form : null, user, logger,
+          const saved = await save(root, index, tasks, task, uploading ? form : null, effectiveUser, logger,
             action || '', '', staged)
-          const result = present(task, user)
+          if ((extras && Object.keys(extras).length) || incomingPlacement || incomingDestructive) {
+            const targetVersion = spatialVersion(task)
+            if (targetVersion) {
+              applyWorkflowExtras(targetVersion, extras)
+              if (incomingPlacement) {
+                targetVersion.coordinateSpace = incomingPlacement.coordinateSpace
+                targetVersion.prealigned = true
+                targetVersion.autoGround = incomingPlacement.autoGround
+                if (incomingPlacement.baseVersion) targetVersion.baseVersion = incomingPlacement.baseVersion
+                if (incomingInitialPose) targetVersion.initialPose = incomingInitialPose
+              }
+              if (incomingDestructive && task.scope === 'exterior' && task.spaceId && (incomingInitialPose?.point || task.point)) {
+                targetVersion.sourceEdit = true
+              }
+            }
+            if (task.status !== 'done') applyWorkflowExtras(task, extras)
+            await save(root, index, tasks, task, null, effectiveUser, logger)
+          }
+          const result = present(task, effectiveUser)
           if (saved?.calibrationToken) result.calibrationPath = `/#calibrate/${saved.calibrationToken}`
           return result
         })

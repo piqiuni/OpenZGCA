@@ -148,6 +148,7 @@ export function createWorldPanel({ panel, places, select, ensureViewer, openWalk
         stopAuto()
         return
       }
+      if (document.hidden) return
       const next = (activeIndex + 1) % route.stops.length
       goToStop(next)
     }, 5500)
@@ -249,7 +250,7 @@ export function createWorldPanel({ panel, places, select, ensureViewer, openWalk
     mounted = true
     const cur = getSceneLighting()
     panel.innerHTML = `<div class="wp-head">
-      <div><small>WORLD</small><h2>三维漫游与导览</h2></div>
+      <div><small>漫游与环境</small><h2>三维漫游与导览</h2></div>
       <button type="button" id="wpClose" title="收起 World 面板" aria-label="收起 World 面板"><i data-lucide="x"></i></button>
     </div>
     <div class="wp-section">
@@ -264,8 +265,8 @@ export function createWorldPanel({ panel, places, select, ensureViewer, openWalk
     <div class="wp-section">
       <h3>一键漫游</h3>
       <div class="wp-quick-grid">
-        <button type="button" id="wpWalk" class="secondary"><i data-lucide="footprints"></i>第一视角步行</button>
-        <button type="button" id="wpDorm" class="secondary"><i data-lucide="box"></i>C3 宿舍漫游</button>
+        <button type="button" id="wpWalk" class="secondary"><i data-lucide="footprints"></i>第一人称步行</button>
+        <button type="button" id="wpDorm" class="secondary"><i data-lucide="box"></i>C3 宿舍参考户型</button>
         <button type="button" id="wpSmart" class="secondary"><i data-lucide="sun"></i>智能家居演示</button>
       </div>
     </div>

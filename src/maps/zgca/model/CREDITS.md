@@ -30,6 +30,7 @@
 
 ## 渲染
 
+- 第一人称步行铺装使用 Charlotte Baglioni 的 [Concrete Tiles 02](https://polyhaven.com/a/concrete_tiles_02)，包含 1K 漫反射、法线和 ARM 贴图，按 [CC0](https://polyhaven.com/license) 使用。
 - [Three.js](https://threejs.org/) 使用 MIT 许可，全文见 [THREE-LICENSE.txt](THREE-LICENSE.txt)。
 - [Blender](https://www.blender.org/) 4.5 LTS 与 Cycles 提供离线光线追踪渲染。
 - [Poly Haven](https://polyhaven.com/license) 的 [Kloofendal 48d Partly Cloudy Pure Sky](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky)、[Asphalt 04](https://polyhaven.com/a/asphalt_04)、[Grass Ground](https://polyhaven.com/a/grass_ground) 和 [Shrub 03](https://polyhaven.com/a/shrub_03) 按 CC0 使用。环境贴图用于照明与反射，云层为模拟环境。

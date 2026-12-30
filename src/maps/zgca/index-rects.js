@@ -1,9 +1,10 @@
 // Index static rotated path and obstacle rectangles after the upstream model is built.
 const buckets = new WeakMap()
 export function near(items, x, z) {
-  let cells = buckets.get(items)
-  if (!cells) {
-    cells = new Map()
+  // C2 and the seminar rooms append paths after the outdoor index is warm.
+  let index = buckets.get(items)
+  if (!index || index.length !== items.length) {
+    const cells = new Map()
     for (const o of items) {
       const radius = Math.hypot(o.w, o.d) + 1
       for (let u = Math.floor((o.x - radius) / 10); u <= Math.floor((o.x + radius) / 10); u++)
@@ -13,7 +14,8 @@ export function near(items, x, z) {
           cells.get(k).push(o)
         }
     }
-    buckets.set(items, cells)
+    index = { cells, length:items.length }
+    buckets.set(items, index)
   }
-  return cells.get(Math.floor(x / 10) * 1024 + Math.floor(z / 10)) || []
+  return index.cells.get(Math.floor(x / 10) * 1024 + Math.floor(z / 10)) || []
 }

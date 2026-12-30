@@ -26,7 +26,10 @@ alignment = {
 
 def package(name, readme, prompt, extras):
     archive = out/f'{name}.zip'
-    scripts = ('contribute.py','prepare.py','review.py','reference.py')
+    scripts = (
+        'contribute.py', 'prepare.py', 'review.py', 'reference.py',
+        'camera_solver.py', 'verify_views.py', 'spatial_validate.py', 'project_state.py',
+    )
     files = {'README.md':kit/readme, **{script:kit/script for script in scripts}, **extras}
     setup = (kit/'setup.txt').read_text(encoding='utf-8').strip()
     merging = (root/'docs'/'merging.md').read_text(encoding='utf-8').strip()

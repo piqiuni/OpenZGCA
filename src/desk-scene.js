@@ -15,11 +15,17 @@ const defaults = {
 const templateCache = new Map()
 const templateRequests = new Map()
 
-function shareTextures(root) {
+function shareTemplateResources(root) {
   root.traverse(node => {
     if (!node.isMesh) return
+    if (node.geometry) {
+      node.geometry.userData ??= {}
+      node.geometry.userData.shared = true
+    }
     for (const material of [node.material].flat(Infinity)) {
       if (!material) continue
+      material.userData ??= {}
+      material.userData.shared = true
       for (const value of Object.values(material)) {
         if (!value?.isTexture) continue
         value.userData ??= {}
@@ -29,13 +35,13 @@ function shareTextures(root) {
   })
 }
 
-function templateScene(kind) {
+function templateScene(kind, onProgress) {
   const cached = templateCache.get(kind)
   if (cached) return Promise.resolve(cached)
   let request = templateRequests.get(kind)
   if (!request) {
-    request = new GLTFLoader().loadAsync(`/templates/desk-${kind}.glb`).then(gltf => {
-      shareTextures(gltf.scene)
+    request = new GLTFLoader().loadAsync(`/templates/desk-${kind}.glb`,onProgress).then(gltf => {
+      shareTemplateResources(gltf.scene)
       templateCache.set(kind,gltf.scene)
       return gltf.scene
     }).finally(() => templateRequests.delete(kind))
@@ -45,23 +51,16 @@ function templateScene(kind) {
 }
 
 function cloneTemplate(source) {
-  const root = source.clone(true)
-  root.traverse(node => {
-    if (!node.isMesh) return
-    if (node.geometry) node.geometry = node.geometry.clone()
-    if (Array.isArray(node.material)) node.material = node.material.map(material => material?.clone())
-    else if (node.material) node.material = node.material.clone()
-  })
-  return root
+  return source.clone(true)
 }
 
-function release(model) {
+export function release(model) {
   if (!model) return
   const geometries = new Set(), materials = new Set(), textures = new Set()
   model.traverse(node => {
     if (!node.isMesh) return
-    if (node.geometry) geometries.add(node.geometry)
-    for (const material of [node.material].flat(Infinity)) if (material) materials.add(material)
+    if (node.geometry && !node.geometry.userData?.shared) geometries.add(node.geometry)
+    for (const material of [node.material].flat(Infinity)) if (material && !material.userData?.shared) materials.add(material)
   })
   for (const material of materials) {
     for (const value of Object.values(material)) if (value?.isTexture) textures.add(value)
@@ -136,6 +135,7 @@ function bindParts(model) {
       if ((key === 'divider' || key === 'frame') && finish === 'Finish.008') color = 'dividerColor'
       if (!color) return
       mesh.material = mesh.material.clone()
+      mesh.material.userData = { ...mesh.material.userData, shared: false }
       finishes.push({ color, material:mesh.material, original:mesh.material.color.clone() })
     })
   })
@@ -188,9 +188,32 @@ function bindParts(model) {
   }
 }
 
+function positionItem(object,item) {
+  object.position.set(1.5*item.seat+item.x/100,.75,-.354+item.z/100)
+  object.rotation.y = item.angle*Math.PI/180
+  object.updateMatrixWorld(true)
+}
+
+export async function buildDeskModel(kind, settings, onProgress) {
+  const options = {...defaults,items:[],...settings,kind}
+  const items = options.items.filter(item=>!item.seat || kind==='row3')
+  const [source, accessories] = await Promise.all([
+    templateScene(kind,onProgress),
+    Promise.all(items.map(async item => {
+      const object = await loadOpenObject(item.type,item.color).catch(()=>null) || makeObject(item.type,item.color)
+      positionItem(object,item)
+      return object
+    })),
+  ])
+  const model = cloneTemplate(source)
+  bindParts(model)(options)
+  for (const object of accessories) model.add(object)
+  return model
+}
+
 export function createDeskScene(container, onSelect, onDrag) {
   const renderer = new T.WebGLRenderer({alpha:true,antialias:true})
-  const lowPower = (navigator.hardwareConcurrency || 8) <= 4
+  const lowPower = (navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 4
   renderer.setPixelRatio(Math.min(devicePixelRatio, lowPower ? 1 : 1.5))
   renderer.toneMapping = T.AgXToneMapping
   renderer.toneMappingExposure = 1.15
@@ -288,9 +311,7 @@ export function createDeskScene(container, onSelect, onDrag) {
             entry.object = real
             entry.open = true
             entry.loading = null
-            real.position.set(1.5*item.seat+item.x/100,.75,-.354+item.z/100)
-            real.rotation.y = item.angle*Math.PI/180
-            real.updateMatrixWorld(true)
+            positionItem(real,item)
             renderer.shadowMap.needsUpdate = true
             highlight(selected)
             renderNow()
@@ -310,9 +331,7 @@ export function createDeskScene(container, onSelect, onDrag) {
         }
       }
       const {object} = objects.get(item)
-      object.position.set(1.5*item.seat+item.x/100,.75,-.354+item.z/100)
-      object.rotation.y = item.angle*Math.PI/180
-      object.updateMatrixWorld(true)
+      positionItem(object,item)
     }
     highlight(selected)
   }

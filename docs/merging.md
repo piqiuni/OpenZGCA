@@ -2,7 +2,16 @@
 
 只重建能从素材或实测中确认的范围。未拍到、看不清、被遮挡的区域留空，保留开放边界。区分未知区域与已确认空旷的区域。不要为构图补墙、封闭空间或复制邻近工位。标准部件可用同款资产或对称关系补全，记录推测部分。完整复用模板与现场模型分开保存。
 
-使用米制、Z 轴向上的局部坐标，沿用已有原点和朝向。可独立移动的物件保留自己的原点。每个工位设独立父节点，重复件可共享网格和材质。共享环境只建一次，墙、地面、隔板等可分别拆分。相邻投稿可保留共同可见的固定结构用于配准。缺少全局位置时先沿用局部坐标。
+使用米制、Z 轴向上的坐标：
+- **基于线上室外底模（`base-scene.glb`）的修订/纠错**：严格沿用底模世界坐标原点 `[0,0,0]`，导出增量 GLB 时设置 `asset.json` 的 `"coordinateSpace": "world"`、`baseVersion` 及完整 `placement`（`anchor`、`translation`、`rotation`、`scale`、`autoGround: false`），禁止移回局部原点。
+- **独立新建或无底模室内资产**：沿用已有局部原点和朝向，可独立移动的物件保留自己的原点。每个工位设独立父节点，重复件可共享网格和材质。共享环境只建一次，墙、地面、隔板等可分别拆分。相邻投稿可保留共同可见的固定结构用于配准。缺少全局位置时先沿用局部坐标。
+
+### 室外语义 ID 替换与连接区预融合
+
+1. 通过 `python contribute.py extract-base --x X --z Z --edit-radius R --context-radius C --blend-margin 12 --space-id ID` 提取底模，再运行 `python contribute.py list-ids` 查看可替换的 `semanticGroups`（如 `c5_roof`、`c5_c9_pergola_beams`、`c5_c9_pergola_side_beams`、`east_gate_bollards`、`east_gate_pillars`、`c4_stair_apron` 等）与叶子 `objects`，严禁在文字备注里写源码内部变量名让审核员手工删网格。
+2. 所有需要停用或替换的原底模构件必须写入 `patch.json`（Scene Patch v1），支持 `targetSemanticId`、`targetSemanticIds` 数组批量替换，以及对连续地面/人行道/路缘的 `targetPolygon`（XZ 多边形切洞）。
+3. 上传前必须在 `blendBounds`（默认 `editBounds` 外扩 12 米）过渡区内主动改造与主模型相连的过渡区（人行道接顺、路缘坡口与切口、入口广场与车行道过渡、屋顶女儿墙/横梁搭接、绿地收边），放入 `Modified` 集合，并在 `patch.json` 中标记 `zoneRole: "transition"` / `"connection"` 及 `blendedConnections`（记录 `id`、`kind`、`targetSemanticId`、`seamPoint`、`heightDeltaM`、`gapM`）。
+4. 运行 `python contribute.py validate --blend work.blend --glb output/model.glb --base-manifest reference/base-scene/base-manifest.json --asset asset.json --patch patch.json --placement placement.json --out output/validation-report.json` 校验世界坐标、语义 ID 有效性、共面 Z-fighting 与高差台阶；再用 `verify-views --stage review --patch patch.json --base-manifest ...` 生成含 `role: "seam"` 接缝特写的 3 图对照。
 
 在本次项目内维护本机 `merge.json`，保留稳定的模型 ID、已知空间编号、坐标原点及朝向、尺寸依据、独立物件、共享环境和相邻关系。按区域标记 `Verified` 实测或多角度确认、`Observed` 明确可见、`Estimated` 估计、`Unknown` 未知、`ConfirmedEmpty` 确认空旷。能辨认时，记录分布合理的墙角、柱角或窗框等固定锚点的局部三维坐标和对应帧，优先选取至少三个不共线的点。锚点不足请如实注明。不要使用活动家具定位。
 

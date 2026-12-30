@@ -43,7 +43,8 @@ function print(index){
     c.closePath();c.fill()
    }
   }else{
-   c.drawImage(index?marks.i:marks.a,458,124,620,620)
+   const emblem=index?marks.i:marks.a
+   if(emblem)c.drawImage(emblem,458,124,620,620)
    text(c,index?'中关村人工智能研究院':'北京中关村学院',w/2,843,77,'white','"STKaiti", "KaiTi", serif',600,1180)
   }
   // Narrow folded hems and a double row of running stitches.
@@ -112,7 +113,7 @@ export function flag(index){
  g.boundingSphere=new T.Sphere(new T.Vector3(1,-1,0),3.2)
  const m=new T.Mesh(g,mat)
  m.name='Flag '+(index+1);m.position.set(x,y,z)
- m.userData.nx=nx;m.userData.ny=ny
+ m.userData.nx=nx;m.userData.ny=ny;m.userData.semanticId='entrance_flag_'+index
  m.castShadow=false;m.receiveShadow=true
  cloth[index]=m;model.add(m)
  for(let j=0;j<=3;j++)pole(x,y-HEIGHT*j/3-.017,z,.075,.034,'c3c6c8',14)

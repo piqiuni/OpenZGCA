@@ -1,6 +1,5 @@
 import { createElement, ChevronsLeftRight, X, MapPinned, Camera, Monitor, FileDown } from 'lucide'
 import { apiUrl } from './api.js'
-import { captureExample, stopCampusWalk } from './view/explorer.js'
 import { closeFeaturePage } from './feature-state.js'
 import map from './maps/zgca/map.json'
 import './examples.css'
@@ -156,11 +155,12 @@ export function setupExamples({ensureViewer,openSpace,visit,openDesk,improve}) {
           }
         }
         if (!res.ok) throw Error(data.error || `保存失败（${res.status}）`)
-        if (!data.row || typeof data.row!=='object') throw Error('服务未返回影像状态。')
+        if (op!=='delete' && (!data.row || typeof data.row!=='object')) throw Error('服务未返回影像状态。')
         if (version!==epoch) return
         media ??= {}
         media.rows ??= {}
-        media.rows[id]=data.row
+        if (op==='delete' || !data.row) delete media.rows[id]
+        else media.rows[id]=data.row
         if (id===activeId) renderMedia()
       } catch (error) {
         message.textContent=error?.message || '保存失败，请稍后重试。'
@@ -202,7 +202,7 @@ export function setupExamples({ensureViewer,openSpace,visit,openDesk,improve}) {
       if (!item.frames) {
         await ensureViewer()
         if (version!==revision) return
-        item.frames = await captureExample(item.point,item.model)
+        item.frames = await (await import('./view/explorer.js')).captureExample(item.point,item.model)
       }
       if (version!==revision) return
       status.textContent = ''
@@ -250,7 +250,7 @@ export function setupExamples({ensureViewer,openSpace,visit,openDesk,improve}) {
       ? (typeof history.state?.previousHash === 'string' ? history.state.previousHash : previousHash)
       : location.hash
     closeFeaturePage({restore:false})
-    stopCampusWalk()
+    if (document.body.classList.contains('campus-walking')) import('./view/explorer.js').then(m => m.stopCampusWalk())
     document.getElementById('panel').hidden=true
     document.getElementById('results').hidden=true
     history.replaceState(null,'','#examples')

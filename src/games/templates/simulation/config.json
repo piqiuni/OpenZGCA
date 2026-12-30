@@ -1,0 +1,12 @@
+{
+  "title": "七日实验室",
+  "days": 7,
+  "funds": 6,
+  "goal": 16,
+  "actions": [
+    { "name": "申请经费", "cost": -5, "output": 0 },
+    { "name": "升级仪器", "cost": 3, "output": 0, "upgrade": true },
+    { "name": "开展实验", "cost": 2, "output": 2 },
+    { "name": "整理数据", "cost": 0, "output": 1 }
+  ]
+}

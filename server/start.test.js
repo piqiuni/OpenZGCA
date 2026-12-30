@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { request } from 'node:http'
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -57,9 +58,9 @@ async function setup(t, mode) {
     await new Promise(done => server.close(done))
     await rm(root, { recursive: true, force: true })
   })
-  async function call(path, cookie = '', fields, source = origin) {
+  async function call(path, cookie = '', fields, source = origin, extraHeaders = {}) {
     const port = server.address().port
-    const headers = { host: mode ? 'campus.test' : `127.0.0.1:${port}`, cookie }
+    const headers = { host: mode ? 'campus.test' : `127.0.0.1:${port}`, cookie, ...extraHeaders }
     let body
     if (fields) {
       if (mode) headers.origin = source
@@ -76,8 +77,9 @@ async function setup(t, mode) {
       const req = request({ hostname: '127.0.0.1', port, path, headers, method: body ? 'POST' : 'GET' }, async res => {
         const parts = []
         for await (const chunk of res) parts.push(chunk)
-        const text = Buffer.concat(parts).toString()
-        done({ status: res.statusCode, headers: res.headers, text, json: () => JSON.parse(text) })
+        const bytes = Buffer.concat(parts)
+        const text = bytes.toString()
+        done({ status: res.statusCode, headers: res.headers, bytes, text, json: () => JSON.parse(text) })
       })
       req.on('error', reject)
       req.end(body)
@@ -182,7 +184,7 @@ test('health and builtin templates expose the backend contract', async t => {
   assert.equal(typeof health.version, 'string')
   assert.equal(typeof health.uptime, 'number')
   const templates = (await call('/api/templates')).json().templates.filter(row => row.builtin)
-  assert.deepEqual(templates.map(row => row.id), ['desk-single', 'desk-row3', 'c3-dorm-v1', 'asset-v1'])
+  assert.deepEqual(templates.map(row => row.id), ['desk-single', 'desk-row3', 'c3-dorm-v1', 'meeting-c8', 'asset-v1'])
 })
 
 test('public task lifecycle, file visibility and persisted identities', async t => {
@@ -263,6 +265,26 @@ test('direct submissions stay private until review and replacement requires plac
   assert.equal((await call(route + 'approve', reviewer, {})).status, 200)
   assert.equal((await call(created.modelUrl)).status, 404)
   assert.equal((await call(replacement.modelUrl)).status, 200)
+})
+
+test('calibration persists the full six-axis pose and terrain evidence', async t => {
+  const { call, callJson, login } = await setup(t, config)
+  const alice = await login('alice')
+  const pose = {
+    point: { target: [12, 0.2, -30], orbit: [0.4, 1.1, 18] },
+    transform: { translation: [0.75, 0.3, -0.4], rotation: [3, 27, -2], scale: 1.25 },
+    surface: { source: 'campus-terrain', minY: -0.02, maxY: 0.06, spread: 0.08, samples: 25, stable: false },
+  }
+  const created = (await call('/api/tasks', alice, {
+    kind: '建模', title: 'C 区入口六轴校准', place: 'gate', submitted: '1',
+    files: [['entrance.glb', triangle()]],
+  })).json()
+  await calibrate(callJson, created.calibrationPath, pose)
+  const task = (await call(`/api/tasks/${created.id}`, alice)).json()
+  assert.deepEqual(task.transform, pose.transform)
+  const calibration = task.versions.at(-1).calibration
+  assert.deepEqual(calibration.pose.transform, pose.transform)
+  assert.deepEqual(calibration.pose.surface, { ...pose.surface, stable: true })
 })
 
 test('template improvements and their revisions require separate review and optional media stays private', async t=>{
@@ -398,7 +420,7 @@ test('personal model revisions preserve calibrated floor placement through appro
   assert.equal((await call(task.modelUrl,reviewer)).status,200)
   const pendingPose={
     point:{ target:[-58,next.point.target[1],-81], orbit:[.3,1.2,20] },
-    transform:{yaw:40,scale:1,lift:0},
+    transform:{translation:[0,0,0],rotation:[0,40,0],scale:1},
   }
   await calibrate(callJson,next.calibrationPath,pendingPose)
   const pendingTask=(await call(`/api/tasks/${task.id}`,reviewer)).json()
@@ -641,4 +663,343 @@ test('template promotion refuses media attachments and publishes the pending rev
   assert.equal((await call(candidate)).status,200)
   const context=(await call('/api/template-context')).json()
   assert.equal(context.templates.find(row=>row.id===created.id).modelVersion,2)
+})
+
+test('persisted chunk store resumes missing offsets across store restarts', async t => {
+  const { createChunkStore, uploadIdentity } = await import('./submission-chunks.js')
+  const { createHash } = await import('node:crypto')
+  const root = await mkdtemp(join(tmpdir(), 'oz-chunks-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const block = 2 * 1024 * 1024
+  const part0 = Buffer.alloc(block, 0x41)
+  const part1 = Buffer.alloc(block, 0x42)
+  const part2 = Buffer.alloc(1024, 0x43)
+  const full = Buffer.concat([part0, part1, part2])
+  const digest = createHash('sha256').update(full).digest('hex')
+  const identity = uploadIdentity('a'.repeat(64), 'deadbeef0123')
+
+  const store1 = createChunkStore(root)
+  assert.equal(await store1.append({ identity, offset: 0, total: full.length, block, digest, bytes: part0 }, 'asset'), null)
+  // Simulate HTTP 502 / server restart with a brand new store instance reading the same root.
+  const store2 = createChunkStore(root)
+  const prog1 = await store2.progress(identity)
+  assert.equal(prog1.offset, block)
+  assert.deepEqual(prog1.receivedOffsets, [0])
+  assert.deepEqual(prog1.missingOffsets, [block, block * 2])
+
+  // Idempotent replay of already-acknowledged block succeeds.
+  assert.equal(await store2.append({ identity, offset: 0, total: full.length, block, digest, bytes: part0 }, 'asset'), null)
+  // Out-of-order upload of block 2 works, leaving block 1 as missing.
+  assert.equal(await store2.append({ identity, offset: block * 2, total: full.length, block, digest, bytes: part2 }, 'asset'), null)
+  const prog2 = await store2.progress(identity)
+  assert.deepEqual(prog2.missingOffsets, [block])
+  // Supplying the final missing block completes assembly.
+  const stream = await store2.append({ identity, offset: block, total: full.length, block, digest, bytes: part1 }, 'asset')
+  assert.ok(stream)
+  const chunks = []
+  for await (const c of stream) chunks.push(c)
+  assert.equal(Buffer.concat(chunks).equals(full), true)
+  const progAfter = await store2.progress(identity)
+  assert.equal(progAfter.offset, 0)
+})
+
+test('outdoor claim persists point/taskMode and auto-linked asset submission updates via updateToken without re-binding', async t => {
+  const { call, callJson, login } = await setup(t, config)
+  const alice = await login('alice')
+  const claimRes = await callJson('/api/claims', {
+    spaceId: 'zone-c', nickname: '松柏', name: 'C区入口改造测试', description: '核对旗帜与道闸',
+    point: [2.5, 6.25], taskMode: 'revision',
+  }, alice)
+  assert.equal(claimRes.status, 201, claimRes.text)
+  assert.deepEqual(claimRes.json().claim.point, [2.5, 6.25])
+  assert.equal(claimRes.json().claim.taskMode, 'revision')
+  const claimId = claimRes.json().claim.id
+  const grantToken = (await callJson(`/api/claims/${claimId}/authorize`, {}, alice)).json().token
+
+  const blend = new Blob([Buffer.from('BLENDER-v402dummy')], { type: 'application/octet-stream' })
+  const patchJson = JSON.stringify({
+    schemaVersion: 1, baseVersion: 'testbase', ops: [
+      { id: 'rm-col', op: 'REMOVE', targetSemanticId: 'c5_columns', confidence: 'user_confirmed' },
+    ],
+  })
+  const camerasJson = JSON.stringify({
+    schemaVersion: 1,
+    sharedIntrinsics: { focalMm: 16, sensorWidthMm: 36, width: 1920, height: 1080 },
+    views: [{
+      viewId: 'cam-01', role: 'target', location: [0, -20, 1.7], rotationEuler: [1.55, 0, 0],
+      focalMm: 16, sensorWidthMm: 36,
+    }],
+  })
+  const qaJson = JSON.stringify({
+    schemaVersion: 1, verifierMode: 'subagent',
+    checks: { geometry: 'pass', file: 'pass', visual: 'pass', human: 'pending' },
+    alignmentViews: [{ viewId: 'cam-01', status: 'PASS' }],
+    reviewViews: [{ viewId: 'cam-01', status: 'PASS' }],
+  })
+  const version = '0123456789ab'
+  const createdRes = await call('/api/asset-submissions', alice, {
+    version, privacyConfirmed: '1',
+    asset: JSON.stringify({ kind: '设施', spaceId: 'zone-c', note: 'C区入口', scope: 'exterior', taskMode: 'revision' }),
+    claimId, claimToken: grantToken,
+    patch: patchJson, cameras: camerasJson, qaReport: qaJson,
+    files: [['model.blend', blend], ['model.glb', triangle()]],
+  })
+  assert.equal(createdRes.status, 201, createdRes.text)
+  const created = createdRes.json()
+  assert.equal(created.scope, 'exterior')
+  assert.equal(created.bound, true)
+  assert.match(created.updateToken, /^[a-f0-9]{64}$/)
+
+  // Opening calibration exposes scenePatch & reviewCameras.
+  const calToken = created.calibrationPath.match(/#calibrate\/([a-f0-9]{64})$/)?.[1]
+  const calOpen = await callJson('/api/calibration/open', { token: calToken })
+  assert.equal(calOpen.status, 200)
+  assert.equal(calOpen.json().task.scenePatch.ops.length, 1)
+  assert.equal(calOpen.json().task.reviewCameras.views.length, 1)
+
+  // Confirm calibration so the task enters review (evolve requires review/done).
+  await calibrate(callJson, created.calibrationPath, exteriorPose)
+
+  // Another session with NO cookie uses X-Task-Update-Token directly to evolve without calling /bind.
+  const modelUrl = (await call(`/api/tasks/${created.id}`, alice)).json().modelUrl
+  const evolveRes = await call(`/api/tasks/${created.id}/evolve`, '', {
+    baseModel: modelUrl,
+    changes: '优化道闸角度',
+    privacyConfirmed: '1',
+    files: [['model.blend', new Blob([Buffer.from('BLENDER-v402dummy2')])], ['model.glb', triangle()]],
+  }, origin, { 'x-task-update-token': created.updateToken })
+  assert.equal(evolveRes.status, 200, evolveRes.text)
+  assert.equal(evolveRes.json().modelVersion, 2)
+  const calLinkRes = await callJson(`/api/tasks/${created.id}/calibration-link`, {}, '', origin)
+  assert.equal(calLinkRes.status, 401)
+})
+
+test('GET /api/scene-base returns extracted manifest and textured GLB', async t => {
+  const { call } = await setup(t, config)
+  const manifestRes = await call('/api/scene-base?x=0&z=5&editRadius=35&contextRadius=100&spaceId=zone-c&format=manifest')
+  assert.equal(manifestRes.status, 200, manifestRes.text)
+  const manifest = manifestRes.json()
+  assert.ok(manifest.baseVersion)
+  assert.ok(manifest.layers.includes('Flags'))
+  assert.ok(manifest.layers.includes('Streets'))
+  assert.ok(manifest.layers.includes('Ground'))
+  assert.ok(manifest.texturedCount > 15, `expected >15 textured objects, got ${manifest.texturedCount}`)
+  for (const kind of ['leaf', 'pave', 'road', 'lawn', 'shade', 'flag']) {
+    assert.ok(manifest.objects.some(o => o.kind === kind && o.textured === true), `missing textured kind ${kind}`)
+  }
+
+  const glbRes = await call('/api/scene-base?x=0&z=5&editRadius=35&contextRadius=100&spaceId=zone-c&format=glb')
+  assert.equal(glbRes.status, 200)
+  assert.ok(glbRes.bytes.length > 100000)
+  assert.equal(glbRes.bytes.subarray(0, 4).toString(), 'glTF')
+  const jsonLen = glbRes.bytes.readUInt32LE(12)
+  const doc = JSON.parse(glbRes.bytes.subarray(20, 20 + jsonLen).toString('utf8'))
+  const leafMat = (doc.materials || []).find(m => m.name === 'Mat_leaf')
+  assert.ok(leafMat, 'missing Mat_leaf in GLB')
+  assert.equal(leafMat.alphaMode, 'MASK')
+  assert.equal(leafMat.alphaCutoff, 0.22)
+  assert.equal(leafMat.doubleSided, true)
+  assert.ok(leafMat.pbrMetallicRoughness?.baseColorTexture, 'Mat_leaf missing baseColorTexture')
+  assert.deepEqual(leafMat.pbrMetallicRoughness?.baseColorFactor ?? [1, 1, 1, 1], [1, 1, 1, 1])
+  const shadeMat = (doc.materials || []).find(m => m.name === 'Mat_shade')
+  assert.ok(shadeMat, 'missing Mat_shade in GLB')
+  assert.equal(shadeMat.alphaMode, 'BLEND')
+  const texNames = new Set([
+    ...(doc.textures || []).map(x => x.name),
+    ...(doc.images || []).map(x => x.name),
+  ])
+  for (const name of ['OZ_PUBLIC_BASE_leaf', 'OZ_PUBLIC_BASE_pave', 'OZ_PUBLIC_BASE_road', 'OZ_PUBLIC_BASE_lawn']) {
+    assert.ok(texNames.has(name), `missing embedded texture ${name}`)
+  }
+})
+
+test('evolve works while calibrate, claimed tasks submit via submit-token without cookie, and resume keeps updateToken', async t => {
+  const { call, callJson, login } = await setup(t, config)
+  const { uploadIdentity, previousSubmission } = await import('./submission-chunks.js')
+  const alice = await login('alice')
+
+  // 1) evolve while status === 'calibrate' via X-Task-Update-Token
+  const claimRes = await callJson('/api/claims', {
+    spaceId: 'zone-c', nickname: '松柏', name: '待校准迭代测试', description: '待校准状态下直接迭代',
+    point: [1.5, 4.5], taskMode: 'revision',
+  }, alice)
+  assert.equal(claimRes.status, 201, claimRes.text)
+  const claimId = claimRes.json().claim.id
+  const grantToken = (await callJson(`/api/claims/${claimId}/authorize`, {}, alice)).json().token
+  const blend = new Blob([Buffer.from('BLENDER-v402dummy')], { type: 'application/octet-stream' })
+  const createdRes = await call('/api/asset-submissions', alice, {
+    version: 'abcdef012345', privacyConfirmed: '1',
+    asset: JSON.stringify({ kind: '设施', spaceId: 'zone-c', note: '待校准迭代', scope: 'exterior', taskMode: 'revision' }),
+    claimId, claimToken: grantToken,
+    files: [['model.blend', blend], ['model.glb', triangle()]],
+  })
+  assert.equal(createdRes.status, 201, createdRes.text)
+  const created = createdRes.json()
+  assert.equal(created.status, 'calibrate')
+  assert.match(created.updateToken, /^[a-f0-9]{64}$/)
+
+  const v1Url = (await call(`/api/tasks/${created.id}`, alice)).json().modelUrl
+  const evolveRes = await call(`/api/tasks/${created.id}/evolve`, '', {
+    baseModel: v1Url,
+    changes: '待校准时补充栏杆细节',
+    privacyConfirmed: '1',
+    files: [['model.blend', new Blob([Buffer.from('BLENDER-v402dummy2')])], ['model.glb', triangle()]],
+  }, origin, { 'x-task-update-token': created.updateToken })
+  assert.equal(evolveRes.status, 200, evolveRes.text)
+  assert.equal(evolveRes.json().status, 'calibrate')
+  assert.equal(evolveRes.json().modelVersion, 2)
+  assert.match(evolveRes.json().calibrationPath, /^\/#calibrate\/[a-f0-9]{64}$/)
+
+  // 2) claim open modeling task -> submit-token -> submit GLB with NO cookie
+  const openRes = await call('/api/tasks', alice, {
+    place: 'home', kind: '建模', scope: 'exterior',
+    title: '任务大厅认领后免绑定提交', description: '待认领建模任务',
+  })
+  assert.equal(openRes.status, 201, openRes.text)
+  const openId = openRes.json().id
+  assert.equal((await call(`/api/tasks/${openId}/claim`, alice, {})).status, 200)
+  const tokenRes = await callJson(`/api/tasks/${openId}/submit-token`, {}, alice)
+  assert.equal(tokenRes.status, 200, tokenRes.text)
+  const { token: submitToken } = tokenRes.json()
+  assert.match(submitToken, /^[a-f0-9]{64}$/)
+
+  const submitRes = await call(`/api/tasks/${openId}/submit`, '', {
+    privacyConfirmed: '1',
+    description: 'CLI 直接提交到已认领任务',
+    files: [['model.blend', blend], ['model.glb', triangle()]],
+  }, origin, { 'x-task-update-token': submitToken })
+  assert.equal(submitRes.status, 200, submitRes.text)
+  assert.equal(submitRes.json().status, 'calibrate')
+  assert.match(submitRes.json().calibrationPath, /^\/#calibrate\/[a-f0-9]{64}$/)
+
+  // 3) previousSubmission preserves deterministic updateToken on auto-bound resume
+  const key = 'a'.repeat(64)
+  const identity = uploadIdentity(key, 'fedcba987654')
+  const fakeTask = {
+    id: 'task-resume-1',
+    uploadHash: identity.uploadHash,
+    sourceVersion: identity.version,
+    status: 'calibrate',
+    files: [],
+    updateTokenHash: createHash('sha256').update(`update:${identity.updateToken}`).digest('hex'),
+  }
+  const resumed = previousSubmission([fakeTask], identity)
+  assert.equal(resumed.bound, true)
+  assert.equal(resumed.updateToken, identity.updateToken)
+})
+
+test('scene-base exposes semanticGroups, connectionZones and coordinateSystem for zone-c entrance', async t => {
+  const { call } = await setup(t, config)
+  const manifestRes = await call('/api/scene-base?x=20&z=10&editRadius=55&contextRadius=120&blendMargin=12&spaceId=zone-c&format=manifest')
+  assert.equal(manifestRes.status, 200, manifestRes.text)
+  const manifest = manifestRes.json()
+  assert.equal(manifest.coordinateSystem.recommendedUploadCoordinateSpace, 'world')
+  assert.ok(Array.isArray(manifest.blendBounds) && manifest.blendBounds.length === 6)
+  assert.ok(Array.isArray(manifest.connectionZones) && manifest.connectionZones.length > 0)
+  const groupIds = new Set((manifest.semanticGroups || []).map(g => g.semanticId))
+  for (const requiredId of ['c5_roof', 'c5_c9_pergola_beams', 'c5_c9_pergola_side_beams', 'east_gate_bollards', 'east_gate_pillars']) {
+    assert.ok(groupIds.has(requiredId), `missing semanticGroup ${requiredId}`)
+  }
+})
+
+test('world-coordinate upload preserves transform across calibration and allows disjoint sourceEdit patches', async t => {
+  const { call, callJson, login } = await setup(t, config)
+  const alice = await login('alice')
+  const reviewer = await login('reviewer')
+  const blend = new Blob([Buffer.from('BLENDER-v402world')], { type: 'application/octet-stream' })
+
+  async function submitPatchTask(version, targetSemanticId, anchor) {
+    const patchJson = JSON.stringify({
+      schemaVersion: 1,
+      baseVersion: 'v2base123456',
+      editBounds: [anchor[0] - 5, -5, anchor[2] - 5, anchor[0] + 5, 25, anchor[2] + 5],
+      ops: [{ id: `rep-${targetSemanticId}`, op: 'REPLACE', targetSemanticId, nodeName: 'ReplacedMesh' }],
+    })
+    const placementJson = JSON.stringify({
+      coordinateSpace: 'world',
+      anchor,
+      translation: [0.25, 0, -0.5],
+      rotation: [0, 0, 0],
+      scale: 1,
+      autoGround: false,
+      baseVersion: 'v2base123456',
+    })
+    const res = await call('/api/asset-submissions', alice, {
+      version, privacyConfirmed: '1',
+      asset: JSON.stringify({
+        kind: '设施', spaceId: 'zone-c', scope: 'exterior',
+        coordinateSpace: 'world', baseVersion: 'v2base123456', note: `replace ${targetSemanticId}`,
+      }),
+      patch: patchJson,
+      placement: placementJson,
+      files: [['model.blend', blend], ['model.glb', triangle()]],
+    })
+    assert.equal(res.status, 201, res.text)
+    return res.json()
+  }
+
+  const t1 = await submitPatchTask('112233445566', 'c5_c9_pergola_beams', [1, 18.6, -15])
+  assert.equal(t1.scope, 'exterior')
+  assert.equal(t1.coordinateSpace, 'world')
+  const calToken1 = t1.calibrationPath.match(/#calibrate\/([a-f0-9]{64})$/)?.[1]
+  const open1 = (await callJson('/api/calibration/open', { token: calToken1 })).json()
+  assert.equal(open1.pose.coordinateSpace, 'world')
+  assert.equal(open1.pose.autoGround, false)
+  assert.equal(open1.pose.prealigned, true)
+  assert.deepEqual(open1.pose.transform.translation, [0.25, 0, -0.5])
+  assert.equal(open1.task.sourceEdit, true)
+
+  const confirm1 = await callJson('/api/calibration/confirm', {
+    token: calToken1, point: open1.pose.point, transform: open1.pose.transform, coordinateSpace: 'world',
+  })
+  assert.equal(confirm1.status, 200, confirm1.text)
+  const approve1 = await call(`/api/tasks/${t1.id}/approve`, reviewer, {})
+  assert.equal(approve1.status, 200, approve1.text)
+
+  // Disjoint semantic ID in the same zone-c can be approved concurrently.
+  const t2 = await submitPatchTask('223344556677', 'east_gate_bollards', [19.5, 0.1, 32.3])
+  const calToken2 = t2.calibrationPath.match(/#calibrate\/([a-f0-9]{64})$/)?.[1]
+  const open2 = (await callJson('/api/calibration/open', { token: calToken2 })).json()
+  await callJson('/api/calibration/confirm', {
+    token: calToken2, point: open2.pose.point, transform: open2.pose.transform, coordinateSpace: 'world',
+  })
+  const approve2 = await call(`/api/tasks/${t2.id}/approve`, reviewer, {})
+  assert.equal(approve2.status, 200, approve2.text)
+
+  // Conflicting semantic ID in zone-c must return 409.
+  const t3 = await submitPatchTask('334455667788', 'east_gate_bollards', [19.5, 0.1, 32.3])
+  const calToken3 = t3.calibrationPath.match(/#calibrate\/([a-f0-9]{64})$/)?.[1]
+  const open3 = (await callJson('/api/calibration/open', { token: calToken3 })).json()
+  await callJson('/api/calibration/confirm', {
+    token: calToken3, point: open3.pose.point, transform: open3.pose.transform, coordinateSpace: 'world',
+  })
+  const approve3 = await call(`/api/tasks/${t3.id}/approve`, reviewer, {})
+  assert.equal(approve3.status, 409, approve3.text)
+
+  // Evolve approved world task with new placement and verify v2 initialPose carries it.
+  const v2Res = await call(`/api/tasks/${t2.id}/evolve`, alice, {
+    baseModel: approve2.json().modelUrl,
+    changes: '微调护柱间距',
+    privacyConfirmed: '1',
+    placement: JSON.stringify({
+      coordinateSpace: 'world', anchor: [19.5, 0.1, 32.3],
+      translation: [0.5, 0, -0.2], rotation: [0, 2, 0], scale: 1, autoGround: false, baseVersion: 'v2base123456',
+    }),
+    files: [['model.blend', blend], ['model.glb', triangle()]],
+  })
+  assert.equal(v2Res.status, 200, v2Res.text)
+  const v2CalToken = v2Res.json().calibrationPath.match(/#calibrate\/([a-f0-9]{64})$/)?.[1]
+  const v2Open = (await callJson('/api/calibration/open', { token: v2CalToken })).json()
+  assert.equal(v2Open.pose.coordinateSpace, 'world')
+  assert.deepEqual(v2Open.pose.transform.translation, [0.5, 0, -0.2])
+
+  // Invalid Scene Patch returns HTTP 400 with exact failing field path.
+  const badPatchRes = await call('/api/asset-submissions', alice, {
+    version: '445566778899', privacyConfirmed: '1',
+    asset: JSON.stringify({ kind: '设施', spaceId: 'zone-c', scope: 'exterior' }),
+    patch: JSON.stringify({ schemaVersion: 1, ops: [], blendedConnections: [{ id: 'c0', kind: 'bogus_kind' }] }),
+    files: [['model.blend', blend], ['model.glb', triangle()]],
+  })
+  assert.equal(badPatchRes.status, 400, badPatchRes.text)
+  assert.match(badPatchRes.json().error, /Scene Patch字段校验未通过：.*blendedConnections\[0\]\.kind/)
 })

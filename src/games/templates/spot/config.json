@@ -1,0 +1,11 @@
+{
+  "title": "镜头里的线索",
+  "seconds": 45,
+  "penalty": 3,
+  "ids": ["gate", "plaza", "bridge", "court", "tea", "atrium"],
+  "hints": {
+    "gate": "从这里步入校园",
+    "court": "运球、传球、投篮",
+    "bridge": "在两端之间架起通道"
+  }
+}

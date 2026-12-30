@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {at,to,box,slab,pole,plane,face,span,poly,block,path,section,canvas,mats,label,text,PI} from './geometry.js'
+import {at,to,box,slab,pole,plane,face,span,poly,block,path,section,subpart,canvas,mats,label,text,PI} from './geometry.js'
 
 // The courtyard flight is the exception to the narrower steel staircases.
 // In the C5 photographs the low landing faces the B1 stairs and the upper
@@ -719,28 +719,30 @@ export function atRearDoor(x,z){
 export function grandStair({a,b,h}){
  const dx=b[0]-a[0],dz=b[1]-a[1],L=Math.hypot(dx,dz),heading=Math.atan2(dz,dx)
  section('C5 · garden stair')
- at(a[0],a[1],heading,()=>{
-  stoneStairs(L,h)
-  escalators(L,h,'',0,4.717,true)
-  sideGarden(L,h)
-  curvedGlazing(L,h)
- })
- at(b[0],b[1],heading,()=>{
-  // Staggered ash pavers at the stair. The dark timber starts at the door.
-  for(let i=0;i<21;i++){
-   const x=.143+i*.285
-   let z=-6.454,k=0
-   while(z<6.447){
-    const next=Math.min(6.454,z+(k===0?.455+(i%4)*.177:1.185))
-    const c=['b9bcc1','bcbfc3','a9acb2','b8b8ba','d2d2d1','a3a6aa'][(i*5+k*7+(i*k)%7)%6]
-    slab(x,h-.013,(next+z)*.5,.282,next-z-.004,c,'pave',3.5)
-    z=next;k++
+ subpart('c5_garden_stair',()=>{
+  at(a[0],a[1],heading,()=>{
+   subpart('c5_garden_stair_steps',()=>stoneStairs(L,h))
+   subpart('c5_garden_escalators',()=>escalators(L,h,'',0,4.717,true))
+   subpart('c5_garden_stair_planter',()=>sideGarden(L,h))
+   subpart('c5_garden_stair_glazing',()=>curvedGlazing(L,h))
+  })
+  subpart('c5_garden_stair_landing',()=>at(b[0],b[1],heading,()=>{
+   // Staggered ash pavers at the stair. The dark timber starts at the door.
+   for(let i=0;i<21;i++){
+    const x=.143+i*.285
+    let z=-6.454,k=0
+    while(z<6.447){
+     const next=Math.min(6.454,z+(k===0?.455+(i%4)*.177:1.185))
+     const c=['b9bcc1','bcbfc3','a9acb2','b8b8ba','d2d2d1','a3a6aa'][(i*5+k*7+(i*k)%7)%6]
+     slab(x,h-.013,(next+z)*.5,.282,next-z-.004,c,'pave',3.5)
+     z=next;k++
+    }
    }
-  }
-  slab(5.995,h-.009,0,.054,13.04,'646367')
-  track(h)
-  wing(h)
-  portal(h)
+   slab(5.995,h-.009,0,.054,13.04,'646367')
+   track(h)
+   wing(h)
+   portal(h)
+  }))
  })
  section('Skywalk · stairs')
 }

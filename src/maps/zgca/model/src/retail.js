@@ -1,4 +1,4 @@
-import {at,section,box,slab,plane,pole,beam,face,block,label,text,PI,tau,V} from './geometry.js'
+import {at,section,subpart,box,slab,plane,pole,beam,face,block,label,text,PI,tau,V} from './geometry.js'
 import {shade} from './garden.js'
 import {ang} from './buildings.js'
 
@@ -229,7 +229,7 @@ function capsule(w){
 export function retail(){
  section('C5 · Galbot')
  // Leave the bottom landing of the skywalk unobstructed.
- at(12,0,-ang,()=>at(31.87,18.25,PI,()=>capsule(4.38)))
+ subpart('c5_galbot_pavilion',()=>at(12,0,-ang,()=>at(31.87,18.25,PI,()=>capsule(4.38))))
  section('C9 · Galbot')
- at(-9.4,20.8,PI+ang,()=>capsule(4.05))
+ subpart('c9_galbot_pavilion',()=>at(-9.4,20.8,PI+ang,()=>capsule(4.05)))
 }

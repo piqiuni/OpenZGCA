@@ -69,7 +69,8 @@ def fixture(page):
     page.route('**/api/files/demo/result',lambda r:r.fulfill(body=data,content_type='model/gltf-binary'))
     page.route('**/api/tasks',lambda r:r.fulfill(json=[task,dict(task,title='未完成',status='open'),
         dict(task,title='私有',scope='interior'),dict(task,title='未公开',openSource=False)]))
-    page.click('#examples')
+    page.goto(base + '#examples')
+    page.wait_for_selector('#examplesDialog[open]')
     page.locator('.ex-list button:has-text("示例楼")').click()
     page.wait_for_selector('.ex-text h3:text("示例楼")')
     page.wait_for_selector('.ex-compare:not([hidden])')

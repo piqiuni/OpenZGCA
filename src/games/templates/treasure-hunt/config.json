@@ -1,0 +1,8 @@
+{
+  "title": "云端寻宝",
+  "spawn": "gate",
+  "targets": ["plaza", "tea", "bridge", "north", "gardens"],
+  "speed": 28,
+  "radius": 10,
+  "seconds": 90
+}

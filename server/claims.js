@@ -43,8 +43,10 @@ function relation(a, b) {
 }
 
 function present(row, place, user, proximity, done) {
-  const { id, spaceId, nickname, name, description, createdAt } = row
+  const { id, spaceId, nickname, name, description, createdAt, point, taskMode } = row
   return { id, spaceId, spaceName:place.spaceName, nickname, name, description, createdAt,
+    ...(Array.isArray(point) ? { point } : {}),
+    ...(taskMode ? { taskMode } : {}),
     mine:row.ownerId === user.id, relation:proximity, status:done ? 'done' : 'claimed' }
 }
 
@@ -132,12 +134,25 @@ export function createClaimStore(root, spaces, loadTasks) {
     },
     // Mutations run inside the task API's shared read-modify-write queue.
     async create(body, user) {
-      if (Object.keys(body).some(k => !['spaceId','nickname','name','description'].includes(k))) {
+      if (Object.keys(body).some(k => !['spaceId','nickname','name','description','point','taskMode'].includes(k))) {
         fail(400, '请只提交公开区域、昵称、地点名称和描述')
       }
       const { spaceId } = body
       const place = (await catalogue()).get(spaceId)
       if (!place) fail(404, '请选择公开区域或楼层')
+      let point = null
+      if (body.point != null) {
+        if (!Array.isArray(body.point) || body.point.length !== 2 ||
+            body.point.some(v => typeof v !== 'number' || !Number.isFinite(v) || Math.abs(v) > 100000)) {
+          fail(400, '选点坐标无效')
+        }
+        point = body.point.map(v => Math.round(v * 1000) / 1000)
+      }
+      let taskMode = null
+      if (body.taskMode != null && body.taskMode !== '') {
+        if (!['new', 'revision', 'correction'].includes(body.taskMode)) fail(400, '任务类型无效')
+        taskMode = body.taskMode
+      }
       const nickname = field(body.nickname, '昵称', 24)
       const name = field(body.name, '地点名称', 60)
       const description = field(body.description, '描述', 300)
@@ -146,6 +161,8 @@ export function createClaimStore(root, spaces, loadTasks) {
         fail(409, '该地点已被认领，请刷新查看或选择其他地点')
       }
       const row = { id:randomUUID(), ownerId:user.id, spaceId, nickname, name, description,
+        ...(point ? { point } : {}),
+        ...(taskMode ? { taskMode } : {}),
         createdAt:new Date().toISOString() }
       rows.unshift(row)
       await save(rows)

@@ -1,42 +1,86 @@
 import * as T from 'three'
 import './campus-walk.css'
+import { createElement, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, MousePointer2, LogOut, Hand } from 'lucide'
+import { createFirstPersonMotion } from './first-person-motion.js'
+import { northAzimuth } from '../maps/zgca/model/src/region-plan.js'
 
-const eyeHeight = 1.68
-const bodyRadius = .28
-const stepSize = .2
 const clamp = T.MathUtils.clamp
+const COMPASS = ['北','东北','东','东南','南','西南','西','西北']
 
-export function createCampusWalk({ camera, canvas, host, controls, redraw, getTerrain }) {
+export function createCampusWalk({ camera, canvas, host, controls, redraw, getTerrain, onChange, landmarks = [] }) {
   const hud = document.createElement('div')
   hud.id = 'campusWalkHud'
   hud.hidden = true
-  hud.innerHTML = `<div class="cw-look-zone" aria-hidden="true"></div>
-    <div class="cw-pad" role="group" aria-label="第一视角移动">
-      ${[['KeyW','W','前进'],['KeyA','A','左移'],['KeyS','S','后退'],['KeyD','D','右移']]
-        .map(([key,letter,label]) => `<button type="button" data-move="${key}" aria-label="${label}">${letter}</button>`).join('')}
-    </div>
-    <div class="cw-hint" role="note"><span>拖动画面转向 · WASD / 方向键移动 · Esc 退出</span>
-      <button type="button" data-hint-close title="关闭提示" aria-label="关闭提示">×</button></div>
-    <button type="button" class="cw-exit" data-exit title="退出第一视角" aria-label="退出第一视角">退出</button>`
+  hud.innerHTML = `<div class="cw-status" role="status"><b data-near>校园</b><span data-head>北</span><em data-sprint hidden>Shift 疾跑</em></div>
+    <i class="cw-reticle" aria-hidden="true"></i>
+    <div class="cw-pad" role="group" aria-label="第一视角移动"></div>
+    <div class="cw-action" hidden></div>
+    <div class="cw-tools">
+      <button type="button" data-lock title="锁定鼠标视角" aria-label="锁定鼠标视角"></button>
+      <button type="button" data-exit title="退出第一视角" aria-label="退出第一视角">退出步行</button>
+    </div>`
   host.after(hud)
   const pad = hud.querySelector('.cw-pad')
-  const hint = hud.querySelector('.cw-hint')
-  const hintClose = hint.querySelector('[data-hint-close]')
+  const actionBox = hud.querySelector('.cw-action')
+  const statusNear = hud.querySelector('[data-near]'), statusHead = hud.querySelector('[data-head]'), statusSprint = hud.querySelector('[data-sprint]')
+  let statusKey = '', eyeY = null, eyeAt = 0, eyeBusy = false
+  const lock = hud.querySelector('[data-lock]')
+  lock.append(createElement(MousePointer2))
+  lock.hidden = !canvas.requestPointerLock
+  hud.querySelector('[data-exit]').prepend(createElement(LogOut))
+  for (const [key,icon,label] of [['KeyW',ArrowUp,'前进'],['KeyA',ArrowLeft,'左移'],['KeyS',ArrowDown,'后退'],['KeyD',ArrowRight,'右移']]) {
+    const button = document.createElement('button')
+    button.dataset.move = key
+    button.setAttribute('aria-label',label)
+    button.append(createElement(icon))
+    pad.append(button)
+  }
   const held = new Map(), keys = new Set()
   let active = false, drag, frame, last = 0
-  let hintDismissed = false
+  const motion = createFirstPersonMotion()
+  let action, people, generation = 0
   let yaw = 0, pitch = -.08, ground = 0
   let saved
   const player = new T.Vector3()
   const terrain = () => getTerrain()
 
-  function inLookZone() {
-    return true
+  function pose() {
+    return { mode:'walk',x:player.x,z:player.z,y:ground+1.68,yaw:-yaw,pitch }
+  }
+  function refreshAction() {
+    const next = terrain()?.action?.(pose())
+    const same = next?.label === action?.label && !!next?.run === !!action?.run
+    action = next
+    if (same) return
+    actionBox.hidden = !action
+    actionBox.replaceChildren()
+    if (!action) return
+    const title = document.createElement(action.run ? 'button' : 'span')
+    title.textContent = action.label
+    if (action.run) {
+      title.prepend(createElement(Hand))
+      title.onclick = () => interact()
+    }
+    actionBox.append(title)
+    action.choices?.forEach((choice,i) => {
+      const button = document.createElement('button')
+      button.textContent = choice.name
+      button.onclick = () => interact(i)
+      actionBox.append(button)
+    })
+  }
+  function interact(index) {
+    const current = terrain().action?.(pose())
+    const run = index == null ? current?.run : current?.choices?.[index]?.run
+    if (!run) return
+    run()
+    animate()
   }
   function updateKeys() {
     keys.clear()
     for (const key of held.values()) keys.add(key)
     for (const button of pad.children) button.setAttribute('aria-pressed',String(keys.has(button.dataset.move)))
+    updateStatus()
     if (keys.size) animate()
   }
   function releaseKeys() {
@@ -49,12 +93,13 @@ export function createCampusWalk({ camera, canvas, host, controls, redraw, getTe
     updateKeys()
   }
   function cancelInput() {
+    motion.reset(ground)
     releaseKeys()
     if (drag) {
       if (canvas.hasPointerCapture?.(drag.id)) canvas.releasePointerCapture(drag.id)
       drag = null
     }
-    canvas.style.cursor = 'default'
+    if (active) canvas.style.cursor = 'grab'
   }
   function press(source,key) {
     held.set(source,key)
@@ -64,80 +109,67 @@ export function createCampusWalk({ camera, canvas, host, controls, redraw, getTe
     const height = terrain()?.walk?.(x,z,previous)
     return Number.isFinite(height) ? height : null
   }
-  function surfaceAt(x,z,previous=ground) {
-    const center = groundAt(x,z,previous)
-    if (center == null) return null
-    let checkDiagonals = false
-    for (const i of [0,2,4,6]) {
-      const angle=i*Math.PI/4
-      const height=groundAt(x+Math.cos(angle)*bodyRadius,z+Math.sin(angle)*bodyRadius,center)
-      if (height == null || Math.abs(height-center)>.72) return null
-      if (Math.abs(height-center)>.15) checkDiagonals = true
-    }
-    if (checkDiagonals) {
-      for (const i of [1,3,5,7]) {
-        const angle=i*Math.PI/4
-        const height=groundAt(x+Math.cos(angle)*bodyRadius,z+Math.sin(angle)*bodyRadius,center)
-        if (height == null || Math.abs(height-center)>.72) return null
-      }
-    }
-    return center
-  }
-  function nearestGround(x,z,minimum=0) {
+  function nearestGround(x,z,minimum=0,feet=0) {
     x = clamp(x,-1095,1495)
     z = clamp(z,-695,795)
-    const direct = minimum<=0 ? surfaceAt(x,z,0) ?? groundAt(x,z,0) : null
-    if (direct != null) return {x,z,y:direct}
-    for (let radius = Math.max(2,minimum); radius <= 72; radius += 2) {
+    const direct = minimum<=0 ? groundAt(x,z,feet) : null
+    if (direct != null && (feet === 0 || Math.abs(direct-feet)<.6)) return {x,z,y:direct}
+    for (let radius = Math.max(.35,minimum); radius <= 72; radius += radius < 3 ? .35 : 2) {
       for (let i = 0; i < 16; i++) {
         const angle = i*Math.PI/8
         const px = clamp(x + Math.sin(angle)*radius,-1095,1495)
         const pz = clamp(z + Math.cos(angle)*radius,-695,795)
-        const y = surfaceAt(px,pz,0) ?? groundAt(px,pz,0)
-        if (y != null) return {x:px,z:pz,y}
+        const y = groundAt(px,pz,feet)
+        if (y != null && (feet===0 || Math.abs(y-feet)<.6)) return {x:px,z:pz,y}
       }
     }
-    return {x,z,y:0}
+    return null
+  }
+  function updateStatus() {
+    let near = '', best = 160 * 160
+    for (const place of landmarks) {
+      const d = (place.target[0] - player.x) ** 2 + (place.target[2] - player.z) ** 2
+      if (d < best) { best = d; near = place.name }
+    }
+    const bearing = (((northAzimuth - yaw) * 180 / Math.PI) % 360 + 360) % 360
+    const head = COMPASS[Math.round(bearing / 45) % 8]
+    const sprint = keys.has('ShiftLeft') || keys.has('ShiftRight')
+    const key = `${near}|${head}|${sprint}`
+    if (key === statusKey) return
+    statusKey = key
+    statusNear.textContent = near || '校园漫步'
+    statusHead.textContent = head
+    statusSprint.hidden = !sprint
   }
   function show() {
-    camera.position.set(player.x,ground+eyeHeight,player.z)
-    camera.rotation.set(pitch,yaw,0,'YXZ')
+    motion.applyCamera(camera,player,yaw,pitch)
+    // Ease the eye over curbs and steps; larger jumps (lifts, teleports) snap.
+    const now = performance.now(), raw = camera.position.y
+    if (eyeY === null || Math.abs(raw-eyeY) >= .28) eyeY = raw
+    else eyeY += (raw-eyeY) * (1-Math.exp(-clamp((now-eyeAt)/1000,0,.1)*12))
+    if (Math.abs(raw-eyeY) < .0005) eyeY = raw
+    eyeBusy = eyeY !== raw
+    eyeAt = now
+    camera.position.y = eyeY
+    people?.placeBody(player,ground,yaw,motion)
+    updateStatus()
+    refreshAction()
     redraw()
-  }
-  function step(dt) {
-    const forward = Number(keys.has('KeyW') || keys.has('ArrowUp')) - Number(keys.has('KeyS') || keys.has('ArrowDown'))
-    const side = Number(keys.has('KeyD')) - Number(keys.has('KeyA'))
-    if (!forward && !side) return
-    const length = Math.hypot(forward,side)
-    const speed = keys.has('ShiftLeft') || keys.has('ShiftRight') ? 9.5 : 5.2
-    const distance = dt*speed/Math.max(1,length)
-    const dx = (side*Math.cos(yaw)-forward*Math.sin(yaw))*distance
-    const dz = (-side*Math.sin(yaw)-forward*Math.cos(yaw))*distance
-    const steps = Math.max(1,Math.ceil(Math.hypot(dx,dz)/stepSize))
-    const sx = dx/steps, sz = dz/steps
-    for (let i=0;i<steps;i++) {
-      const xHeight = surfaceAt(player.x+sx,player.z,ground)
-      if (xHeight != null) {
-        player.x += sx
-        ground = xHeight
-      }
-      const zHeight = surfaceAt(player.x,player.z+sz,ground)
-      if (zHeight != null) {
-        player.z += sz
-        ground = zHeight
-      }
-    }
   }
   function tick(now) {
     frame = null
-    if (!active) return
-    step(clamp((now-last)/1000,0,.05))
+    if (!active || document.hidden || overlayOpen()) return
+    const dt = clamp((now-last)/1000,0,.1)
     last = now
+    const busy = terrain().tick?.(dt,{pose:pose(),carry:dy=>{ ground += dy }})
+    // terrain.walk already expands walls and railings by the visitor's radius.
+    ground = motion.step(dt,keys,yaw,player,ground,groundAt)
     show()
-    if (keys.size) frame = requestAnimationFrame(tick)
+    const nearby = people?.update(dt)
+    if (keys.size || motion.moving || busy || nearby || eyeBusy) frame = requestAnimationFrame(tick)
   }
   function animate() {
-    if (!frame) {
+    if (active && !frame) {
       last = performance.now()
       frame = requestAnimationFrame(tick)
     }
@@ -148,20 +180,22 @@ export function createCampusWalk({ camera, canvas, host, controls, redraw, getTe
     const target = options.target || [controls.target.x,controls.target.z]
     const authored = Array.isArray(options.walk) && options.walk.length >= 3 ? options.walk.map(Number) : null
     if (authored && authored.slice(0,3).every(Number.isFinite)) {
-      player.set(authored[0],0,authored[1])
-      ground = Number.isFinite(authored[3])
-        ? authored[3]
-        : (groundAt(player.x,player.z,0) ?? nearestGround(player.x,player.z).y)
-      yaw = authored[2]
+      const spot = nearestGround(authored[0],authored[1],0,authored[3] ?? 0)
+      if (!spot) throw Error('附近没有可步行的地面')
+      player.set(spot.x,0,spot.z)
+      ground = spot.y
+      // Map headings turn clockwise from north; Three rotates around +Y.
+      yaw = -authored[2]
       pitch = Number.isFinite(options.walkPitch) ? options.walkPitch : -.08
     } else {
       const spot = nearestGround(target[0],target.length===3 ? target[2] : target[1],options.standOff || 0)
+      if (!spot) throw Error('附近没有可步行的地面')
       player.set(spot.x,0,spot.z)
       ground = spot.y
       const look = options.lookAt || target
       const tx = look[0], tz = look.length === 3 ? look[2] : look[1]
       yaw = Math.abs(tx-player.x)+Math.abs(tz-player.z) > .01
-        ? Math.atan2(player.x-tx,player.z-tz) : controls.getAzimuthalAngle()+Math.PI
+        ? Math.atan2(player.x-tx,player.z-tz) : controls.getAzimuthalAngle()
       pitch = -.08
     }
     saved = {
@@ -171,31 +205,48 @@ export function createCampusWalk({ camera, canvas, host, controls, redraw, getTe
     }
     active = true
     controls.enabled = false
-    camera.fov = 66
+    eyeY = null
+    statusKey = ''
+    camera.fov = camera.aspect < 1 ? 78 : 64
     camera.near = .08
     camera.updateProjectionMatrix()
     document.body.classList.add('campus-walking')
     document.getElementById('firstPerson')?.setAttribute('aria-pressed','true')
     document.getElementById('firstPerson')?.setAttribute('title','退出第一视角')
     hud.hidden = false
-    hint.hidden = hintDismissed
     cancelInput()
     host.focus({preventScroll:true})
     show()
+    onChange(true)
+    const token = ++generation
+    import('./walk-people.js').then(({createWalkPeople})=>{
+      if (token !== generation) return
+      people = createWalkPeople({terrain:terrain(),camera,redraw:animate})
+      animate()
+    }).catch(error => console.warn('步行人物载入失败',error))
+    animate()
     return true
   }
   function stop() {
     if (!active) return
     active = false
+    ++generation
+    if (document.pointerLockElement === canvas) document.exitPointerLock()
+    people?.dispose()
+    people = null
+    onChange(false)
     cancelInput()
     canvas.style.cursor = ''
     cancelAnimationFrame(frame)
     frame = null
     hud.hidden = true
+    action = null
+    actionBox.hidden = true
     document.body.classList.remove('campus-walking')
     const button = document.getElementById('firstPerson')
     button?.setAttribute('aria-pressed','false')
-    button?.setAttribute('title','第一视角进入')
+    button?.setAttribute('title','第一人称步行')
+    document.dispatchEvent(new Event('campus-walk-exit'))
     if (saved) {
       camera.position.copy(saved.position)
       camera.quaternion.copy(saved.quaternion)
@@ -210,18 +261,19 @@ export function createCampusWalk({ camera, canvas, host, controls, redraw, getTe
   }
 
   canvas.addEventListener('pointerdown',event => {
-    if (!active || drag || event.button !== 0 || !inLookZone(event)) return
+    if (!active || drag || event.button !== 0) return
     event.preventDefault()
     event.stopImmediatePropagation()
+    if (document.pointerLockElement === canvas) return interact()
     canvas.setPointerCapture(event.pointerId)
     const rect = canvas.getBoundingClientRect()
     drag = {id:event.pointerId,x:event.clientX,y:event.clientY,yaw,pitch,width:rect.width,height:rect.height}
     canvas.style.cursor = 'grabbing'
   },true)
   canvas.addEventListener('pointermove',event => {
-    if (!active) return
+    if (!active || document.pointerLockElement === canvas) return
     if (!drag) {
-      canvas.style.cursor = inLookZone(event) ? 'grab' : 'default'
+      canvas.style.cursor = 'grab'
       return
     }
     if (drag.id !== event.pointerId) return
@@ -229,20 +281,37 @@ export function createCampusWalk({ camera, canvas, host, controls, redraw, getTe
     event.stopImmediatePropagation()
     const dx = event.clientX-drag.x
     const dy = event.clientY-drag.y
-    const speed = Math.PI/Math.max(1200,drag.width*1.45)
-    yaw = drag.yaw + dx*speed
-    pitch = clamp(drag.pitch+dy*speed,-1.55,1.45)
+    const speed = Math.PI/Math.max(600,drag.width*1.25)
+    yaw = drag.yaw - dx*speed
+    pitch = clamp(drag.pitch-dy*speed,-1.55,1.45)
     show()
   },true)
   const release = event => {
     if (drag?.id !== event.pointerId) return
     drag = null
-    canvas.style.cursor = inLookZone(event) ? 'grab' : 'default'
+    canvas.style.cursor = 'grab'
     if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId)
   }
   canvas.addEventListener('pointerup',release,true)
   canvas.addEventListener('pointercancel',release,true)
+  canvas.addEventListener('lostpointercapture',release,true)
   canvas.addEventListener('pointerleave',() => { if (!drag) canvas.style.cursor = 'default' })
+  lock.onclick = async () => {
+    try { await canvas.requestPointerLock() }
+    catch { lock.hidden = true }
+  }
+  document.addEventListener('pointerlockchange',()=>{
+    const locked = document.pointerLockElement === canvas
+    if (!active) return
+    hud.classList.toggle('cw-locked',locked)
+    if (active) cancelInput()
+  })
+  document.addEventListener('mousemove',event=>{
+    if (!active || document.pointerLockElement !== canvas) return
+    yaw -= event.movementX*.002
+    pitch = clamp(pitch-event.movementY*.002,-1.55,1.45)
+    show()
+  })
 
   const code = event => {
     if (/^Key[WASD]$/.test(event.code)) return event.code
@@ -251,7 +320,8 @@ export function createCampusWalk({ camera, canvas, host, controls, redraw, getTe
   const overlayOpen = () =>
     !!document.querySelector('dialog[open],#panel:not([hidden]),#atlas:not([hidden]),#featurePage:not([hidden]),#deskStudio[open],#localAlignment[open],#examplesDialog[open],body.mapping')
   window.addEventListener('keydown',event => {
-    if (!active || event.altKey || event.metaKey || event.ctrlKey ||
+    if (!active) return
+    if (event.altKey || event.metaKey || event.ctrlKey ||
       event.target.closest?.('input,textarea,select')?.getClientRects().length ||
       overlayOpen()) {
       if (overlayOpen()) cancelInput()
@@ -263,6 +333,14 @@ export function createCampusWalk({ camera, canvas, host, controls, redraw, getTe
       return stop()
     }
     const key = code(event)
+    if (key === 'KeyE' && action?.run) {
+      if (!event.repeat) interact()
+      return
+    }
+    if (action?.choices && /^Digit[1-6]$/.test(key)) {
+      if (!event.repeat) interact(Number(key.at(-1))-1)
+      return
+    }
     if (!['KeyW','KeyA','KeyS','KeyD','ShiftLeft','ShiftRight'].includes(key)) return
     event.preventDefault()
     event.stopImmediatePropagation()
@@ -272,14 +350,15 @@ export function createCampusWalk({ camera, canvas, host, controls, redraw, getTe
     const source = event.code || code(event)
     if (held.delete(source)) updateKeys()
   },true)
-  window.addEventListener('blur', cancelInput)
-  const cancelForOverlay = () => { if (active && overlayOpen()) cancelInput() }
+  window.addEventListener('blur', () => { if (active) cancelInput() })
+  const cancelForOverlay = () => {
+    if (!active) return
+    if (document.hidden || overlayOpen()) cancelInput()
+    else animate()
+  }
+  document.addEventListener('visibilitychange', cancelForOverlay)
   document.addEventListener('openzgca-visibility', cancelForOverlay)
   document.addEventListener('openzgca-navigate', cancelForOverlay)
-  hintClose.onclick = () => {
-    hintDismissed = true
-    hint.hidden = true
-  }
   hud.querySelector('[data-exit]').onclick = stop
   for (const button of pad.children) {
     button.addEventListener('pointerdown',event => {
@@ -296,6 +375,10 @@ export function createCampusWalk({ camera, canvas, host, controls, redraw, getTe
     start,
     stop,
     get active() { return active },
-    resize() { if (active) show() },
+    resize() {
+      if (!active) return
+      camera.fov = camera.aspect < 1 ? 78 : 64
+      show()
+    },
   }
 }

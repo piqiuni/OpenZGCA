@@ -1,0 +1,51 @@
+.game-shell .play-stage-panel:has(#playPrPanel:not([hidden])){padding:0;border:0;background:none;max-width:1120px;margin:auto}
+.game-shell .play-stage-panel:has(#playPrPanel:not([hidden])) .play-stage-head{padding:6px 0 0;border:none}
+#playPrPanel{padding:0;min-width:0;line-height:1.5}
+.creator-modes{display:flex;gap:24px;border-bottom:1px solid #cddcd6;margin-bottom:22px}
+.creator-modes button{font-weight:600;padding:10px 0;border-bottom:3px solid transparent;color:#506a68}
+.creator-modes button[aria-pressed=true],.creator-modes button:hover{color:#076a55;border-color:#087b67}
+.creator-layout{display:grid;grid-template-columns:minmax(300px,2fr) minmax(0,3fr);gap:36px;align-items:start}
+.creator-brief{display:grid;gap:13px;min-width:0}
+.creator-brief label{font-weight:600;font-size:13px;min-width:0}
+.creator-brief :is(input:not([type=checkbox]),select,textarea){width:100%;min-width:0;box-sizing:border-box;background:white;border:1px solid #bfcfc9;border-radius:6px;padding:9px 11px;font:400 14px/1.5 system-ui;color:#163632;resize:vertical}
+.creator-brief :focus-visible,.creator-result textarea:focus-visible{outline:2px solid #087b67;outline-offset:2px}
+.creator-brief .creator-config{display:flex;align-items:center;gap:6px;color:#075648}
+.creator-config input{accent-color:#087660;width:17px;height:17px;margin:0}
+.creator-sample{border-left:3px solid #ce8537;padding:3px 0 3px 12px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;overflow-wrap:anywhere}
+.creator-sample p{grid-column:1/-1;margin:0;font-size:13px}
+.creator-sample a,.creator-advanced a{font-size:13px;color:#08705b;text-decoration:none;font-weight:600;gap:3px}
+.creator-result{display:grid;grid-template-rows:auto minmax(350px,1fr) auto;min-width:0;min-height:480px;align-self:stretch;border:1px solid #cbdcd5;background:white;border-radius:8px;overflow:hidden}
+.creator-tools,.creator-meta{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:14px 18px;flex-wrap:wrap}
+.creator-tools{border-bottom:1px solid #e2ebe8}
+.creator-tools h3{display:flex;align-items:center;font-size:16px;gap:7px;margin:0}
+.creator-tools h3 svg{color:#087660}
+.creator-result textarea,[data-prompt-fallback]{width:100%;min-width:0;resize:none;border:none;padding:16px 18px;background:white;font:400 15px/1.8 system-ui;color:#1b3735;overflow-wrap:anywhere}
+.creator-result textarea:focus-visible{outline-offset:-2px}
+.creator-meta{border-top:1px solid #e2ebe8;font-size:12px;color:#3e635b;background:#f8fcfa}
+.creator-meta output,[data-prompt-status]{color:#076450;font-size:13px}
+.creator-advanced{margin:22px 0 0;padding:16px 0;border-top:1px solid #d7e4df}
+.creator-advanced summary{display:flex;align-items:center;gap:7px;color:#476762;font-weight:600;cursor:pointer}
+.creator-advanced summary:after{content:'+';margin-left:auto}
+.creator-advanced[open] summary:after{content:'−'}
+.creator-advanced code{display:block;margin-top:5px;overflow-wrap:anywhere}
+.game-shell [data-prompt-copy]{min-height:36px;display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:0 13px;background:#087660;color:white;font-weight:600;border-radius:6px;font-size:14px}
+.game-shell [data-prompt-copy]:hover{background:#055c4b;color:white}
+.game-shell [data-prompt-edit]{border:1px solid #bfd4ce}
+.game-shell .game-source-bar .game-draft{margin-left:auto}
+.game-source-bar .game-draft:not([hidden])~button[data-zip]{margin-left:0}
+.game-shell .game-source-bar [data-zip]{height:36px}
+#gameSource details .game-source-bar{margin-top:12px}
+[data-prompt-fallback]{min-height:160px;margin-bottom:8px}
+@media(max-width:820px){
+  .creator-layout{grid-template-columns:minmax(0,1fr);gap:18px}
+  .creator-modes{gap:6px;justify-content:space-between;margin-bottom:14px}
+  .creator-modes button{font-size:13px;gap:4px}
+  .creator-modes svg{width:15px}
+  .creator-result{min-height:0;grid-template-rows:auto 320px auto}
+  .creator-tools,.creator-meta{padding:10px}
+  .creator-tools h3{font-size:14px}
+  .creator-result textarea{padding:12px;font-size:14px}
+  .creator-brief :is(input:not([type=checkbox]),select,textarea){font-size:16px}
+  .game-shell .game-source-bar .game-draft{margin-left:0}
+}
+@media(max-width:370px){.creator-modes svg{display:none}.creator-tools h3 svg{display:none}}

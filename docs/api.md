@@ -58,11 +58,28 @@ python contribute.py upload-template --approved-version 版本码 --reuse-consen
 {
   "token": "<64位校准能力>",
   "point": { "target": [0, 0, 0], "orbit": [0.35, 1.1, 15] },
-  "transform": { "yaw": 15, "scale": 1, "lift": 0 }
+  "transform": {
+    "translation": [0.5, 0.2, -0.4],
+    "rotation": [2, 15, -3],
+    "scale": 1
+  },
+    "surface": {
+    "source": "campus-terrain",
+    "method": "mesh-raycast",
+    "minY": 0,
+    "maxY": 0.06,
+    "spread": 0.06,
+    "samples": 25,
+    "stable": true,
+    "clearanceMin": 0,
+    "clearanceMax": 0.06
+  }
 }
 ```
 
-确认后保存版本级校准记录并进入审核。室内楼层模型还会把平面点位和朝向写入资产位置修订；既有楼层布局不会被新版本确认意外删除。
+`translation` 是相对 `point.target` 的 X、Y、Z 位移（米），`rotation` 是 X、Y、Z 欧拉角（度，XYZ 顺序），`scale` 为统一比例。服务端仍接受旧版 `{ "yaw", "scale", "lift" }` 输入并转换为上述姿态。`surface` 可省略；携带时服务端校验并为 `stable` 重新计算，它记录校准页按模型占地采样校园地面的范围，不是图片或人工确认。
+
+确认后保存版本级校准记录并进入审核。室内楼层模型还会把平面点位和绕竖轴朝向写入资产位置修订；既有楼层布局不会被新版本确认意外删除。
 
 ## 重新签发
 
@@ -74,7 +91,26 @@ python contribute.py upload-template --approved-version 版本码 --reuse-consen
 
 官方工具不新建任务，而是依次调用现有接口：
 
-1. `POST /api/tasks/<原任务 ID>/bind`，提交旧回执中的 `binding` 与可选 `claimId`。
+正常领取任务时，领取记录已经确定任务、空间与身份关联，首次投稿会自动沿用这条记录；网页和 Agent 工具都不得再要求用户执行“2. 绑定共建任务”或导入回执。
+
+直接从任务大厅领取的建模任务可调用 `POST /api/tasks/<任务 ID>/submit-token` 获取 `updateToken`（写入 `claim.json` 的 `{"taskId":"...","token":"..."}`），CLI 凭请求头 `X-Task-Update-Token` 直接调用 `POST /api/tasks/<任务 ID>/submit` 提交成果。自动关联任务在回执中返回稳定的 `updateToken`（分块断点续传后同样保留），后续更新（支持 `calibrate`、`review`、`done` 状态）直接携带 `X-Task-Update-Token` 调用 `/api/tasks/<原任务 ID>/evolve` 或 `/calibration-link`，无需再次绑定。
+
+历史未关联回执的服务端兼容接口 `POST /api/tasks/<原任务 ID>/bind` 仅保留给旧脚本兼容测试，不再暴露为面向用户的网页操作步骤。
+
+### 底模提取接口
+
+- `GET /api/scene-base?x=0&z=5&editRadius=35&contextRadius=100&blendMargin=12&spaceId=zone-c&format=manifest|glb`
+  返回真实程序化校园场景（含 `Original` / `Context` 分组、`Ground` / `Streets` / `Flags` / `Buildings` / `Decals` / `Landscape` 图层，内嵌 `OZ_PUBLIC_BASE_*` 官方程序与实拍贴图：`leaf` 512×512 `alphaMode=MASK` `alphaCutoff=0.22`、`willow`、`lawn`、`road`、`pave`、`roof`、`shade`、`pickets`、`planks`、`rubber`、`comb`、`fieldFence`、`goalNet`、`regionGround`、`decalAtlas*` 与旗帜文字贴图；统一使用 `baseColorFactor=[1,1,1,1]` 保留精确顶点色并按 glTF `1-v` 翻转 UV；清单额外包含 `materials` 材质摘要、`coordinateSystem`、`blendBounds`、`semanticGroups` 层级组合 ID、`connectionZones` 连接区高程与接缝采样、`zones` 与 `boundaryConnectors`）。
+- 官方工具包新增 `python contribute.py list-ids [--manifest ...] [--filter ...] [--layer ...] [--connections]`，用于查询可直接写入 `patch.json` 的精确语义 ID、组合 ID 与过渡连接区。
+
+### 投稿附加结构字段
+
+`/api/asset-submissions`、`/api/tasks/<id>/submit` 与 `/api/tasks/<id>/evolve` 均接受可选 JSON 字段：`placement`（完整坐标空间与三维姿态：`coordinateSpace: "local"|"world"`, `anchor`, `translation`, `rotation`, `scale`, `orbit`, `autoGround`, `baseVersion`）、`asset`（可用于 `evolve` 时同步升级元数据）、`patch`（Scene Patch v1，支持 `targetSemanticId`、`targetSemanticIds`、`targetPolygon` 连续地面切洞、`zoneRole: "primary"|"transition"|"connection"`、`blendBounds`、`blendedConnections`）、`cameras`（已标定审核参考机位，支持 `role: "seam"` 接缝特写机位）、`qaReport`（四态核验报告）、`interaction`（可动对象描述）及 `projectState`（项目状态摘要）。
+
+- 上传携带 `placement`（或 `asset.coordinateSpace === "world"`）时，服务端保留上传的初始姿态（不被重置为空），并透传 `coordinateSpace` / `prealigned` / `autoGround` / `baseVersion` 给 `/api/calibration/open`；`coordinateSpace: "world"` 默认不执行自动贴地偏移。
+- 若 `patch.json` 含 `REMOVE` / `REPLACE` / `TRANSFORM` / `UPDATE_MATERIAL` / `UPDATE_GEOMETRY` 且为室外任务，服务端自动标记 `sourceEdit = true`；同空间多个 `sourceEdit` 审核通过时按语义 ID/部位集合检测冲突，不重叠的修订可并行生效。
+- `POST /api/calibration/confirm` 支持可选 `coordinateSpace`（`"local"|"world"`）并写入任务与版本校准记录。
+
 2. 读取原任务的当前 `modelUrl`。
 3. `POST /api/tasks/<原任务 ID>/evolve`，提交 `baseModel`、改动说明和完整新版本。
 

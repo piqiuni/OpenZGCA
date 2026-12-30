@@ -3,14 +3,21 @@ import { createIcons, Building2, Layers, DoorOpen, MapPinned, Shapes, Plus, Came
   ArrowLeft, History, LockKeyhole, Check, FileDown, Copy, Eye, Printer, Footprints, Upload, Monitor, Sparkles, AlertTriangle } from 'lucide'
 import { printCatalog } from '../server/print-catalog.js'
 import { apiUrl, cachedJson, invalidateCache } from './api.js'
-import { readNickname, rememberNickname } from './claims.js'
+import { readNickname, rememberNickname } from './nickname.js'
 import { createPlan } from './space-plan.js'
 import { elevationOf } from './maps/zgca/model/src/court-levels.js'
 import { regionFeatures } from './maps/zgca/model/src/region-plan.js'
 import { registerSpace } from './maps/zgca/model/src/registration.js'
 import { stops } from './maps/zgca/model/src/sky-plan.js'
+import campusMap from './maps/zgca/map.json'
 import { refreshModels, prepareLayout, setPreviewVersions } from './view/explorer.js'
 import './spaces.css'
+
+const placeNames = new Map([
+  ['home', campusMap.name],
+  ['dorm', 'C3 宿舍参考户型'],
+  ...campusMap.places.map(p => [p.id, p.name]),
+])
 
 const labels = {zone:'区域', building:'建筑', floor:'楼层', room:'房间', area:'局部空间'}
 const symbols = {zone:'map-pinned', building:'building-2', floor:'layers', room:'door-open', area:'shapes'}
@@ -19,7 +26,7 @@ const states = {pending:'待审核', accepted:'已合并', returned:'已退回',
 const actions = {add:'新增', edit:'修订', correct:'纠错', photo:'补图'}
 const taskStates = {open:'待认领', claimed:'进行中', calibrate:'待校准', review:'待审核', done:'已完成'}
 const layers = {
-  outdoor:['室外覆盖',{building:['建筑','#7ac9b6'],pave:['广场与铺装','#f6dfb7'],road:['道路','#a6bacb'],walk:['连廊','#bd82af'],lawn:['绿地','#bbdfac'],empty:['待补充','#f6f9fa']}],
+  outdoor:['室外覆盖',{building:['建筑','#7ac9b6'],pave:['广场与铺装','#f6dfb7'],road:['道路','#a6bacb'],walk:['连廊','#bd82af'],skyway:['空中天桥','#c25438'],lawn:['绿地','#bbdfac'],empty:['待补充','#f6f9fa']}],
   source:['结构来源', {reference:['模型参考','#aad9cd'],template:['模板','#afcfe9'],community:['社区','#d2bde9'],unknown:['未知','#d3dbdf']}],
   survey:['内部调查', {empty:['待调查','#e4e9ec'],template:['仅模板','#afcfe9'],partial:['有补充','#87d5bd']}],
   jobs:['共建任务', {empty:['无关联','#dce5e6'],open:['待处理','#f4c080'],done:['已完成','#87d5bd']}],
@@ -63,6 +70,7 @@ export function setupSpaces({ $, toast, close, tasks, locate, enterWalk, showDor
   let index = new Map(), children = new Map(), counts = new Map()
   let layer = 'outdoor', contributions = new Map()
   let spot, wide = false, reportReturn
+  let doneCycle = 0
   let atlasView = 'map', wizardMode = 'upload', wizardFile = null, wizardCheck = null, wizardChecking = false
   let boardSearch = '', boardKind = '', boardStatus = ''
   const accountsDialog = () => document.getElementById('account')?.getAttribute('aria-haspopup') === 'dialog'
@@ -200,6 +208,7 @@ export function setupSpaces({ $, toast, close, tasks, locate, enterWalk, showDor
     const statusOf = t => tasks.displayStatus ? tasks.displayStatus(t) : t.status
     const labelOf = t => tasks.badgeLabel ? tasks.badgeLabel(t) : (taskStates[t.status] || t.status)
     const proposals = data.proposals || []
+    const doneOnMap = list.filter(t => t.status === 'done' && t.kind === '建模' && t.modelUrl && t.point && !t.asset)
     const q = boardSearch.trim().toLowerCase()
 
     const filteredTasks = list.filter(t => {
@@ -229,10 +238,12 @@ export function setupSpaces({ $, toast, close, tasks, locate, enterWalk, showDor
 
     board.innerHTML = `<div class="at-board-inner">
       <div class="at-board-head">
-        <div><h2>${heading}</h2><p>${hint}</p></div>
+        <div><h2>${heading}</h2><p>${hint} 改代码或提功能建议请走 <a href="https://github.com/piqiuni/OpenZGCA" target="_blank" rel="noopener noreferrer">GitHub PR ↗</a>（<button type="button" class="at-link-btn" data-board-op="github-diff">查看与模型共建的区别</button>）。</p></div>
         <div class="at-board-actions">
           <button type="button" class="primary" data-board-op="new">${icon('plus')}发布新任务</button>
-          <label class="secondary at-board-receipt">${icon('file-down')}导入回执<input type="file" id="boardReceipt" accept=".json" hidden></label>
+          <button type="button" class="secondary" data-board-op="template">${icon('upload')}上传为模板</button>
+          <button type="button" class="secondary" data-board-op="locate-done" ${doneOnMap.length ? '' : 'hidden'} title="在 3D 校园中飞往已通过审核的室外模型">${icon('locate-fixed')}定位已完成模型 ${doneOnMap.length}</button>
+          <button type="button" class="secondary" data-board-op="tutorial">${icon('eye')}查看完整图文与视频教程</button>
         </div>
       </div>
       <div class="at-board-filters">
@@ -257,7 +268,7 @@ export function setupSpaces({ $, toast, close, tasks, locate, enterWalk, showDor
                 <span class="tag ${esc(st)}">${esc(labelOf(t))}</span>
               </div>
               <strong>${esc(t.title)}</strong>
-              <small>${esc(t.spacePath || sp?.name || t.place || '校园')}${t.nickname ? ` · ${esc(t.nickname)}` : ''}${t.files?.length ? ` · ${t.files.length} 个附件` : ''}</small>
+              <small>${esc(t.spacePath || sp?.name || placeNames.get(t.place) || t.place || '校园')}${t.nickname ? ` · ${esc(t.nickname)}` : ''}${t.files?.length ? ` · ${t.files.length} 个附件` : ''}</small>
               <div class="at-board-card-actions">
                 <button type="button" class="secondary" data-task="${esc(t.id)}">查看详情</button>
                 ${sp ? `<button type="button" class="at-link-btn" data-board-space="${esc(sp.id)}">在地图定位 →</button>` : ''}
@@ -286,8 +297,15 @@ export function setupSpaces({ $, toast, close, tasks, locate, enterWalk, showDor
     drawIcons()
     const sInput = $('boardSearch')
     if (sInput) sInput.oninput = e => { boardSearch = e.target.value; renderBoard() }
-    const receiptInput = $('boardReceipt')
-    if (receiptInput) receiptInput.onchange = () => tasks.importReceipt?.(receiptInput)
+    board.querySelector('[data-board-op=template]').onclick = () => tasks.uploadTemplate()
+    board.querySelector('[data-board-op=tutorial]').onclick = () => { location.hash = '#tutorial' }
+    board.querySelector('[data-board-op=github-diff]')?.addEventListener('click', () => { location.hash = '#tutorial/github' })
+    board.querySelector('[data-board-op=locate-done]').onclick = () => {
+      const t = doneOnMap[doneCycle++ % doneOnMap.length]
+      if (!t) return
+      toast(`正在飞往 ${t.title}（${doneOnMap.length > 1 ? `${(doneCycle - 1) % doneOnMap.length + 1}/${doneOnMap.length}，再次点击切换下一个` : '已完成模型'}）`)
+      locate(t.point)
+    }
     board.querySelector('[data-board-op=new]')?.addEventListener('click', () => {
       tasks.createNew?.(false)
     })
@@ -370,7 +388,7 @@ export function setupSpaces({ $, toast, close, tasks, locate, enterWalk, showDor
       const showReviewTab = user.reviewer || reviewTotal > 0
       root.innerHTML = `<div class="at-top">
         ${square('directory','list-tree','空间目录')}
-        <div class="at-view-tabs" role="tablist" aria-label="共建视图">
+        <div class="at-view-tabs" role="group" aria-label="共建视图">
           <button type="button" data-at-view="map" class="${requestedView === 'map' ? 'active' : ''}">空间视图</button>
           <button type="button" data-at-view="tasks" class="${requestedView === 'tasks' ? 'active' : ''}">任务清单${openCount ? ` <b>${openCount}</b>` : ''}</button>
           <button type="button" data-at-view="mine" class="${requestedView === 'mine' ? 'active' : ''}">我的参与</button>
@@ -480,7 +498,7 @@ export function setupSpaces({ $, toast, close, tasks, locate, enterWalk, showDor
       const badge = counts.get(item.id)
       return `<button data-space="${esc(item.id)}" style="--indent:${depth}" aria-current="${item===current}">
         ${icon(symbols[item.kind])}<span>${esc(key ? path(item) : item.name)}</span>${mark(item.id)}
-        ${badge ? `<em>${badge}</em>` : list.length ? `<small>${list.length}</small>` : ''}</button>` +
+        ${badge ? `<em>${badge}</em>` : list.length ? `<small title="包含 ${list.length} 个子空间">${list.length} 处</small>` : ''}</button>` +
         (!key && parents.has(item.id) ? list.map(child => row(child,depth+1)).join('') : '')
     }
     const matches = key ? Object.entries(data.desks || {}).filter(([code,item])=>
@@ -623,14 +641,14 @@ export function setupSpaces({ $, toast, close, tasks, locate, enterWalk, showDor
     const step2Html = wizardMode === 'upload'
       ? `<div class="at-wz-step">
           <div class="at-wz-label"><span>2</span>放置位置与本地预检</div>
-          <div class="at-wz-target">当前绑定：<strong>${esc(path(current))}</strong></div>
+          <div class="at-wz-target">当前位置：<strong>${esc(path(current))}</strong></div>
           ${current.kind === 'zone' ? `<div class="at-actions">${control('spot','locate-fixed','在地图上选点','primary')}${control('overview','map-pinned',wide?'聚焦本区':'室外全景','secondary')}</div>` : ''}
           <label class="at-wz-drop" for="atWizardFile">
             ${icon('upload')}<span>${wizardFile ? `已选择：${esc(wizardFile.name)}（点击更换）` : '拖入或选择 .glb 模型（≤32 MiB）'}</span>
             <input type="file" id="atWizardFile" accept=".glb,model/gltf-binary" hidden>
           </label>
           ${wizardResultHtml()}
-          <small>无需命令行或回执；提交后若需调整坐标，系统将自动引导 3D 校准。</small>
+          <small>无需配置本地工具；提交后若需微调位置，网页会自动引导 3D 校准。</small>
         </div>`
       : wizardMode === 'desk'
         ? `<div class="at-wz-step">
@@ -670,6 +688,7 @@ export function setupSpaces({ $, toast, close, tasks, locate, enterWalk, showDor
         <h3>三步参与共建</h3>
         <span class="at-wz-pills">① 方式 · ② 定位 · ③ 提交</span>
       </div>
+      <p class="at-wz-tutorial">首次共建？<button type="button" class="at-link-btn" data-op="tutorial">查看完整图文与视频教程 →</button> · 改代码请走 <a href="https://github.com/piqiuni/OpenZGCA" target="_blank" rel="noopener noreferrer">GitHub PR ↗</a>（<button type="button" class="at-link-btn" data-op="github-diff">区别说明</button>）</p>
       <div class="at-wz-step">
         <div class="at-wz-label"><span>1</span>选择贡献方式</div>
         <div class="at-wz-modes" role="radiogroup" aria-label="贡献方式">
@@ -738,7 +757,7 @@ export function setupSpaces({ $, toast, close, tasks, locate, enterWalk, showDor
       ${square('visit','locate-fixed','在校园中查看',!marker)}${control('repick','map-pinned','重选','secondary',!marker)}</div>
       <div id="spotLink"${link ? '' : ' hidden'}>${link}</div>
       <div id="spotTools"${marker && spot ? '' : ' hidden'}>
-      <div class="at-prompt">${control('spotCopy','copy','复制 Codex 共建提示词','primary')}${control('spotPreview','eye','预览','secondary')}</div>
+      <div class="at-prompt">${control('spotCopy','copy','复制 AI 共建说明','primary')}${control('spotPreview','eye','预览','secondary')}</div>
       <label>共建需求（选填）<textarea id="spotNote" maxlength="800" rows="2" placeholder="例如：按现场照片补建入口雨棚"></textarea></label>
       <h4>提交模型</h4>
       <div class="at-actions">${control('modelMode','box','新增模型','secondary')}${control('revisionMode','pencil-line','模型纠错','secondary')}</div>
@@ -773,8 +792,11 @@ export function setupSpaces({ $, toast, close, tasks, locate, enterWalk, showDor
       updateSpot()
       showMap()
     }
-    const prompt=copy=>openPrompt(copy,{id:spot.id,name:path(spot),point:marker,
-      goal:'现场建模或修订',note:$('spotNote').value.trim()})
+    const prompt=copy=>{
+      const target=index.get(spot.id) || spot
+      return openPrompt(copy,{id:target.id,name:path(target),claimSpace:target,defaultName:target.name,
+        point:marker,goal:'现场建模或修订',taskMode:'revision',note:$('spotNote').value.trim()})
+    }
     root.querySelector('[data-op=spotCopy]').onclick=()=>prompt(true)
     root.querySelector('[data-op=spotPreview]').onclick=()=>prompt(false)
     $('spotSend').onclick=event=>{
@@ -1112,6 +1134,8 @@ export function setupSpaces({ $, toast, close, tasks, locate, enterWalk, showDor
       return
     }
     if (op==='clearPoint') { marker=null; showMap(); return updateMeasure() }
+    if (op==='tutorial') { location.hash = '#tutorial'; return }
+    if (op==='github-diff') { location.hash = '#tutorial/github'; return }
     if (op==='suggest') { $('moveSpace').value=moving.suggestion.id; return $('moveSpace').onchange() }
     if (op==='close') return close()
     if (op==='reload') return open(current?.id, undefined, true)

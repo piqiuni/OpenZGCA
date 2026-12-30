@@ -35,7 +35,7 @@ body.mapping main > #panel{visibility:visible;pointer-events:auto}
 #atLegend span{flex:none;font-size:12px;gap:4px}
 #atLegend i{width:9px;height:9px;border-radius:2px}
 #atLegend{flex-wrap:wrap;gap:5px 10px}
-#atLegend i{outline:1px solid #20373524}
+#atLegend i{outline:1px solid #9db2ad}
 #spotLink button,.at-photo{color:var(--accent);font-size:13px;font-weight:600;overflow-wrap:anywhere;justify-content:flex-start}
 #spotForm{gap:12px}
 #spotTools{display:grid;gap:11px;grid-template-columns:minmax(0,1fr)}
@@ -98,11 +98,12 @@ body.mapping main > #panel{visibility:visible;pointer-events:auto}
   #atlas.at-browsing #atTree{display:flex}
 }
 @media(max-width:730px){
-  #atlas{grid-template-columns:minmax(0,1fr);grid-template-rows:46px minmax(0,1.3fr) minmax(0,1fr)}
-  #atTree{top:46px}
+  #atlas{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1.3fr) minmax(0,1fr)}
+  #atTree{top:82px}
   #atDetail{border-left:0;border-top:1px solid var(--line);gap:10px;padding:12px 16px 24px}
-  .at-top{gap:1px;font-size:12px;padding:0 5px}
-  .at-top button{padding:0 4px;gap:4px}
+  .at-top{flex-wrap:wrap;gap:4px 4px;font-size:12px;padding:5px 6px}
+  #atPath{flex:1 1 0;min-width:0;margin-right:0}
+  .at-top button{padding:0 5px;gap:4px}
   .at-top [data-op=reload],.at-top [data-op=queue] svg{display:none}
   #atPath>svg{width:11px}
   #atLevels{padding:4px 8px}
@@ -179,7 +180,10 @@ body.mapping main > #panel{visibility:visible;pointer-events:auto}
 .at-more-body{padding:0 12px 12px;display:grid;gap:10px;border-top:1px solid var(--line)}
 .at-more-body h4{margin:6px 0 0;padding-top:10px;font-size:13px}
 @media(max-width:730px){
-  .at-view-tabs button{padding:0 6px;font-size:11px}
+  .at-view-tabs{order:2;width:100%;justify-content:space-between}
+  .at-view-tabs button{flex:1;justify-content:center;padding:0 4px;font-size:11px}
+  .at-board-open .at-board{grid-row:2/-1}
   .at-board{padding:14px 12px 36px}
   .at-wz-modes{grid-template-columns:1fr}
 }
+.at-wz-tutorial{margin:0 0 6px;font-size:12px;color:var(--muted)}.at-wz-tutorial .at-link-btn{margin-left:2px;padding:2px 3px}

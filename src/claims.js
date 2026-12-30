@@ -3,14 +3,9 @@ import { apiUrl } from './api.js'
 import './claims.css'
 import {regionName,limits,downloadRegion,width} from './repair.js'
 
-const nicknameKey = 'openzgca.nickname'
+import { readNickname, rememberNickname } from './nickname.js'
+export { repairText } from './repair.js'
 const localError = message => Object.assign(Error(message), {status:400})
-export function readNickname() {
-  try { return localStorage.getItem(nicknameKey) || '' } catch { return '' }
-}
-export function rememberNickname(value) {
-  try { localStorage.setItem(nicknameKey,value.trim()) } catch { /* Storage is optional. */ }
-}
 
 async function request(path,body) {
   const response = await fetch(apiUrl('/api/claims'+path), {
@@ -36,7 +31,7 @@ export function setupClaims({toast}={}) {
       <div class="claim-body">
         <div class="claim-place"></div>
         <p class="claim-flow"><span>提供素材 → 看图修改 → 确认投稿</span></p>
-        <p class="claim-steps">① 粘贴提示词到 Codex → ② 生成模型与回执 → ③ 回「我的共建」导入并校准</p>
+        <p class="claim-steps">① 粘贴提示词到 Codex → ② 建模并通过 2图/3图视角核验 → ③ 确认上传并打开校准链接</p>
         <small>默认随模型私密提交现场原片，供后续 AI 精修。可只交模型。提示词含个人投稿授权，请勿转发。</small>
         <div class="claim-near"><h3>附近的共建记录</h3>
           <button id="claimRefresh" title="刷新附近认领" aria-label="刷新附近认领"></button></div>
@@ -134,7 +129,7 @@ export function setupClaims({toast}={}) {
       dialog.close()
       setTimeout(()=>{
         if (document.querySelector('#kitDialog[open]')) return
-        toast?.('提示词已复制 · ① 粘贴到 Codex ② 生成成果与回执 ③ 回「我的共建」导入并校准')
+        toast?.('提示词已复制 · ① 粘贴到 Codex ② 建模并通过 2图/3图视角核验 ③ 确认上传并打开校准链接')
       },80)
     }
     async function resumeClaim(row) {
@@ -229,6 +224,10 @@ export function setupClaims({toast}={}) {
       e.preventDefault()
       if (!ready || writing) return
       const body = {spaceId:context.id}
+      if (Array.isArray(context.point) && context.point.length === 2 && context.point.every(Number.isFinite)) {
+        body.point = context.point.map(v => Math.round(v * 1000) / 1000)
+      }
+      if (['new', 'revision', 'correction'].includes(context.taskMode)) body.taskMode = context.taskMode
       for (const key of ['nickname','name','description']) {
         const field = fields.namedItem(key)
         field.value = field.value.trim()

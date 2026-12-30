@@ -2,7 +2,7 @@ import {entryOffset} from '../c2/layout.js'
 import {registered} from './registration.js'
 import {avenues} from './streetGrid.js'
 import {northVoid,lowerNorth} from './lowerNorth.js'
-import {at,section,box,plane,pole,span,face,beam,slab,poly,block,label,text,tint,PI,footprints} from './geometry.js'
+import {at,section,subpart,box,plane,pole,span,face,beam,slab,poly,block,label,text,tint,PI,footprints} from './geometry.js'
 import {bed,hedge,shrub,tree,shade,lamp,bench} from './garden.js'
 
 // Approximate roof outlines in site metres. Each exterior runs clockwise in x,z.
@@ -12,6 +12,7 @@ const west=[[130.8,-142.3],[189,-133.4],[182.4,-90.3],[152.9,-95.5],[154.3,-104.
 const south=[[142.4,-72.4],[160.9,-28.8],[144.9,-9],[162.6,6.4],[172.9,-6.1],[163.9,-13.8],[170.7,-21.8],[192.3,-3.6],[163.6,32.5],[116.3,-7.4],[135.8,-31.5],[128.9,-48.2],[115.8,-43],[119.8,-33.4],[110.4,-29.7],[100.8,-56.8]]
 
 for(const [id,points] of [['c2',west],['c3',south]])points.forEach((p,i)=>points[i]=registered(id,p))
+export const northFootprints=[east,west,south]
 const wall='ebe8e2', sill='c1bbb1', joint='bab6b0', frame='313d44', brass='8b5e46'
 const lobby=4.6, storey=3.66, top=lobby+5*storey+.48
 const sky=['365263','446576','405968','344f61','3b5668','4a6773']
@@ -253,30 +254,37 @@ function elevation(w,id,entry,badge,plant,returnWall,side){
    if(remaining)remaining--
   }
  }
- box(0,top-.36,-.12,w,.36,.24,'dedad1')
- box(0,top,-.11,w+.035,.049,.33,'aaa79f')
+ const roofId=`${id.toLowerCase()}_roof`
+ subpart(roofId,()=>{
+  box(0,top-.36,-.12,w,.36,.24,'dedad1')
+  box(0,top,-.11,w+.035,.049,.33,'aaa79f')
+  if(plant)roofPlant(w)
+ })
  if(id==='C3'?returnWall:badge)sign((id==='C1'?1:-1)*(w/2-2.1),id)
- if(plant)roofPlant(w)
 }
 function complex(pts,id,doors,badge,plants){
+ const slug=id.toLowerCase()
  section(id+' · Apartments')
- footprints.push(pts)
- poly(pts,top-.31,'fbf7f0','roof',0,7.2)
- pts.forEach((p,i)=>{
-  const next=(i+1)%pts.length
-  span(pts[next],p,w=>{
-   elevation(w,id,doors.includes(i),badge===i,plants.includes(i),badge===next,i)
-   if(id==='C1'&&i===9){
-    // The slim blank stair-end panel marks the return of the green wing.
-    box(-w/2-.36,0,-.61,1.49,top-.08,2.57,'b8b3af')
-    box(-w/2-1.14,0,-.61,.19,top-.22,2.48,'8c6754')
-    block(-w/2-.36,-.61,1.49,2.57,top,0,false)
-    for(let k=0;k<6;k++)plane(-w/2-.36,lobby-.12+storey*k,.682,1.5,.027,'958981')
-   }
-   box(0,top-.32,-.24,w,.215,.133,'bdb9af')
-   for(const z of [-.54,-1.26])slab(0,top-.298,z,w-.095,.033,'adaa9f')
-   for(let x=1.45-w/2;x<w/2-1;x+=2.72)slab(x,top-.297,-.893,.028,.72,'aaa89f')
-
+ subpart(`${slug}_building`,()=>{
+  footprints.push(pts)
+  subpart(`${slug}_roof`,()=>poly(pts,top-.31,'fbf7f0','roof',0,7.2))
+  pts.forEach((p,i)=>{
+   const next=(i+1)%pts.length
+   span(pts[next],p,w=>{
+    elevation(w,id,doors.includes(i),badge===i,plants.includes(i),badge===next,i)
+    if(id==='C1'&&i===9){
+     // The slim blank stair-end panel marks the return of the green wing.
+     box(-w/2-.36,0,-.61,1.49,top-.08,2.57,'b8b3af')
+     box(-w/2-1.14,0,-.61,.19,top-.22,2.48,'8c6754')
+     block(-w/2-.36,-.61,1.49,2.57,top,0,false)
+     for(let k=0;k<6;k++)plane(-w/2-.36,lobby-.12+storey*k,.682,1.5,.027,'958981')
+    }
+    subpart(`${slug}_roof`,()=>{
+     box(0,top-.32,-.24,w,.215,.133,'bdb9af')
+     for(const z of [-.54,-1.26])slab(0,top-.298,z,w-.095,.033,'adaa9f')
+     for(let x=1.45-w/2;x<w/2-1;x+=2.72)slab(x,top-.297,-.893,.028,.72,'aaa89f')
+    })
+   })
   })
  })
 }

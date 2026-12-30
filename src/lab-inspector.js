@@ -32,9 +32,9 @@ export function mountLabInspector(container, { onSubmitModel, onOpenAlignment } 
   container.innerHTML = `<div class="lab-wb">
     <section class="lab-stage-card">
       <div class="lab-toolbar" role="toolbar" aria-label="三维检视选项">
-        <button type="button" data-lab-toggle="wireframe" aria-pressed="false">线框</button>
-        <button type="button" data-lab-toggle="normals" aria-pressed="false">法线</button>
-        <button type="button" data-lab-toggle="bbox" aria-pressed="true">包围盒</button>
+        <button type="button" data-lab-toggle="wireframe" aria-pressed="false" title="查看三角网格拓扑">线框 (网格)</button>
+        <button type="button" data-lab-toggle="normals" aria-pressed="false" title="检查面片朝向（颜色代表法线方向）">法线 (面朝向)</button>
+        <button type="button" data-lab-toggle="bbox" aria-pressed="true" title="显示模型外框尺寸边界">包围盒 (外框)</button>
         <button type="button" data-lab-toggle="grid" aria-pressed="true">米制网格</button>
         <button type="button" data-lab-toggle="scale" aria-pressed="true">1.7m 比例尺</button>
         <button type="button" id="labResetCam" title="重置视角" aria-label="重置视角"></button>
@@ -54,8 +54,8 @@ export function mountLabInspector(container, { onSubmitModel, onOpenAlignment } 
     <aside class="lab-side">
       <section class="fp-panel lab-upload-bar">
         <div class="fp-panel-head"><div><small>本地检视</small><h2>GLB 3D 质检台</h2></div></div>
-        <div class="lab-side-actions">
-          <label class="secondary lab-pick-btn">选择 .glb<input id="labFileInputSide" type="file" accept=".glb,model/gltf-binary" hidden></label>
+        <div class="lab-side-actions" hidden>
+          <label class="secondary lab-pick-btn">更换 .glb<input id="labFileInputSide" type="file" accept=".glb,model/gltf-binary" hidden></label>
           <button type="button" class="secondary" id="labLoadSampleSide">示例模型</button>
         </div>
         <output id="labStatus" class="fp-status" aria-live="polite">文件仅在浏览器本机解析，不会自动上传。</output>
@@ -239,12 +239,12 @@ export function mountLabInspector(container, { onSubmitModel, onOpenAlignment } 
       gridEl.className = 'fp-metrics'
       const pairs = [
         ['文件大小', `${(m.bytes / 1048576).toFixed(2)} MiB`],
-        ['网格 / 原语', `${m.meshes} / ${m.primitives}`],
+        ['网格数 (原语)', `${m.meshes} / ${m.primitives}`],
         ['三角面', m.triangles.toLocaleString('zh-CN')],
         ['内嵌贴图', m.embeddedTextures ? `最大 ${m.maxTexture} px` : '无'],
         ['尺寸 W × D × H', `${m.bbox.width.toFixed(2)} × ${m.bbox.depth.toFixed(2)} × ${m.bbox.height.toFixed(2)} m`],
         ['中心偏移 (X, Z)', `${cx.toFixed(3)}, ${cz.toFixed(3)} m`],
-        ['底面高度 minY', `${minY.toFixed(3)} m`],
+        ['离地高度 (minY)', `${minY.toFixed(3)} m`],
         ['glTF 版本', `${m.glbVersion}.0`],
       ]
       for (const [k, v] of pairs) {
@@ -314,6 +314,8 @@ export function mountLabInspector(container, { onSubmitModel, onOpenAlignment } 
         loadedGroup = wrapper
         scene.add(loadedGroup)
         emptyOverlay.hidden = true
+        const sideActions = container.querySelector('.lab-side-actions')
+        if (sideActions) sideActions.hidden = false
         liveBounds = refreshHelpersAndFrame()
         applyToggles()
         autoFixBtn.disabled = false

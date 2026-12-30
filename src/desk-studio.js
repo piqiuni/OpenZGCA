@@ -31,6 +31,7 @@ export async function openStudio(dialog,tasks,space,layout) {
         <button title="重置视角" data-view><i data-lucide="locate-fixed"></i></button>
         <button title="桌面近景" data-focus><i data-lucide="scan"></i></button>
       </div>
+      <div class="ds-hint" aria-hidden="true">左键旋转 · 右键平移 · 滚轮缩放</div>
       <div class="ds-message" role="status"></div>
     </div>
     <div class="ds-side">
