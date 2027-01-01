@@ -5,6 +5,30 @@ const seconds = ['seconds', '时限（秒）', 10, 600]
 const speed = ['speed', '飞行速度（米/秒）', 18, 80]
 const radius = ['radius', '判定半径（米）', 5, 18]
 const fields = {
+  ski: [
+    ['mode', '赛事模式', [['速度竞速', 'speed'], ['技巧特技', 'freestyle']]],
+    ['board', '雪板装备', [['单板', 'snowboard'], ['双板', 'skis']]],
+    ['storm', '暴风雪强度', 0.2, 1.4, 0.1],
+    ['speedScale', '速度倍率', 0.7, 1.5, 0.1],
+  ],
+  survival: [
+    ['nights', '守夜总天数', 2, 8],
+    ['daySeconds', '白昼搜刮时长（秒）', 18, 90],
+    ['nightSeconds', '黑夜尸潮时长（秒）', 18, 90],
+    ['difficulty', '难度', [['轻松', 'easy'], ['标准', 'normal'], ['硬核', 'hard']]],
+  ],
+  drive: [
+    ['mode', '驾驶模式', [['环校竞速', 'circuit'], ['漂移挑战', 'drift']]],
+    ['laps', '竞速圈数', 1, 5],
+    ['timeOfDay', '时段光照', [['白昼', 0], ['黄昏', 1], ['夜晚', 2]]],
+    ['topSpeed', '极速上限（km/h）', 90, 220, 5],
+  ],
+  fpv: [
+    ['flightMode', '飞控模式', [['自稳 Angle', 'angle'], ['特技 Acro', 'acro']]],
+    ['cameraTilt', '镜头仰角（度）', 0, 45, 2],
+    ['speedScale', '推力倍率', 0.6, 1.6, 0.1],
+    ['timeOfDay', '时段光照', [['白昼', 0], ['黄昏', 1], ['夜晚', 2]]],
+  ],
   'treasure-hunt': [speed, radius, seconds],
   race: [speed, radius, ['ordered', '按顺序通过检查点']],
   'sandbox-3d': [speed, ['beacon', '信标位置', [['中心广场','plaza'], ['篮球场','court'], ['连桥','bridge'], ['茶室','tea']]]],

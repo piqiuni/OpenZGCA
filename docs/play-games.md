@@ -23,7 +23,7 @@ npm run dev
 
 在模板工具栏点击「调参」，可以修改标题和玩法参数。打开面板时暂停，取消保留原进度，选择「应用并试玩」后重新开局。每个模板在当前浏览器单独保存一份已应用的参数草稿，刷新或切换回来会自动载入，不保存对局进度。改动过的字段可单独还原；选「恢复默认」再应用即可清除该模板草稿。浏览器禁用存储时仍可试玩，请下载 ZIP 备份。源码预览与 ZIP 使用同一份 `config.json`，命令行创建始终采用仓库默认值。
 
-12 个模板均用 `defineTemplate(config, { category, tagline, controls, setup(ctx, config) })` 绑定配置。`controls` 可写成根据配置生成提示的函数。模板中心用 `configure` 创建独立试玩实例，社区游戏仍按公共运行时的 `setup(ctx)` 挂载。可编辑字段在 `src/games/hosts/tuning.js` 中声明。
+16 个模板均用 `defineTemplate(config, { category, tagline, controls, setup(ctx, config) })` 绑定配置。`controls` 可写成根据配置生成提示的函数。模板中心用 `configure` 创建独立试玩实例，社区游戏仍按公共运行时的 `setup(ctx)` 挂载。可编辑字段在 `src/games/hosts/tuning.js` 中声明。
 
 ## 模板选择
 
@@ -31,6 +31,7 @@ npm run dev
 - `grid` 棋盘推箱、`puzzle` 灯阵解谜：改地图、灯阵或相邻规则。
 - `arcade` 接信、`runner` 跑酷：改速度、障碍、计分或碰撞逻辑。
 - `story` 分支剧情、`simulation` 实验室经营：改剧情节点、行动消耗或目标。
+- `ski` 实景校园滑雪、`survival` 末日搜刮囤货、`drive` 校园飙车 GP、`fpv` 穿越机 FPV（含 C8 四楼开窗穿飞）：基于真实中关村学院 3D 校园与 `src/games/campus/runtime3d.js`，深度集成开源 MIT 引擎（位于 `src/games/engines/`，均保留上游 `LICENSE`）：`ammosu/rimefall`（骨骼双/单板滑手、7 种抓板与 33KB 雪声音频，直接在真实冬季校园道路与广场滑雪）、`bridge-mind/claude-opus-5.5-zombies-game`（14 骨骼 SkinnedMesh 丧尸、PBR 纹理与撤离直升机，改为零射击纯搜刮囤货与安全屋防线建设）、`esc5221/drive-game`（240Hz 四轮悬架、速度感应转向、波导声浪及高精开源实车与真实 3D 内饰 GLB：`ferrari.glb` by vicent091036 via Three.js CC-BY 4.0、`elantra_n.glb` by Ddiaz Design CC-BY-NC 4.0、`911.glb` by Karol Miklas CC-BY-SA 4.0）、`AristidesAI/FPV.Sim`（240Hz Betaflight Actual Rates 飞控、自稳定高与四电机谐波音频）。
 - `treasure-hunt` 自由寻宝、`race` 有序竞速、`sandbox-3d` 自由飞行：改 `config.json`，可在 `index.js` 扩展场景。每种模板的 README 解释其配置和玩法。
 
 ## 公共运行时

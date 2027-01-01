@@ -5,39 +5,84 @@
 <title>校园寻迹</title>
 <style>
 *{box-sizing:border-box}
-body{margin:0;background:#e9f2ee;color:#173e38;font:14px system-ui,sans-serif}
-main{max-width:720px;margin:auto;padding:12px}
-header,footer{display:flex;align-items:center;justify-content:space-between;gap:6px}
-strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-time{flex:none;font-variant-numeric:tabular-nums}
-section{display:grid;grid-template-columns:repeat(var(--cols,4),minmax(0,1fr));grid-auto-rows:minmax(0,1fr);gap:5px;margin:10px 0;height:clamp(205px,60vh,500px)}
-button{border:0;background:#126857;color:white;border-radius:6px;cursor:pointer;overflow:hidden;font:inherit;padding:0}
+body{margin:0;background:linear-gradient(155deg,#e6f3ee,#dce9f0);color:#143832;font:14px system-ui,"PingFang SC",sans-serif;min-height:100vh}
+main{max-width:780px;margin:auto;padding:12px}
+header,footer{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.title-wrap{display:flex;align-items:center;gap:8px;min-width:0}
+strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:16px}
+.pill{background:#1268571a;color:#0e5849;padding:3px 9px;border-radius:999px;font-size:12px;font-weight:700;font-variant-numeric:tabular-nums}
+.pill.streak{background:#f59e0b26;color:#9a5400}
+.bar{height:6px;background:#12685722;border-radius:999px;overflow:hidden;margin:8px 0 4px}
+.bar i{display:block;height:100%;width:100%;background:linear-gradient(90deg,#109175,#f2a93b);transition:width .2s linear}
+.controls{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+select,button{border:0;border-radius:8px;font:inherit;cursor:pointer}
+select{background:#fff;color:#143832;padding:5px 8px;border:1px solid #12685733}
+button{background:#126857;color:#fff;padding:6px 12px;font-weight:600;transition:transform .12s,opacity .15s}
+button:hover:not(:disabled){opacity:.92}
+button:active:not(:disabled){transform:scale(.97)}
+button.ghost{background:#fff;color:#12594a;border:1px solid #12685733}
+button:disabled{opacity:.48;cursor:not-allowed}
 button:focus-visible{outline:3px solid #e69b31}
-section button{min-height:0;position:relative;background:#135c56;font-size:20px}
-section button:before{content:"?";color:#e6c372}
+section{display:grid;grid-template-columns:repeat(var(--cols,4),minmax(0,1fr));grid-auto-rows:minmax(0,1fr);gap:8px;margin:10px 0;height:clamp(220px,58vh,490px);perspective:900px}
+section button{min-height:0;position:relative;padding:0;background:transparent;border-radius:10px;transform-style:preserve-3d;transition:transform .34s cubic-bezier(.22,.8,.36,1),box-shadow .2s}
+section button .face{position:absolute;inset:0;border-radius:10px;overflow:hidden;backface-visibility:hidden;display:grid;place-items:center}
+section button .back{background:linear-gradient(135deg,#0f554f,#1a786c);color:#f3d284;font-size:24px;font-weight:800;border:2px solid #ffffff30;box-shadow:inset 0 0 18px #00000024}
+section button .front{background:#102b28;transform:rotateY(180deg);border:2px solid #ffffffaa}
+section button.revealed,section button.done{transform:rotateY(180deg)}
+section button.done{opacity:.68;box-shadow:0 0 0 2px #14a37f}
+section button.hint{box-shadow:0 0 0 3px #f59e0b,0 0 16px #f59e0b88}
+section button.miss{animation:shake .34s;box-shadow:0 0 0 3px #d64538}
+@keyframes shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
 img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-button.done{opacity:.45}
-button.miss{outline:3px solid #bc4f38;outline-offset:-3px}
-footer button{padding:7px 12px;flex:none}
-output{font-weight:600;font-size:13px}
-@media(max-width:460px){main{padding:8px}section{gap:4px;height:clamp(220px,62vh,460px)}}
+.tag{position:absolute;left:4px;right:4px;bottom:4px;background:#0b2320cc;color:#fff;font-size:11px;padding:2px 5px;border-radius:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+output{font-weight:700;font-size:14px}
+.stars{color:#d98207;letter-spacing:2px;font-size:15px}
+@media(max-width:520px){main{padding:8px}section{gap:5px;height:clamp(220px,58vh,440px)}}
 </style>
 <main>
-  <header><strong></strong><time></time></header>
+  <header>
+    <div class="title-wrap"><strong></strong><span class="pill" id="pts">0 分</span><span class="pill streak" id="streak" hidden>连击 x2</span></div>
+    <div class="controls">
+      <select id="diff" aria-label="难度"><option value="normal">标准</option><option value="fast">极速</option><option value="hard">专家</option></select>
+      <button type="button" class="ghost" id="hintBtn">提示 (2)</button>
+      <button type="button" class="ghost" id="muteBtn" title="开关音效">🔊</button>
+      <time class="pill"></time>
+    </div>
+  </header>
+  <div class="bar"><i id="barFill"></i></div>
   <section></section>
-  <footer><output aria-live="polite"></output><button>开始</button></footer>
+  <footer><output aria-live="polite"></output><div class="controls"><span class="stars" id="stars"></span><button type="button" id="startBtn">开始</button></div></footer>
 </main>
 <script>
 const config = /*CONFIG*/
 const board=document.querySelector('section'), statusLine=document.querySelector('output')
-const clock=document.querySelector('time'), start=document.querySelector('footer button')
+const clock=document.querySelector('time'), start=document.getElementById('startBtn')
+const ptsEl=document.getElementById('pts'), streakEl=document.getElementById('streak')
+const barFill=document.getElementById('barFill'), diffEl=document.getElementById('diff')
+const hintBtn=document.getElementById('hintBtn'), muteBtn=document.getElementById('muteBtn'), starsEl=document.getElementById('stars')
 const cards=Array.isArray(config.cards)?config.cards.filter(card=>card&&card.id&&card.name&&card.src):[]
 const hints=config.hints&&typeof config.hints==='object'?config.hints:{}
 const pairs=config.mode==='pairs'
-const seconds=Number.isFinite(Number(config.seconds))&&Number(config.seconds)>0?Number(config.seconds):60
-let first, timer, delay, targets, busy, running, score, deadline
+const baseSeconds=Number.isFinite(Number(config.seconds))&&Number(config.seconds)>0?Number(config.seconds):60
+let first, timer, delay, targets, busy, running, score, points, streak, hintsLeft, deadline, totalSec, muted=false, ac=null
 const misses=new Set()
+const bestKey='openzgca.htmlgame.'+(pairs?'pairs':'find')
 document.title=document.querySelector('strong').textContent=String(config.title||'校园寻迹').slice(0,18)
+
+function beep(f,d=.09,t='triangle',g=.08,f2){
+  if(muted)return
+  try{
+    const AC=window.AudioContext||window.webkitAudioContext
+    if(!AC)return
+    if(!ac)ac=new AC()
+    if(ac.state==='suspended')ac.resume()
+    const now=ac.currentTime,o=ac.createOscillator(),gn=ac.createGain()
+    o.type=t;o.frequency.setValueAtTime(f,now)
+    if(f2)o.frequency.exponentialRampToValueAtTime(f2,now+d)
+    gn.gain.setValueAtTime(g,now);gn.gain.exponentialRampToValueAtTime(.0001,now+d)
+    o.connect(gn).connect(ac.destination);o.start(now);o.stop(now+d+.01)
+  }catch{}
+}
 function shuffle(items){
   const copy=items.slice()
   for(let i=copy.length-1;i>0;i--){
@@ -46,29 +91,37 @@ function shuffle(items){
   }
   return copy
 }
-function clearMisses(){
-  for(const id of misses) clearTimeout(id)
-  misses.clear()
+function clearMisses(){for(const id of misses)clearTimeout(id);misses.clear()}
+function updateHud(){
+  ptsEl.textContent=points+' 分'
+  streakEl.hidden=streak<2
+  streakEl.textContent='连击 x'+streak
+  hintBtn.textContent='提示 ('+hintsLeft+')'
+  hintBtn.disabled=!running||hintsLeft<=0||busy
 }
 function finish(message){
-  clearInterval(timer)
-  clearTimeout(delay)
-  clearMisses()
-  timer=delay=null
-  running=false
-  busy=false
-  first=null
-  statusLine.textContent=message+' · '+score+'/'+cards.length
+  clearInterval(timer);clearTimeout(delay);clearMisses()
+  timer=delay=null;running=false;busy=false;first=null
+  const ratio=cards.length?score/cards.length:0
+  const starCount=score===cards.length?(Math.ceil((deadline-Date.now())/1000)>=totalSec*.35?3:2):(ratio>=.5?1:0)
+  starsEl.textContent='★'.repeat(starCount)+'☆'.repeat(3-starCount)
+  let best=0
+  try{best=Math.max(points,Number(localStorage.getItem(bestKey))||0);localStorage.setItem(bestKey,String(best))}catch{}
+  statusLine.textContent=message+' · '+score+'/'+cards.length+' · '+points+'分'+(best?' (最高'+best+')':'')
   start.textContent='再来一局'
+  updateHud()
+  if(score===cards.length)beep(523,.26,'triangle',.1,784)
 }
 function tick(){
-  const left=Math.max(0,Math.ceil((deadline-Date.now())/1000))
+  const leftMs=Math.max(0,deadline-Date.now())
+  const left=Math.ceil(leftMs/1000)
   clock.textContent=left+' 秒'
-  if(!left&&running) finish('时间到')
+  barFill.style.width=Math.max(0,Math.min(100,leftMs/(totalSec*10)))+'%'
+  if(!left&&running)finish('时间到')
 }
 function clue(card){return String(hints[card.id]||card.name)}
-function hint(){
-  statusLine.textContent=pairs?'已配对 '+score+' / '+cards.length:'找出 '+clue(targets[score])
+function hintText(){
+  statusLine.textContent=pairs?'已配对 '+score+' / '+cards.length+(streak>=2?' · 连击加分中!':''):'找出：'+clue(targets[score])
 }
 function choose(button,card){
   if(!running){setup(true);return}
@@ -76,82 +129,102 @@ function choose(button,card){
   tick()
   if(!running)return
   if(pairs){
-    button.firstElementChild.hidden=false
+    button.classList.add('revealed')
+    beep(360,.06,'sine',.05)
     if(!first){first=button;return}
     if(first.dataset.cardId!==card.id){
-      busy=true
+      busy=true;streak=0;updateHud()
+      beep(170,.12,'sawtooth',.06,120)
+      const wait=diffEl.value==='hard'?460:720
       delay=setTimeout(()=>{
         if(!running)return
-        first.firstElementChild.hidden=button.firstElementChild.hidden=true
-        first=null
-        busy=false
-      },700)
+        first.classList.remove('revealed');button.classList.remove('revealed')
+        first=null;busy=false;updateHud()
+      },wait)
       return
     }
     for(const matched of [first,button]){
-      matched.disabled=true
-      matched.className='done'
+      matched.disabled=true;matched.classList.remove('hint');matched.classList.add('done')
     }
     first=null
   }else if(card.id!==targets[score].id){
-    button.className='miss'
-    deadline-=2000
-    tick()
+    button.classList.add('miss');streak=0
+    const pen=diffEl.value==='hard'?4000:2000
+    deadline-=pen;tick();updateHud()
+    beep(155,.12,'sawtooth',.06,110)
     if(!running)return
-    const miss=setTimeout(()=>{
-      misses.delete(miss)
-      if(button.className==='miss')button.className=''
-    },400)
+    const miss=setTimeout(()=>{misses.delete(miss);button.classList.remove('miss')},380)
     misses.add(miss)
     return
+  }else{
+    button.disabled=true;button.classList.remove('hint');button.classList.add('done')
   }
-  button.disabled=true
-  button.className='done'
+  streak++
   score++
-  if(score===cards.length)finish('全部完成')
-  else hint()
+  points+=100*Math.min(4,streak)
+  if(streak>=3)deadline+=2000
+  beep(440+streak*65,.12,'triangle',.08,580+streak*70)
+  updateHud()
+  if(score===cards.length)finish('全部通关')
+  else hintText()
 }
+hintBtn.onclick=()=>{
+  if(!running||hintsLeft<=0||busy)return
+  hintsLeft--;updateHud();beep(620,.08,'sine',.06)
+  const buttons=[...board.querySelectorAll('button:not(:disabled)')]
+  if(pairs){
+    const targetId=first?first.dataset.cardId:buttons[0]?.dataset.cardId
+    const match=buttons.filter(b=>b.dataset.cardId===targetId)
+    match.forEach(b=>b.classList.add('hint'))
+    setTimeout(()=>match.forEach(b=>b.classList.remove('hint')),1200)
+  }else{
+    const target=buttons.find(b=>b.dataset.cardId===targets[score]?.id)
+    if(target){target.classList.add('hint');setTimeout(()=>target.classList.remove('hint'),1200)}
+  }
+}
+muteBtn.onclick=()=>{muted=!muted;muteBtn.textContent=muted?'🔇':'🔊'}
+diffEl.onchange=()=>{if(running)setup(true);else setup(false)}
 function setup(active){
-  clearInterval(timer)
-  clearTimeout(delay)
-  clearMisses()
-  running=active
-  first=null
-  busy=false
-  score=0
+  clearInterval(timer);clearTimeout(delay);clearMisses()
+  running=active;first=null;busy=false;score=0;points=0;streak=0;hintsLeft=diffEl.value==='hard'?1:2
+  starsEl.textContent=''
+  totalSec=diffEl.value==='fast'?Math.max(15,Math.round(baseSeconds*.65)):diffEl.value==='hard'?Math.max(20,Math.round(baseSeconds*.8)):baseSeconds
   targets=shuffle(cards)
   start.disabled=!cards.length
   if(!cards.length){
-    board.replaceChildren()
-    clock.textContent=''
-    statusLine.textContent='没有可用的地标卡片'
-    start.textContent='开始'
-    return
+    board.replaceChildren();clock.textContent='';statusLine.textContent='没有可用的地标卡片';start.textContent='开始';updateHud();return
   }
   const deck=shuffle(pairs?cards.concat(cards):cards)
   const columns=deck.length<=4?2:deck.length<=6?3:4
   board.style.setProperty('--cols',String(columns))
-  board.replaceChildren(...deck.map((card,i)=>{
-    const button=document.createElement('button'), image=new Image()
-    image.src=card.src
-    image.alt=card.name
-    image.hidden=active&&pairs
+  board.replaceChildren(...deck.map(card=>{
+    const button=document.createElement('button')
+    button.type='button'
     button.dataset.cardId=card.id
     button.setAttribute('aria-label',card.name)
-    button.append(image)
+    const back=document.createElement('span');back.className='face back';back.textContent='?'
+    const front=document.createElement('span');front.className='face front'
+    const image=new Image();image.src=card.src;image.alt=card.name
+    const tag=document.createElement('span');tag.className='tag';tag.textContent=card.name
+    front.append(image)
+    if(pairs)front.append(tag)
+    button.append(back,front)
+    if(!active||!pairs)button.classList.add('revealed')
     button.onclick=()=>choose(button,card)
     return button
   }))
-  clock.textContent=seconds+' 秒'
+  clock.textContent=totalSec+' 秒'
+  barFill.style.width='100%'
+  updateHud()
   if(!active){
-    statusLine.textContent=pairs?'校园翻牌':'限时找图 · 选错扣 2 秒'
+    statusLine.textContent=pairs?'校园翻牌 · 连续配对享连击加分与加时':'限时找图 · 选错扣时 · 连击加分'
     start.textContent='开始'
     return
   }
   start.textContent='重开'
-  deadline=Date.now()+seconds*1000
-  hint()
-  timer=setInterval(tick,200)
+  deadline=Date.now()+totalSec*1000
+  hintText()
+  timer=setInterval(tick,160)
 }
 start.onclick=()=>setup(true)
 setup(false)

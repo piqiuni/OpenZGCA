@@ -128,9 +128,10 @@ export function guestHandler(root, dist, { allowLan = process.env.OPENZGCA_ALLOW
       const templateFile = /^\/templates\/(?:asset-v1|c3-dorm-v1)\.(?:zip|json|txt)$/.test(path)
       const walkPeople = /^\/walk-people\/(?:walker|hiker|older)\.glb$/.test(path)
       const surroundings = /^\/surroundings\/[A-Za-z0-9_-][A-Za-z0-9_.-]*\.glb$/.test(path)
+      const gameAssets = /^\/games-assets\/(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_-][A-Za-z0-9_.-]*\.(?:glb|wasm|js)$/.test(path)
       const tutorial = path === '/tutorial/co-building-tutorial.mp4' ||
         /^\/tutorial\/[\w.-]+\.(?:mp4|webm|jpg|png|webp)$/.test(path)
-      if (!deskTemplate && !deskAsset && !asset && !rootFile && !templateFile && !walkPeople && !surroundings && !tutorial &&
+      if (!deskTemplate && !deskAsset && !asset && !rootFile && !templateFile && !walkPeople && !surroundings && !gameAssets && !tutorial &&
           !['/dorm/room.glb','/dorm/c3-public.glb'].includes(path) && !printFiles.includes(path.slice(1))) {
         return deny(res,'文件不存在',404)
       }

@@ -1,0 +1,194 @@
+.zg3d {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 460px;
+  overflow: hidden;
+  border-radius: 12px;
+  background: #0d1924;
+  user-select: none;
+  touch-action: none;
+  font-family: system-ui, "PingFang SC", sans-serif;
+}
+.zg3d canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.zg3d-load {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgba(11, 22, 33, 0.84);
+  color: #e6f4f0;
+  font-weight: 600;
+  font-size: 15px;
+  z-index: 20;
+}
+.zg3d-hud {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 10;
+  color: #f2f9f7;
+}
+.zg3d-top {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  right: 12px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.zg3d-card {
+  background: rgba(10, 22, 32, 0.72);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 12px;
+  padding: 8px 12px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
+}
+.zg3d-stat {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.15;
+}
+.zg3d-stat small {
+  font-size: 11px;
+  color: #9ec0cc;
+  letter-spacing: 0.03em;
+}
+.zg3d-stat strong {
+  font-size: 18px;
+  font-weight: 800;
+  color: #ffffff;
+}
+.zg3d-stat strong.accent { color: #7ef2cd; }
+.zg3d-stat strong.warn { color: #ffcf6e; }
+.zg3d-stat strong.danger { color: #ff7c70; }
+.zg3d-tools {
+  display: flex;
+  gap: 6px;
+  pointer-events: auto;
+  flex-wrap: wrap;
+}
+.zg3d-btn {
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(12, 26, 38, 0.78);
+  color: #effaf7;
+  border-radius: 9px;
+  padding: 6px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  backdrop-filter: blur(8px);
+}
+.zg3d-btn:hover { background: rgba(24, 52, 72, 0.9); }
+.zg3d-btn.active { background: #0e8c72; border-color: #6df0cf; color: #fff; }
+.zg3d-btn.warn { background: #b45309; border-color: #fbbf24; }
+.zg3d-bottom {
+  position: absolute;
+  bottom: 12px;
+  left: 12px;
+  right: 12px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 10px;
+  pointer-events: none;
+}
+.zg3d-hint {
+  background: rgba(10, 22, 32, 0.68);
+  backdrop-filter: blur(6px);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 10px;
+  padding: 6px 11px;
+  font-size: 12px;
+  color: #cbe1e8;
+}
+.zg3d-banner {
+  position: absolute;
+  top: 108px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(10, 26, 38, 0.82);
+  border: 1px solid rgba(126, 242, 205, 0.45);
+  color: #8df5d2;
+  padding: 7px 16px;
+  border-radius: 999px;
+  font-weight: 700;
+  font-size: 14px;
+  white-space: nowrap;
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+.zg3d-banner.show { opacity: 1; }
+.zg3d-bar {
+  width: 110px;
+  height: 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  overflow: hidden;
+  margin-top: 3px;
+}
+.zg3d-bar > i {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #16b893, #7ef2cd);
+  transition: width 0.12s linear;
+}
+.zg3d-radar {
+  width: 118px;
+  height: 118px;
+  border-radius: 12px;
+  background: rgba(8, 18, 28, 0.78);
+  border: 1px solid rgba(126, 242, 205, 0.3);
+  pointer-events: none;
+}
+.zg3d-pad {
+  position: relative;
+  width: 96px;
+  height: 96px;
+  border-radius: 50%;
+  background: rgba(14, 30, 44, 0.56);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  pointer-events: auto;
+  display: grid;
+  place-items: center;
+}
+.zg3d-pad i {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: rgba(126, 242, 205, 0.8);
+  display: block;
+  pointer-events: none;
+}
+.zg3d-touch-actions {
+  display: flex;
+  gap: 8px;
+  pointer-events: auto;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.zg3d-osd {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+@media (max-width: 640px) {
+  .zg3d-card { padding: 6px 9px; gap: 8px; }
+  .zg3d-stat strong { font-size: 15px; }
+  .zg3d-hint { display: none; }
+}

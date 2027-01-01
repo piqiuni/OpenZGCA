@@ -197,7 +197,7 @@
 .play-canvas-stage{display:grid;gap:10px;justify-items:center}
 .play-canvas{width:min(100%,540px);height:auto;aspect-ratio:16/9;border-radius:9px;box-shadow:0 8px 24px #0e243030;background:#132f3d;touch-action:none}
 .play-dpad{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
-.play-dpad button{width:44px;height:40px;font-size:18px;font-weight:700}
+.play-dpad button{min-width:44px;height:40px;padding:0 12px;font-size:15px;font-weight:700}
 .play-fire-btn{min-width:220px}
 .play-stage-body #gamePreview{width:100%;height:min(440px,50vh);border:0;border-radius:8px;background:#eff5f3}
 .play-pr-panel{padding:8px 4px;line-height:1.75}

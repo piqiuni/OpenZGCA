@@ -1,9 +1,10 @@
 import { templates } from '../catalog.js'
 import { setupTuning } from './tuning.js'
 import { setupCreator, templateActions } from './creator.js'
-import { createElement, Gamepad2, Blocks, BookOpen, GitPullRequest, Trophy, Aperture, Route, Box, Brain, Images, ScanSearch, Grid2X2, Mail, Lightbulb, Footprints, MessagesSquare, FlaskConical, Download, CodeXml, Copy, Check, Maximize2, Minimize2, Play, RotateCcw, HardDrive, TriangleAlert } from 'lucide'
+import { createElement, Gamepad2, Blocks, BookOpen, GitPullRequest, Trophy, Aperture, Route, Box, Brain, Images, ScanSearch, Grid2X2, Mail, Lightbulb, Footprints, MessagesSquare, FlaskConical, Download, CodeXml, Copy, Check, Maximize2, Minimize2, Play, RotateCcw, HardDrive, TriangleAlert, Snowflake, ShieldAlert, Car, Compass } from 'lucide'
 
-const symbols = { quiz: Brain, memory: Images, spot: ScanSearch, grid: Grid2X2, arcade: Mail, puzzle: Lightbulb,
+const symbols = { ski: Snowflake, survival: ShieldAlert, drive: Car, fpv: Compass,
+  quiz: Brain, memory: Images, spot: ScanSearch, grid: Grid2X2, arcade: Mail, puzzle: Lightbulb,
   runner: Footprints, 'treasure-hunt': Aperture, race: Route, 'sandbox-3d': Box, story: MessagesSquare, simulation: FlaskConical }
 
 export function escapeText(value) {
@@ -76,7 +77,7 @@ export function setupWorkshop(root, id, item, download, apply) {
   }
   if (!id) return
   const catalog = root.querySelector('#gameCatalog')
-  const groups = [['三维校园',['treasure-hunt','race','sandbox-3d']],['内容与卡片',['quiz','memory','spot']],
+  const groups = [['三维校园',['ski','survival','drive','fpv','treasure-hunt','race','sandbox-3d']],['内容与卡片',['quiz','memory','spot']],
     ['二维玩法',['grid','arcade','puzzle','runner']],['叙事与经营',['story','simulation']]]
   catalog.innerHTML = groups.map(([label, keys]) => `<section><h3>${label}</h3>${keys.map(key =>
     `<a href="#play/${key}" ${key === id ? 'aria-current="page"' : ''}>${templates[key]}</a>`).join('')}</section>`).join('') +

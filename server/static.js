@@ -54,14 +54,14 @@ export function parseByteRange(header, size) {
 function cacheControlFor(name) {
   if (/^\/assets\/[^/]+-[\w-]{8,}\./.test(name)) return 'public, max-age=31536000, immutable'
   if (name === '/mark.svg' || name === '/favicon.ico') return 'public, max-age=86400, stale-while-revalidate=604800'
-  if (/^\/surroundings\/[^/]+-s\d+\.glb$/.test(name)) return 'public, max-age=86400, stale-while-revalidate=604800'
+  if (/^\/surroundings\/[^/]+-s\d+\.glb$/.test(name) || /^\/games-assets\//.test(name)) return 'public, max-age=86400, stale-while-revalidate=604800'
   if (/^\/(?:dorm\/|print\/|desk-assets\/|surroundings\/|tutorial\/|templates\/.*\.(?:glb|zip|json|txt)$)/.test(name)) return 'public, max-age=600, stale-while-revalidate=86400'
   return 'no-cache'
 }
 
 function cdnCacheControlFor(name) {
   if (name === '/mark.svg' || name === '/favicon.ico') return 'public, max-age=604800, stale-while-revalidate=2592000'
-  if (/^\/surroundings\/[^/]+-s\d+\.glb$/.test(name)) return 'public, max-age=604800, stale-while-revalidate=2592000'
+  if (/^\/surroundings\/[^/]+-s\d+\.glb$/.test(name) || /^\/games-assets\//.test(name)) return 'public, max-age=604800, stale-while-revalidate=2592000'
   if (/^\/(?:dorm\/|print\/|desk-assets\/|surroundings\/|templates\/.*\.(?:glb|zip|json|txt)$)/.test(name)) return 'public, max-age=3600, stale-while-revalidate=86400'
   if (name === '/index.html') return 'public, max-age=300, stale-while-revalidate=3600'
   return null
