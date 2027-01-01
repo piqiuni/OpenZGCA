@@ -1,6 +1,5 @@
 import * as T from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
-import { TransformControls } from 'three/addons/controls/TransformControls.js'
 import { getRenderer, requestRenderer } from './renderer.js'
 import map from '../maps/zgca/map.json'
 import {boundary,detailBoundary,regionFeatures,northAzimuth} from '../maps/zgca/model/src/region-plan.js'
@@ -57,6 +56,14 @@ const previewMatBackup = new WeakMap()
 let previewPoint, previewTranslateGizmo, previewRotateGizmo
 let previewGizmoMode = null, previewGizmoSpace = 'world', previewGizmoHandler = null, previewGizmoDragHandler = null
 let previewGizmoDragging = false, previewCameraListener = null
+let TransformControls = null
+let transformControlsPromise = null
+function loadTransformControls() {
+  return transformControlsPromise ??= import('three/addons/controls/TransformControls.js').then(module => {
+    TransformControls = module.TransformControls
+    return TransformControls
+  })
+}
 const layoutCache=new Map()
 const compactViewport = matchMedia('(pointer:coarse)').matches || innerWidth < 700
 const lowPowerDevice = (navigator.hardwareConcurrency || 8) <= 2 || (navigator.deviceMemory || 8) <= 2
@@ -493,6 +500,20 @@ function createGizmo(mode, size) {
 
 function ensurePreviewGizmos() {
   if (!renderer || !controls || !terrain?.scene) return false
+  if (!previewGizmoMode && !previewTranslateGizmo && !previewRotateGizmo) return false
+  if (!TransformControls) {
+    if (!previewGizmoMode) return false
+    loadTransformControls().then(() => {
+      if (renderer && controls && terrain?.scene && previewGizmoMode) {
+        syncPreviewGizmos()
+        redraw()
+      }
+    }).catch(error => {
+      transformControlsPromise = null
+      console.warn('Unable to load preview transform controls', error)
+    })
+    return false
+  }
   if (!previewPivot) {
     previewPivot = new T.Object3D()
     previewPivot.name = 'PreviewGizmoPivot'
