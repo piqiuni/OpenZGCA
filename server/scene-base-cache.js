@@ -13,6 +13,7 @@ export function createSceneBaseCache(root) {
   const directory = join(root, '.scene-base-cache')
   const entries = new Map()
   const jobs = new Map()
+  const starts = []
   let initialized
   let extracting = false
   let active = 0
@@ -66,8 +67,11 @@ export function createSceneBaseCache(root) {
   async function prepare(key, extract) {
     const cached = entries.get(key)
     if (cached && cached.created + lifetime > Date.now()) return cached
-    if (extracting) busy()
+    const now = Date.now()
+    while (starts.length && starts[0] <= now - 60_000) starts.shift()
+    if (extracting || starts.length >= 12) busy()
     extracting = true
+    starts.push(now)
     try {
       if (cached) await discard(key)
       const dir = join(directory, key)

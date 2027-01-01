@@ -50,7 +50,7 @@ test('scene-base removes failed output, permits retry and only charges extractio
   }, send), /extractor failed/)
   assert.deepEqual(await readdir(directory), [])
   for (let i = 0; i < 11; i++) await cache(key(i), extract, send)
-  assert.equal(await cache(key(11), extract, send), 'glTF')
+  await assert.rejects(cache(key(11), extract, send), { status: 429 })
   assert.equal(await cache(key(0), assert.fail, send), 'glTF')
 })
 
