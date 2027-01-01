@@ -163,7 +163,9 @@ export default defineConfig({
       output: {
         manualChunks(id) {
           // Keep optional loaders, exporters and editing controls in their consuming routes.
-          if (id.replaceAll('\\', '/').includes('/node_modules/three/build/')) return 'three'
+          const normalized = id.replaceAll('\\', '/')
+          if (normalized.endsWith('/node_modules/three/build/three.core.js')) return 'three-core'
+          if (normalized.endsWith('/node_modules/three/build/three.module.js')) return 'three-renderer'
         },
       },
     },

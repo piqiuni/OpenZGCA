@@ -74,6 +74,26 @@ try {
   for (const name of assets.filter(name => name.endsWith('.wasm'))) {
     wasm = Math.max(wasm, (await size(join(output, 'assets', name))).gzip)
   }
+  const chunks = []
+  for (const name of assets.filter(name => name.endsWith('.js'))) {
+    const full = join(output, 'assets', name)
+    const info = await size(full)
+    const worker = /\.worker-[\w-]+\.js$/.test(name)
+    const br = info.bytes >= 1024 ? (await readFile(`${full}.br`)).length : info.bytes
+    chunks.push({ name, worker, ...info, br })
+  }
+  chunks.sort((a, b) => b.bytes - a.bytes)
+  const largeChunks = chunks.filter(chunk => chunk.bytes > 300 * 1024)
+  if (largeChunks.length) {
+    console.log('chunk report (raw / gzip / brotli):')
+    for (const chunk of largeChunks) {
+      console.log(`  ${chunk.name}${chunk.worker ? ' [worker]' : ''}: ` +
+        `${kb(chunk.bytes)} / ${kb(chunk.gzip)} / ${kb(chunk.br)} KiB`)
+    }
+  }
+  const oversizedMain = chunks.filter(chunk => !chunk.worker && chunk.bytes > 500 * 1024)
+  assert.equal(oversizedMain.length, 0,
+    `主线程 JS chunk 超过 500 KiB: ${oversizedMain.map(chunk => `${chunk.name} (${kb(chunk.bytes)} KiB)`).join(', ')}`)
   assert(entryJs.gzip <= 30 * 1024, `入口 JS gzip ${kb(entryJs.gzip)} KiB 超过 30 KiB`)
   assert(entryCss <= 30 * 1024, `入口 CSS gzip ${kb(entryCss)} KiB 超过 30 KiB`)
   assert(criticalJs <= 365 * 1024, `校园首屏 JS gzip ${kb(criticalJs)} KiB 超过 365 KiB`)

@@ -14,9 +14,12 @@
     "data:restore": "node server/backup.js restore",
     "template:promote": "node tools/promote_template.mjs",
     "test": "node --test server/*.test.js tools/*.test.js",
+    "lint": "node tools/check_static.mjs --lint",
+    "typecheck": "node tools/check_static.mjs --typecheck",
+    "check:e2e": "node tools/check_cobuild_e2e.mjs --json",
     "check:start": "node tools/check_start.js",
     "check:bundle": "node tools/check_bundle.mjs",
-    "check": "npm test && npm run build && npm run check:start && npm run check:bundle",
+    "check": "npm run lint && npm run typecheck && npm test && npm run build && npm run check:start && npm run check:bundle",
     "release": "node tools/release.js"
   },
   "engines": {
@@ -30,7 +33,9 @@
   },
   "devDependencies": {
     "@gltf-transform/core": "4.5.1",
+    "@types/three": "0.180.0",
     "esbuild": "0.28.2",
+    "typescript": "5.9.3",
     "vite": "^7.3.8"
   }
 }

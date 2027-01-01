@@ -66,7 +66,8 @@ def main():
         parser.error('--runs must be positive')
     results = {'cold': [], 'warm': []}
     with (nullcontext(args.url) if args.url else local_build()) as url, sync_playwright() as pw:
-        browser = pw.chromium.launch(channel='chrome', args=['--enable-unsafe-swiftshader'])
+        # Use the Chromium binary installed by `python -m playwright install chromium`.
+        browser = pw.chromium.launch(args=['--enable-unsafe-swiftshader'])
         for _ in range(args.runs):
             context = browser.new_context(viewport=dict(width=390 if args.mobile else 1440, height=844),
                                           is_mobile=args.mobile, has_touch=args.mobile)
@@ -74,7 +75,17 @@ def main():
             errors = []
             page.on('pageerror', lambda error: errors.append(str(error)))
             for phase, rows in results.items():
-                row = sample(page, url)
+                try:
+                    row = sample(page, url)
+                except Exception:
+                    artifact_dir = os.getenv('OPENZGCA_BROWSER_ARTIFACT_DIR')
+                    if artifact_dir:
+                        out = Path(artifact_dir)
+                        out.mkdir(parents=True, exist_ok=True)
+                        stem = f"{'mobile' if args.mobile else 'desktop'}-{phase}"
+                        page.screenshot(path=str(out / f'{stem}.png'), full_page=True)
+                        (out / f'{stem}.log').write_text('\n'.join(errors), encoding='utf-8')
+                    raise
                 assert not errors, errors
                 if not args.url:
                     if phase == 'cold':
