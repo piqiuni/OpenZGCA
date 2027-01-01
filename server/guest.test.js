@@ -1,10 +1,59 @@
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { createServer, request } from 'node:http'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, rm, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
 import { guestHandler, guestHost } from './guest.js'
+
+test('guest scene-base preserves cached GET/HEAD and cleans expired entries on startup', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'oz-guest-scene-'))
+  const cache = join(root, '.local', 'community', '.scene-base-cache')
+  const key = createHash('sha256').update(JSON.stringify({
+    x: 0, z: 0, editRadius: 35, contextRadius: 100, blendMargin: 12, spaceId: '', v: 3,
+  })).digest('hex').slice(0, 16)
+  const stale = 'a'.repeat(16)
+  for (const name of [key, stale]) {
+    const dir = join(cache, name)
+    await mkdir(dir, { recursive: true })
+    await writeFile(join(dir, 'base-manifest.json'), '{"baseVersion":"fixture"}')
+    await writeFile(join(dir, 'base-scene.glb'), 'glTF')
+    if (name === stale) {
+      await utimes(join(dir, 'base-manifest.json'), 1, 1)
+      await utimes(join(dir, 'base-scene.glb'), 1, 1)
+    }
+  }
+  const handle = guestHandler(root, join(root, 'dist'))
+  const server = createServer((req, res) => handle(req, res, () => res.writeHead(404).end()))
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
+  t.after(async () => {
+    await new Promise(resolve => server.close(resolve))
+    await rm(root, { recursive: true, force: true })
+  })
+  function scene(method, format) {
+    return new Promise((resolve, reject) => {
+      const req = request({
+        hostname: '127.0.0.1', port: server.address().port, headers: { host: guestHost },
+        path: `/api/scene-base?format=${format}`, method,
+      }, async res => {
+        const chunks = []
+        for await (const chunk of res) chunks.push(chunk)
+        resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks).toString() })
+      })
+      req.on('error', reject)
+      req.end()
+    })
+  }
+  const manifest = await scene('GET', 'manifest')
+  assert.equal(manifest.status, 200)
+  assert.equal(JSON.parse(manifest.body).baseVersion, 'fixture')
+  const glb = await scene('HEAD', 'glb')
+  assert.equal(glb.status, 200)
+  assert.equal(glb.body, '')
+  assert.equal(glb.headers['content-length'], '4')
+  assert.deepEqual(await readdir(cache), [key])
+})
 
 function triangle() {
   const json = JSON.stringify({

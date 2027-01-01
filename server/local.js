@@ -15,6 +15,7 @@ import { floorShells } from './space-seed.js'
 import { deskDesigns } from './desk-designs.js'
 import { printTransfer } from './print-transfer.js'
 import { createClaimStore } from './claims.js'
+import { createSceneBaseCache } from './scene-base-cache.js'
 import { exampleMedia } from './example-media.js'
 import { createChunkStore, previousSubmission, readChunk, uploadIdentity } from './submission-chunks.js'
 import { renameWithRetry, stageUploadFiles } from './storage-layout.js'
@@ -1178,9 +1179,10 @@ export function createApi(root, auth = null, logger = console, mode = 'local') {
   const claims = createClaimStore(root, spaces, () => loadTasks(index))
   const gallery = exampleMedia(root,logger)
   const uploads = createChunkStore(root)
-  const sceneBaseCache = join(root, '.scene-base-cache')
+  const sceneBaseCache = createSceneBaseCache(root)
   const sceneExtractorScript = fileURLToPath(new URL('../tools/extract_base_scene.mjs', import.meta.url))
-  async function ensureSceneBase(params) {
+  async function sendSceneBase(req, res) {
+    const params = new URL(req.url, 'http://localhost').searchParams
     const x = Number(params.get('x') ?? 0)
     const z = Number(params.get('z') ?? 0)
     const editRadius = Number(params.get('editRadius') ?? 35)
@@ -1196,12 +1198,7 @@ export function createApi(root, auth = null, logger = console, mode = 'local') {
     }
     if (spaceId && !/^[\w-]{1,64}$/.test(spaceId)) fail(400, '空间编号无效')
     const key = createHash('sha256').update(JSON.stringify({ x, z, editRadius, contextRadius, blendMargin, spaceId, v: 3 })).digest('hex').slice(0, 16)
-    const outDir = join(sceneBaseCache, key)
-    const manifestPath = join(outDir, 'base-manifest.json')
-    const glbPath = join(outDir, 'base-scene.glb')
-    const ready = await stat(manifestPath).then(() => stat(glbPath)).then(() => true).catch(() => false)
-    if (!ready) {
-      await mkdir(outDir, { recursive: true })
+    return sceneBaseCache(key, async outDir => {
       await new Promise((resolve, reject) => {
         const args = [
           sceneExtractorScript,
@@ -1212,19 +1209,29 @@ export function createApi(root, auth = null, logger = console, mode = 'local') {
           '--out', outDir,
           ...(spaceId ? ['--space-id', spaceId] : []),
         ]
-        const child = spawn(process.execPath, args, { stdio: ['ignore', 'pipe', 'pipe'] })
+        const child = spawn(process.execPath, args, { stdio: ['ignore', 'ignore', 'pipe'] })
         let stderr = ''
-        child.stderr.on('data', chunk => { stderr += chunk.toString() })
-        const timer = setTimeout(() => { child.kill(); reject(new Error('底模提取超时')) }, 60_000)
-        child.once('error', error => { clearTimeout(timer); reject(error) })
-        child.once('exit', code => {
+        let timedOut = false
+        child.stderr.on('data', chunk => { stderr = (stderr + chunk).slice(-4096) })
+        const timer = setTimeout(() => { timedOut = true; child.kill('SIGKILL') }, 60_000)
+        child.once('error', error => { stderr = error.message })
+        child.once('close', code => {
           clearTimeout(timer)
-          if (code === 0) resolve()
+          if (timedOut) reject(new Error('底模提取超时'))
+          else if (code === 0) resolve()
           else reject(new Error(`底模提取失败: ${stderr.trim() || code}`))
         })
       })
-    }
-    return { format, manifestPath, glbPath }
+    }, async ({ manifestPath, glbPath }) => {
+      if (format === 'glb') {
+        const meta = await stat(glbPath)
+        return sendBinary(req, res, {
+          filePath: glbPath, meta, type: 'model/gltf-binary', glb: true,
+          disposition: 'attachment; filename="base-scene.glb"', cacheControl: 'private, no-cache',
+        })
+      }
+      return json(res, JSON.parse(await readFile(manifestPath, 'utf8')))
+    })
   }
   async function galleryIds() {
     const tasks = await loadTasks(index)
@@ -1449,6 +1456,7 @@ export function createApi(root, auth = null, logger = console, mode = 'local') {
         }
       }
       if (req.method === 'GET' || req.method === 'HEAD') {
+        if (path === '/api/scene-base') return await sendSceneBase(req, res)
         if (path === '/api/health') {
           const health = { ok:true, mode:runtimeMode, version:'0.1.0', uptime:Math.round(process.uptime()) }
           // Extra non-sensitive gauges for deployed modes (or ?detail=1). Plain local mode keeps
@@ -1604,19 +1612,6 @@ export function createApi(root, auth = null, logger = console, mode = 'local') {
         }
         if (path === '/api/tasks') {
           return json(res,await presentTasks(tasks,user))
-        }
-        if (path === '/api/scene-base') {
-          const params = new URL(req.url, 'http://localhost').searchParams
-          const { format, manifestPath, glbPath } = await serialize(() => ensureSceneBase(params))
-          if (format === 'glb') {
-            const meta = await stat(glbPath)
-            return await sendBinary(req, res, {
-              filePath: glbPath, meta, type: 'model/gltf-binary', glb: true,
-              disposition: 'attachment; filename="base-scene.glb"', cacheControl: 'private, no-cache',
-            })
-          }
-          const manifest = JSON.parse(await readFile(manifestPath, 'utf8'))
-          return json(res, manifest)
         }
         const singleTask = path.match(/^\/api\/tasks\/([\w-]+)$/)
         if (singleTask) {
