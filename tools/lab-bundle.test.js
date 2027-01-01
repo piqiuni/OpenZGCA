@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
+import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { strFromU8, unzipSync } from 'three/addons/libs/fflate.module.js'
 import {
@@ -66,4 +67,20 @@ test('Lab result parser accepts template output and generates Markdown report wi
   assert.ok(md.includes('Nav Baseline'))
   assert.ok(md.includes('0.78'))
   assert.ok(runsToMarkdownReport([]).includes('暂无已导入'))
+})
+
+test('Lab run details never interpolate imported fields into HTML', () => {
+  const workbench = readFileSync(new URL('../src/lab-workbench.js', import.meta.url), 'utf8')
+  const payload = {
+    id: '<mark>id</mark>',
+    name: '<mark>name</mark>',
+    status: '<mark>status</mark>',
+    metrics: { '<mark>key</mark>': '<mark>value</mark>' },
+  }
+  const [imported] = parseLabRunResults(JSON.stringify(payload))
+  for (const [key, value] of Object.entries(payload)) assert.deepEqual(imported[key], value)
+  for (const field of ['id', 'name', 'status']) {
+    assert.match(workbench, new RegExp(`textContent\\s*=\\s*run\\.${field}\\b`))
+  }
+  assert.doesNotMatch(workbench, /innerHTML\s*=\s*`[^`]*\$\{[^}]*\brun\./)
 })

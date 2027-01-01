@@ -412,9 +412,20 @@ function mountLabWorkbench({ initialTab = 'overview', callbacks = {} } = {}) {
     }
     selectedRunId = run.id
     const metricEntries = Object.entries(run.metrics || {})
-    detail.innerHTML = `<div class="fp-panel-head"><div><small>${run.id}</small><h2></h2></div><span class="lab-run-status"></span></div>`
-    detail.querySelector('h2').textContent = run.name
-    detail.querySelector('.lab-run-status').textContent = run.status
+    detail.replaceChildren()
+    const head = document.createElement('div')
+    head.className = 'fp-panel-head'
+    const titleWrap = document.createElement('div')
+    const id = document.createElement('small')
+    id.textContent = run.id
+    const title = document.createElement('h2')
+    title.textContent = run.name
+    titleWrap.append(id, title)
+    const status = document.createElement('span')
+    status.className = 'lab-run-status'
+    status.textContent = run.status
+    head.append(titleWrap, status)
+    detail.append(head)
     const dl = document.createElement('dl')
     dl.className = 'lab-result-metrics'
     const pairs = [['模板', run.template], ['随机种子', String(run.seed)], ['回合数', run.episodes ?? '—'], ['耗时', formatMetricValue(run.duration_sec)]]
