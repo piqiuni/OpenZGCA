@@ -88,6 +88,7 @@ export function buildExperimentConfig(values = {}) {
     : ['success', 'time', 'collision']
   const templateId = String(values.templateId || LAB_TEMPLATES[0].id)
   const template = LAB_TEMPLATES.find(item => item.id === templateId) || LAB_TEMPLATES[0]
+  const seedValue = values.seed == null || values.seed === '' ? 42 : Number(values.seed)
   return {
     schema: LAB_EXPERIMENT_SCHEMA,
     name: String(values.name || `${template.name} Experiment`).trim().slice(0, 80),
@@ -95,7 +96,7 @@ export function buildExperimentConfig(values = {}) {
     templateName: template.name,
     sceneUsdPath: String(values.sceneUsdPath || '.local/usd-export/openzgca_usd/campus.usda').trim(),
     hypothesis: String(values.hypothesis || '').trim().slice(0, 800),
-    seed: Math.max(0, Math.min(999999, Math.floor(Number(values.seed) || 42))),
+    seed: Math.max(0, Math.min(999999, Math.floor(Number.isFinite(seedValue) ? seedValue : 42))),
     episodes: Math.max(1, Math.min(10000, Math.floor(Number(values.episodes) || 20))),
     physics: {
       dt: Math.max(0.001, Math.min(0.1, Number(values.dt) || 0.016)),
@@ -145,7 +146,9 @@ export function buildLabExperimentFiles(values = {}) {
       status: { type: 'string' },
       seed: { type: 'integer' },
       episodes: { type: 'integer' },
+      steps_per_episode: { type: 'integer' },
       duration_sec: { type: 'number' },
+      config: { type: 'object' },
       metrics: {
         type: 'object',
         additionalProperties: { type: ['number', 'string', 'null'] },
@@ -156,62 +159,266 @@ export function buildLabExperimentFiles(values = {}) {
     },
   }
 
-  const runnerPy = `"""Template runner skeleton for executing OpenZGCA Lab experiments in Isaac Sim / Isaac Lab.
+  const runnerPy = `"""Run a reproducible OpenZGCA stage smoke experiment in Isaac Sim.
 
-Replace the placeholder evaluation loop with your actual robot/controller/policy logic.
-This script intentionally does NOT fabricate benchmark scores.
+The runner loads the configured USD stage, advances a fixed number of physics steps
+for each episode, and records only metrics that it can measure itself. Task-specific
+metrics (success rate, SPL, collisions, and so on) remain null until an evaluator
+for the selected robot/task is supplied.
 """
 from __future__ import annotations
 
 import argparse
 import json
+import random
 import time
 from datetime import datetime, timezone
 from pathlib import Path
 
 
 def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="OpenZGCA Isaac Sim Experiment Runner Template")
+    parser = argparse.ArgumentParser(description="OpenZGCA Isaac Sim Experiment Runner")
     parser.add_argument("--config", default="experiment.json", help="Path to experiment.json exported from Lab")
     parser.add_argument("--output", default="result.json", help="Output path for result JSON")
     parser.add_argument("--headless", action="store_true", help="Run SimulationApp headless")
+    parser.add_argument(
+        "--steps-per-episode",
+        type=int,
+        default=None,
+        help="Override physics steps per episode (default: one simulated second)",
+    )
     return parser.parse_args()
 
 
-def run_experiment(config: dict, headless: bool) -> dict:
-    # TODO: Boot Isaac Sim SimulationApp({"headless": headless}) and open config["sceneUsdPath"].
-    # from isaacsim import SimulationApp
-    # app = SimulationApp({"headless": headless})
-    started = time.time()
-    metrics = {key: None for key in config.get("metrics", ["success"])}
-    elapsed = round(time.time() - started, 3)
-    return {
-        "schema": "${LAB_RESULT_SCHEMA}",
-        "id": f"run-{int(time.time())}",
-        "name": config.get("name", "Isaac Sim Run"),
-        "template": config.get("templateId", "unknown"),
-        "status": "待填入实测指标",
-        "seed": int(config.get("seed", 0)),
-        "episodes": int(config.get("episodes", 1)),
+def _scene_path(config: dict) -> Path:
+    raw = str(config.get("sceneUsdPath", "")).strip()
+    if not raw or raw.startswith("（") or raw.startswith("("):
+        raise ValueError("experiment.json 缺少可加载的 sceneUsdPath")
+    candidate = Path(raw).expanduser()
+    if candidate.is_absolute() and candidate.is_file():
+        return candidate.resolve()
+    config_dir = Path(str(config.get("_configDir", Path.cwd()))).expanduser()
+    candidates = [
+        Path.cwd() / candidate,
+        config_dir / candidate,
+    ]
+    for item in candidates:
+        if item.is_file():
+            return item.resolve()
+    tried = ", ".join(str(item.resolve()) for item in candidates)
+    raise FileNotFoundError(f"找不到 sceneUsdPath: {raw}；已检查 {tried}")
+
+
+def _requested_metrics(config: dict) -> list[str]:
+    values = config.get("metrics", [])
+    if not isinstance(values, list):
+        return []
+    return [str(value).strip() for value in values if str(value).strip()]
+
+
+def _public_config(config: dict) -> dict:
+    return {key: value for key, value in config.items() if not key.startswith("_")}
+
+
+def _runtime_metrics(
+    requested: list[str],
+    *,
+    completed_episodes: int,
+    total_steps: int,
+    physics_dt: float,
+    wall_time: float,
+    simulated_time: float | None = None,
+) -> dict:
+    sim_time = round(
+        total_steps * physics_dt if simulated_time is None else simulated_time,
+        6,
+    )
+    elapsed = round(wall_time, 6)
+    measured = {
+        "episodes_completed": completed_episodes,
+        "steps": total_steps,
+        "sim_time_sec": sim_time,
+        "wall_time_sec": elapsed,
         "duration_sec": elapsed,
-        "metrics": metrics,
-        "notes": "请接入你的 Isaac Sim SimulationApp 与策略评估逻辑后输出真实指标。",
-        "failures": [],
-        "recordedAt": datetime.now(timezone.utc).isoformat(),
+        "real_time_factor": round(sim_time / elapsed, 6) if elapsed > 0 else None,
+        "time": elapsed,
     }
+    metrics = {key: measured.get(key) for key in requested}
+    for key, value in measured.items():
+        metrics.setdefault(key, value)
+    return metrics
 
 
-def main() -> None:
+def run_experiment(config: dict, headless: bool, steps_per_episode: int | None = None) -> dict:
+    """Run a stage-only smoke test; task evaluators can add domain metrics later."""
+    started = time.perf_counter()
+    app = None
+    world = None
+    completed_episodes = 0
+    total_steps = 0
+    simulated_time = 0.0
+    step_count = None
+    physics_dt = float(config.get("physics", {}).get("dt", 0.016))
+    episodes = int(config.get("episodes", 1))
+    seed = int(config.get("seed", 0))
+    requested = _requested_metrics(config)
+    try:
+        if not 0.0001 <= physics_dt <= 1:
+            raise ValueError("physics.dt 必须在 0.0001 到 1 秒之间")
+        if episodes < 1:
+            raise ValueError("episodes 必须是正整数")
+        random.seed(seed)
+        scene_path = _scene_path(config)
+
+        # Isaac Sim must be bootstrapped before importing its core API modules.
+        try:
+            from isaacsim import SimulationApp
+        except ImportError as exc:
+            raise RuntimeError(
+                "当前 Python 环境没有 Isaac Sim。请在 Isaac Sim 5.1/Isaac Lab 环境中运行此 runner。"
+            ) from exc
+        app = SimulationApp({"headless": bool(headless)})
+        try:
+            from isaacsim.core.api import World
+        except ImportError:
+            from omni.isaac.core import World
+        try:
+            from isaacsim.core.utils.stage import is_stage_loading, open_stage
+        except ImportError:
+            from omni.isaac.core.utils.stage import is_stage_loading, open_stage
+
+        if open_stage(str(scene_path)) is False:
+            raise RuntimeError(f"Isaac Sim 无法打开 USD 场景: {scene_path}")
+        while is_stage_loading():
+            app.update()
+
+        try:
+            world = World(
+                stage_units_in_meters=float(config.get("physics", {}).get("metersPerUnit", 1.0)),
+                physics_dt=physics_dt,
+                rendering_dt=physics_dt,
+            )
+        except TypeError:
+            world = World(physics_dt=physics_dt, rendering_dt=physics_dt)
+        world.reset()
+
+        step_count = steps_per_episode
+        if step_count is None:
+            step_count = max(1, min(10000, round(1 / physics_dt)))
+        if step_count < 1:
+            raise ValueError("steps-per-episode 必须是正整数")
+        for _ in range(episodes):
+            world.reset()
+            for _ in range(step_count):
+                before_index = getattr(world, "current_time_step_index", None)
+                before_time = getattr(world, "current_time", None)
+                try:
+                    world.step(render=not headless)
+                except TypeError:
+                    world.step()
+                after_index = getattr(world, "current_time_step_index", None)
+                after_time = getattr(world, "current_time", None)
+                if (
+                    isinstance(before_index, int)
+                    and isinstance(after_index, int)
+                    and after_index <= before_index
+                ):
+                    raise RuntimeError("physics clock did not advance after world.step()")
+                if (
+                    isinstance(before_time, (int, float))
+                    and isinstance(after_time, (int, float))
+                    and after_time < before_time
+                ):
+                    raise RuntimeError("physics time moved backwards after world.step()")
+                if isinstance(before_time, (int, float)) and isinstance(after_time, (int, float)):
+                    simulated_time += max(0.0, float(after_time) - float(before_time))
+                else:
+                    simulated_time += physics_dt
+                total_steps += 1
+            completed_episodes += 1
+
+        elapsed = time.perf_counter() - started
+        metrics = _runtime_metrics(
+            requested,
+            completed_episodes=completed_episodes,
+            total_steps=total_steps,
+            physics_dt=physics_dt,
+            wall_time=elapsed,
+            simulated_time=simulated_time,
+        )
+        return {
+            "schema": "${LAB_RESULT_SCHEMA}",
+            "id": f"run-{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S.%fZ')}",
+            "name": str(config.get("name", "Isaac Sim Run")),
+            "template": str(config.get("templateId", "unknown")),
+            "status": "completed",
+            "seed": seed,
+            "episodes": episodes,
+            "steps_per_episode": step_count,
+            "duration_sec": round(elapsed, 6),
+            "config": _public_config(config),
+            "metrics": metrics,
+            "notes": (
+                "Isaac Sim stage smoke completed. Task-specific metrics remain null "
+                "until a robot/task evaluator is configured."
+            ),
+            "failures": [],
+            "recordedAt": datetime.now(timezone.utc).isoformat(),
+        }
+    except Exception as exc:
+        elapsed = time.perf_counter() - started
+        return {
+            "schema": "${LAB_RESULT_SCHEMA}",
+            "id": f"run-{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S.%fZ')}",
+            "name": str(config.get("name", "Isaac Sim Run")),
+            "template": str(config.get("templateId", "unknown")),
+            "status": "failed",
+            "seed": seed,
+            "episodes": episodes,
+            "steps_per_episode": step_count,
+            "duration_sec": round(elapsed, 6),
+            "config": _public_config(config),
+            "metrics": _runtime_metrics(
+                requested,
+                completed_episodes=completed_episodes,
+                total_steps=total_steps,
+                physics_dt=physics_dt,
+                wall_time=elapsed,
+                simulated_time=simulated_time,
+            ),
+            "notes": "Isaac Sim runner failed before completing the configured experiment.",
+            "failures": [f"{type(exc).__name__}: {exc}"],
+            "recordedAt": datetime.now(timezone.utc).isoformat(),
+        }
+    finally:
+        if world is not None:
+            try:
+                world.clear_instance()
+            except Exception:
+                pass
+        if app is not None:
+            try:
+                app.close()
+            except Exception:
+                pass
+
+
+def main() -> int:
     args = parse_args()
-    cfg = json.loads(Path(args.config).read_text(encoding="utf-8"))
-    result = run_experiment(cfg, args.headless)
-    out = Path(args.output)
-    out.write_text(json.dumps(result, indent=2, ensure_ascii=False), encoding="utf-8")
-    print(f"Wrote {out}")
+    config_path = Path(args.config).expanduser().resolve()
+    output_path = Path(args.output).expanduser()
+    cfg = json.loads(config_path.read_text(encoding="utf-8"))
+    if not isinstance(cfg, dict):
+        raise ValueError("experiment.json 必须是 JSON 对象")
+    cfg["_configDir"] = str(config_path.parent)
+    result = run_experiment(cfg, args.headless, args.steps_per_episode)
+    output_path.write_text(json.dumps(result, indent=2, ensure_ascii=False), encoding="utf-8")
+    print(f"Wrote {output_path}")
+    return 0 if result["status"] == "completed" else 1
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())
 `
 
   const readme = `# OpenZGCA Lab · Isaac Sim 实验包
@@ -228,12 +435,13 @@ if __name__ == "__main__":
    python tools/usd/optimize_usd.py
    python tools/usd/validate_usd.py .local/usd-export/openzgca_usd
    \`\`\`
-2. 在已安装 Isaac Sim 5.1 / Isaac Lab 的 Python 环境中，补全 \`run_experiment_template.py\` 中的机器人、策略与评估循环。
+2. 在已安装 Isaac Sim 5.1 / Isaac Lab 的 Python 环境中运行 \`run_experiment_template.py\`。该 runner 会加载 USD、执行 stage smoke，并记录真实的步数、仿真时间、墙钟时间和实时倍率；成功率、SPL、碰撞次数等任务指标须由你的机器人/策略 evaluator 提供。
 3. 运行：
    \`\`\`bash
    python run_experiment_template.py --config experiment.json --output result.json --headless
    \`\`\`
-4. 将生成的 \`result.json\` 拖入或导入网页 \`#lab/runs\`，即可查看指标、多条运行对比与导出报告。
+4. 检查 \`result.json\` 的 \`status\`。Isaac Sim 不可用、USD 路径错误或仿真失败时 runner 返回非零退出码并写入 \`status: "failed"\`，不会伪造成功结果。
+5. 将生成的 \`result.json\` 拖入或导入网页 \`#lab/runs\`，即可查看指标、多条运行对比与导出报告。
 `
 
   return {
