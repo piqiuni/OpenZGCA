@@ -20,6 +20,7 @@ def check(browser, url, width, height):
       window.ex = await import(source.name)
       window.terrain = await ex.ensureCampus()
       window.initial = ex.getCameraState()
+      window.initialEnv = terrain.scene.environment
       window.pedestrians = () => terrain.scene.children.filter(o=>o.visible && o.name.startsWith('Campus pedestrian:'))
     }""")
     entry = page.get_by_role('button', name='第一人称步行',exact=True)
@@ -27,7 +28,7 @@ def check(browser, url, width, height):
     page.screenshot(path=Path(tempfile.gettempdir()) / f'oz-walk-{width}-entry.png')
     entry.click()
     page.wait_for_selector('body.campus-walking')
-    page.wait_for_function('''terrain.scene.environment && pedestrians().length >= 2 &&
+    page.wait_for_function('''terrain.scene.environment?.isCubeTexture && pedestrians().length >= 2 &&
         terrain.source.children.some(o=>o.userData.kind==='pave' && o.material.normalMap?.image)''', timeout=45000)
     page.wait_for_timeout(500)
     def snapshot(label):
@@ -75,14 +76,14 @@ def check(browser, url, width, height):
     page.mouse.up()
     snapshot('turned')
     page.click('[data-exit]')
-    assert page.evaluate("""!terrain.scene.environment && !pedestrians().length &&
+    assert page.evaluate("""terrain.scene.environment === initialEnv && !pedestrians().length &&
       terrain.source.children.filter(m=>m.userData.kind==='solid').every(m=>m.layers.mask!==0) &&
       !terrain.scene.children.some(o=>o.name==='Walk streetscape') &&
       ex.getCameraState().pos.every((v,i)=>Math.abs(v-initial.pos[i])<.001)""")
     if not mobile:
         page.evaluate("location.hash='campus/c2?walk=1'")
         page.wait_for_selector('body.campus-walking')
-        page.wait_for_function('terrain.scene.environment && terrain.source.children.some(o=>o.userData.kind===\'pave\' && o.material.normalMap?.image)')
+        page.wait_for_function('terrain.scene.environment?.isCubeTexture && terrain.source.children.some(o=>o.userData.kind===\'pave\' && o.material.normalMap?.image)')
         page.wait_for_timeout(500)
         snapshot('c2')
         page.click('[data-exit]')

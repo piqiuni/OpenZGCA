@@ -34,6 +34,10 @@ def sample(page, url):
       if (resources.some(r => /\/assets\/(task-panels|account-dialog|claims|campus-walk|seminar)-/.test(r.name))) {
         throw Error('Unexpected contribution or account panel request on campus home')
       }
+      const firstFrame = performance.getEntriesByName('openzgca:scene:home')[0]?.startTime
+      if (resources.some(r => /\/api\/files\//.test(r.name) && r.startTime < firstFrame)) {
+        throw Error('Community model bytes must load after the campus first frame')
+      }
       const mark = key => performance.getEntriesByName('openzgca:' + key)[0].startTime
       const home = mark('scene:home')
       const detail = resources.find(r => r.name.includes('/assets/siteDetails-'))

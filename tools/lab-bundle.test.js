@@ -41,7 +41,7 @@ test('Lab experiment ZIP contains valid config, schema, and Python runner syntax
 
   const pyCheck = spawnSync('python', [
     '-c',
-    'import ast, sys; ast.parse(sys.stdin.read())',
+    'import ast, sys; ast.parse(sys.stdin.buffer.read().decode("utf-8"))',
   ], { input: files['run_experiment_template.py'], encoding: 'utf8' })
   if (pyCheck.error?.code !== 'ENOENT') {
     assert.equal(pyCheck.status, 0, `run_experiment_template.py syntax error: ${pyCheck.stderr}`)

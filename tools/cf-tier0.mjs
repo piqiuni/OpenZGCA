@@ -162,7 +162,7 @@ async function verify() {
     const okStatus = res.status >= 200 && res.status < 400
     const okCache = item.expectNoStore
       ? /\bno-store\b/i.test(cc) && !/^(HIT|REVALIDATED)$/i.test(cfStatus)
-      : !/\bno-store\b/i.test(cc)
+      : !/\bno-store\b/i.test(cc) && !/^(BYPASS|DYNAMIC)$/i.test(cfStatus)
     const ok = okStatus && okCache
     if (!ok) failed = true
     console.log(JSON.stringify({

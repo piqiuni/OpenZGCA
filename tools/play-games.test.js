@@ -1,15 +1,22 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { games, validateGameManifest } from '../src/games/registry.js'
+import { templates } from '../src/games/catalog.js'
 
-test('Play registry ships exactly the 4 existing builtin games', () => {
+test('Play registry ships flagship 3D campus games and upgraded classics', () => {
   assert.deepEqual(
     games.map(g => g.id),
-    ['merge-2048', 'star-miner', 'campus-pairs', 'campus-find'],
+    [
+      'campus-ski', 'campus-survival', 'campus-drive', 'campus-fpv',
+      'merge-2048', 'star-miner', 'campus-pairs', 'campus-find',
+    ],
   )
   assert.equal(new Set(games.map(g => g.id)).size, games.length)
   for (const manifest of games) {
     assert.equal(validateGameManifest(manifest), true)
+  }
+  for (const id of ['ski', 'survival', 'drive', 'fpv']) {
+    assert.ok(Object.hasOwn(templates, id), `Missing 3D template ${id}`)
   }
 })
 
