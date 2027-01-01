@@ -250,7 +250,7 @@ function mountStudioWorkbench({ initialTab = 'director', callbacks = {} } = {}) 
 
             <div class="studio-section-divider">
               <label>画面风格 (Look)<select id="studioLookSelect"></select></label>
-              <div class="studio-label-row">曝光度 <span id="studioExposureVal">1.00</span></div>
+              <label class="studio-label-row" for="studioExposure">曝光度 <span id="studioExposureVal">1.00</span></label>
               <input id="studioExposure" type="range" min="0.4" max="2.2" step="0.02" value="1">
             </div>
 
