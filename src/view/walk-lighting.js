@@ -23,11 +23,11 @@ export function preloadWalkTextures() {
 
 // The overview intentionally drops UV buffers. Project in world metres instead
 // of generating a second set of attributes for every merged campus mesh.
-function groundMaterial(options, metres, shadows) {
+function groundMaterial(options, metres, shadows, weatherUniforms) {
   const m = new T.MeshStandardMaterial({vertexColors:true,...options})
   m.customProgramCacheKey = () => `walk-ground-${metres}`
   m.onBeforeCompile = shader => {
-    Object.assign(shader.uniforms,shadows.uniforms)
+    Object.assign(shader.uniforms,shadows.uniforms,weatherUniforms)
     shader.vertexShader = 'varying vec3 walkPoint;\n' + shader.vertexShader.replace('#include <uv_vertex>', `
       walkPoint = (modelMatrix * vec4(position,1.)).xyz;
       vec2 groundUV = walkPoint.xz * vec2(1.,-1.) / ${metres.toFixed(3)};
@@ -43,7 +43,33 @@ function groundMaterial(options, metres, shadows) {
       uniform sampler2D silhouettes;
       uniform vec3 shadowOrigin;
       uniform float shadowStrength;
-    ` + shader.fragmentShader.replace('#include <opaque_fragment>',`
+      uniform float uWetness;
+      uniform float uRain;
+      uniform float uWeatherTime;
+      float puddleHash(vec2 p){
+        vec3 h = fract(p.xyx * vec3(.1031,.1030,.0973));
+        h += dot(h, h.yzx + 33.33);
+        return fract((h.x + h.y) * h.z);
+      }
+      float puddleNoise(vec2 p){
+        vec2 i = floor(p), f = fract(p);
+        f = f * f * (3. - 2. * f);
+        return mix(
+          mix(puddleHash(i), puddleHash(i + vec2(1.,0.)), f.x),
+          mix(puddleHash(i + vec2(0.,1.)), puddleHash(i + vec2(1.,1.)), f.x),
+          f.y
+        );
+      }
+    ` + shader.fragmentShader.replace('#include <roughnessmap_fragment>',`
+      #include <roughnessmap_fragment>
+      float pMask = 0.;
+      if (uWetness > 0.01) {
+        float pn = puddleNoise(walkPoint.xz * .21) * .65 + puddleNoise(walkPoint.xz * .58 + 4.3) * .35;
+        pMask = smoothstep(.52 - uWetness * .28, .72 - uWetness * .12, pn) * uWetness;
+        float ripple = uRain > 0.05 ? (.04 * sin(length(fract(walkPoint.xz * 1.1) - .5) * 34. - uWeatherTime * 11.) * pMask * uRain) : 0.;
+        roughnessFactor = clamp(mix(roughnessFactor, mix(roughnessFactor * .45, .07, pMask), uWetness) + ripple, .04, 1.);
+      }
+    `).replace('#include <opaque_fragment>',`
       vec2 delta = walkPoint.xz - shadowOrigin.xz;
       vec2 shadowUv = .5 + delta * vec2(1.,-1.) / 32.;
       float fade = 1. - smoothstep(13.,15.9,max(abs(delta.x),abs(delta.y)));
@@ -51,6 +77,11 @@ function groundMaterial(options, metres, shadows) {
       float cover = texture2D(silhouettes,shadowUv).r * fade * shadowStrength;
       float weather = texture2D(map, walkPoint.xz * .057 + .21).g;
       outgoingLight *= clamp(.87 + .86 * weather, .83, 1.16);
+      if (uWetness > 0.01) {
+        float wn = puddleNoise(walkPoint.xz * .21) * .65 + puddleNoise(walkPoint.xz * .58 + 4.3) * .35;
+        float puddle = smoothstep(.52 - uWetness * .28, .72 - uWetness * .12, wn) * uWetness;
+        outgoingLight *= mix(1., .64, uWetness * .55 + puddle * .45);
+      }
       outgoingLight -= reflectedLight.directDiffuse * cover * .93;
       outgoingLight *= 1. - .22 * cover;
       #include <opaque_fragment>
@@ -124,7 +155,19 @@ export function createWalkLighting({renderer,terrain,camera,redraw,lowPowerDevic
     tone:renderer.toneMapping, exposure:renderer.toneMappingExposure,
     shadows:renderer.shadowMap.enabled, shadow:sun.shadow, cast:sun.castShadow,
     target:sun.target.position.clone(), position:sun.position.clone(),
+    sunIntensity:sun.intensity,
+    fogDensity:scene.fog?.density ?? .0016,
   }
+  const weatherUniforms = {
+    uWetness:{value:0}, uRain:{value:0}, uWeatherTime:{value:0},
+  }
+  let weatherState = {
+    wetness:0, rain:0, fogMul:1, sunMul:1, exposureMul:1, lampBoost:0, lightning:0, time:0,
+  }
+  let baseSunIntensity = sun.intensity
+  let baseFogDensity = scene.fog?.density ?? .0016
+  let baseExposure = [1.12,1.08,1.28][terrain.getLighting().time]
+  let baseLampIntensity = [0,19,68][terrain.getLighting().time]
   const originals = new Map(), textures = [], loader = new T.TextureLoader()
   let disposed = false, count = -1, lightKey = '', dirty = true, pending = 0
   function texture(url, color = false) {
@@ -160,10 +203,10 @@ export function createWalkLighting({renderer,terrain,camera,redraw,lowPowerDevic
     pave:groundMaterial({
       map:texture(tileColor,true),normalMap:texture(tileNormal),normalScale:new T.Vector2(.65,.65),
       roughnessMap:arm,aoMap:arm,aoMapIntensity:.7,
-    },2.35,shadows),
+    },2.35,shadows,weatherUniforms),
     road:groundMaterial({map:texture(asphalt,true),normalMap:texture(asphaltNormal),
-      normalScale:new T.Vector2(.72,.72),roughnessMap:roadArm,aoMap:roadArm,aoMapIntensity:.47},4.7,shadows),
-    lawn:groundMaterial({map:texture(grass,true),roughness:1},3.8,shadows),
+      normalScale:new T.Vector2(.72,.72),roughnessMap:roadArm,aoMap:roadArm,aoMapIntensity:.47},4.7,shadows,weatherUniforms),
+    lawn:groundMaterial({map:texture(grass,true),roughness:1},3.8,shadows,weatherUniforms),
     solid:cladding(texture),
   }
   if (lite) {
@@ -210,20 +253,34 @@ export function createWalkLighting({renderer,terrain,camera,redraw,lowPowerDevic
   renderer.toneMapping = T.NeutralToneMapping
   renderer.shadowMap.enabled = true
 
+  function applyWeatherLighting() {
+    const w = weatherState
+    weatherUniforms.uWetness.value = w.wetness
+    weatherUniforms.uRain.value = w.rain
+    weatherUniforms.uWeatherTime.value = w.time
+    sun.intensity = baseSunIntensity * w.sunMul + w.lightning * 2.8
+    if (scene.fog) scene.fog.density = baseFogDensity * w.fogMul
+    renderer.toneMappingExposure = baseExposure * w.exposureMul + w.lightning * 0.16
+    const lampVal = Math.max(baseLampIntensity, w.lampBoost)
+    for (const lamp of lamps.children) lamp.intensity = lampVal
+  }
   function updateMaterials(firstProbe = false) {
     const {time,season} = terrain.getLighting()
     const key = `${time}:${season}`
     if (key !== lightKey) {
       lightKey = key
       dirty = true
-      renderer.toneMappingExposure = [1.12,1.08,1.28][time]
+      baseExposure = [1.12,1.08,1.28][time]
+      baseSunIntensity = [3.42,2.73,0.35][time]
+      baseFogDensity = [0.00158,0.00188,0.00225][time]
+      baseLampIntensity = [0,19,68][time]
       scene.environmentIntensity = [.44,.38,.28][time]
       surfaces.pave.color.setRGB(2.85,3.14,3.46)
       surfaces.road.color.setScalar(1.94)
       surfaces.lawn.color.setScalar(3.4)
       evening.value = [0,.4,1][time]
-      for (const lamp of lamps.children) lamp.intensity = [0,19,68][time]
     }
+    applyWeatherLighting()
     if (count === source.children.length && !dirty && !firstProbe) return
     count = source.children.length
     for (const mesh of source.children) {
@@ -301,6 +358,10 @@ export function createWalkLighting({renderer,terrain,camera,redraw,lowPowerDevic
   let tier=0, last=0, slow=0, fast=0
   return {
     get scale() { return scales[tier] },
+    setWeather(next = {}) {
+      Object.assign(weatherState, next)
+      applyWeatherLighting()
+    },
     sampleFrame(now) {
       const dt=now-last
       last=now
@@ -322,7 +383,7 @@ export function createWalkLighting({renderer,terrain,camera,redraw,lowPowerDevic
       updateMaterials()
       tiles.update(camera.position)
       details.update()
-      lamps.visible = evening.value > 0 && camera.position.distanceToSquared(lamps.position)<90**2
+      lamps.visible = (evening.value > 0 || weatherState.lampBoost > 0) && camera.position.distanceToSquared(lamps.position)<90**2
       updateShadow()
       shadows.render()
       if (!pending) capture()
@@ -352,6 +413,8 @@ export function createWalkLighting({renderer,terrain,camera,redraw,lowPowerDevic
       }
       renderer.toneMapping = previous.tone
       renderer.toneMappingExposure = previous.exposure
+      sun.intensity = previous.sunIntensity
+      if (scene.fog) scene.fog.density = previous.fogDensity
       renderer.shadowMap.enabled = previous.shadows
       renderer.shadowMap.needsUpdate = true
     },

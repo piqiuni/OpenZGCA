@@ -29,6 +29,7 @@ function gate(){
   lamp(6.32*s,4.13,0,3.89)
   subpart(s===1?'entrance_c5_sign':'entrance_c9_sign',()=>at(s*10.56,2.48,0,()=>{
    box(0,0,0,.98,3.48,.46,'333943')
+   block(0,0,.98,.46,3.48,0,false)
    label(0,.22,.244,.9,3.19,(c,w,h)=>{
     let g=c.createLinearGradient(24,0,w,h);g.addColorStop(0,'#182561');g.addColorStop(.72,'#3c61c3');g.addColorStop(1,'#af8bb8')
     c.fillStyle=g;c.fillRect(0,0,w,h)
@@ -50,6 +51,7 @@ function gate(){
    pole(x,.16,2.39,.2,.38,'85888c',12)
    pole(x,i===1?15:14.29,2.39,.093,.13,'e5cfad',10,.05)
    flag(i)
+   block(x,2.39,.36,.36,3.0,0,false)
   })
  }
  wind(.85)

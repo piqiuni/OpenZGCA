@@ -17,7 +17,7 @@ try {
  const gl=renderer?.getContext(), extension=gl?.getExtension('WEBGL_debug_renderer_info')
  graphics=extension?gl.getParameter(extension.UNMASKED_RENDERER_WEBGL):(gl?.getParameter(gl.RENDERER)||'')
 } catch { /* Renderer names are optional diagnostics. */ }
-const softwareRenderer=/swiftshader|llvmpipe|software/i.test(graphics)
+const softwareRenderer=/swiftshader|llvmpipe|software|warp|microsoft basic render|lavapipe|mesa/i.test(graphics)
 const lowPower=(navigator.hardwareConcurrency||8)<=2 || (navigator.deviceMemory||8)<=2
 const quality=new URLSearchParams(location.search).get('quality')
 export const lite=quality==='low' || (quality!=='high' && (small || softwareRenderer || lowPower))

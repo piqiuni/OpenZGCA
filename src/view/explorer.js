@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { TransformControls } from 'three/addons/controls/TransformControls.js'
-import { getRenderer } from './renderer.js'
+import { getRenderer, requestRenderer } from './renderer.js'
 import map from '../maps/zgca/map.json'
 import {boundary,detailBoundary,regionFeatures,northAzimuth} from '../maps/zgca/model/src/region-plan.js'
 import {routes} from '../maps/zgca/model/src/sky-plan.js'
@@ -15,6 +15,9 @@ const host = $('viewport')
 const camera = new T.PerspectiveCamera(51, 1, .085, 3200)
 const vec = new T.Vector3()
 let renderer, controls, terrain, dorm, current, scheduled, loadingRoom, campusWalk, campusWalkPromise
+let compatMode = false, compatImageResolver = null, compatZoom = 1, compatPanX = 0, compatPanY = 0
+export const isCompatMode = () => compatMode
+export function setCompatImageResolver(fn) { compatImageResolver = fn }
 let walkLighting, walkSession = 0
 let mode = 'cut'
 let smartHome, walk
@@ -604,6 +607,27 @@ async function showFloor(place) {
   floorPending=false
   host.dataset.floor=floor.id
   redraw(true)
+}
+
+async function showWalkFloor(place) {
+  if (!place?.items?.length) return null
+  clearFloor()
+  activeFloor=place
+  const version=floorVersion
+  const {floor,items}=place, base=elevationOf(floor)
+  const results=await Promise.allSettled(items.map(item=>loadLayout(item.modelUrl)))
+  if (version!==floorVersion || results.some(r=>r.status==='rejected')) {
+    for (const r of results) if (r.status==='fulfilled') dispose(r.value)
+    if (version===floorVersion) activeFloor=null
+    return null
+  }
+  results.forEach(({value},i)=>{
+    placeFloorModel(value,items[i],base,false)
+    indoor.add(value)
+  })
+  host.dataset.floor=floor.id
+  redraw(true)
+  return {place,base,items,group:indoor}
 }
 
 // Zoom-to-cursor can move the camera far from the orbit target. Intersect the
@@ -2095,6 +2119,18 @@ function updateCutawayVisibility(firstPersonOverride) {
 }
 
 export function roomMode(value) {
+  if (compatMode) {
+    mode = 'still'
+    const still = $('still')
+    if (still) {
+      if (!still.getAttribute('src') && still.dataset.src) still.src = still.dataset.src
+      still.hidden = false
+    }
+    $('loading').hidden = true
+    $('tools').hidden = false
+    document.querySelectorAll('[data-mode]').forEach(b => b.classList.toggle('selected', b.dataset.mode === 'still'))
+    return
+  }
   const token = ++roomModeToken
   const walking = value === 'walk'
   const smart = value === 'smart' || walking
@@ -2166,6 +2202,31 @@ export async function go(place) {
   if (activeFloor && !place.floor) clearFloor()
   campusWalk?.stop()
   current = place
+  if (compatMode) {
+    clearLoadingStages()
+    $('loading').hidden = true
+    const still = $('still')
+    const resolved = place.id === 'dorm'
+      ? '/dorm/render.webp'
+      : (compatImageResolver?.(place.id) || compatImageResolver?.('home') || '')
+    if (still && resolved) {
+      still.src = resolved
+      still.alt = `${place.name || '北京中关村学院'} 高清预览`
+      still.hidden = false
+    }
+    resetCompatView()
+    if (place.id === 'dorm') {
+      $('roomModes').hidden = false
+      document.querySelectorAll('[data-mode]').forEach(b => b.classList.toggle('selected', b.dataset.mode === 'still'))
+    }
+    $('tools').hidden = false
+    host.dataset.scene = place.id
+    const mark = `openzgca:scene:${place.id}`
+    performance.clearMarks(mark)
+    performance.mark(mark)
+    document.dispatchEvent(new CustomEvent('openzgca-scene-ready', { detail: place.id }))
+    return
+  }
   if (place.directWalk) {
     void Promise.allSettled([import('./campus-walk.js'), import('./walk-lighting.js').then(m=>m.preloadWalkTextures()), import('./walk-people.js')])
   }
@@ -2238,7 +2299,18 @@ function ensureCampusWalk() {
   if (campusWalk) return Promise.resolve(campusWalk)
   return (campusWalkPromise ??= import('./campus-walk.js').then(({ createCampusWalk }) => {
     campusWalk = createCampusWalk({
-      camera, canvas: renderer.domElement, host, controls, redraw, getTerrain: () => terrain, landmarks: map.places,
+      camera, renderer, canvas: renderer.domElement, host, controls, redraw, getTerrain: () => terrain, landmarks: map.places,
+      getGatesApi: () => gatesApi,
+      getWalkLighting: () => walkLighting,
+      getLighting: getSceneLighting,
+      setLighting: setSceneLighting,
+      preparePlace: p => terrain?.preparePlace?.(p),
+      ensureDistrict: () => terrain?.ensureFullDistrict?.(),
+      getFloorPlaces: () => floorPlaces,
+      ensureFloorPlaces: async () => { if (!floorPlaces.length) await refreshModels(); return floorPlaces },
+      enterWalkFloor: place => showWalkFloor(place),
+      leaveWalkFloor: () => { if (activeFloor) clearFloor() },
+      getColliderRoots: () => ({ source: terrain?.source, indoor, community }),
       onChange(active) {
         const session = ++walkSession
         if (!active) {
@@ -2252,6 +2324,7 @@ function ensureCampusWalk() {
         import('./walk-lighting.js').then(({ createWalkLighting }) => {
           if (session !== walkSession) return
           walkLighting = createWalkLighting({ renderer, terrain, camera, redraw, lowPowerDevice: lowPowerDevice || compactViewport })
+          campusWalk?.onLightingReady?.(walkLighting)
           redraw(true)
         }).catch(error => console.warn('步行光照载入失败', error))
       },
@@ -2263,10 +2336,83 @@ function ensureCampusWalk() {
   }))
 }
 
+export const getCampusWalkDebug = () => campusWalk?.debug?.() || null
+
+function applyCompatTransform() {
+  const still = $('still')
+  if (!still) return
+  still.style.transform = compatZoom > 1.001 || compatPanX || compatPanY
+    ? `translate(${compatPanX}px, ${compatPanY}px) scale(${compatZoom})`
+    : ''
+}
+function resetCompatView() {
+  compatZoom = 1
+  compatPanX = 0
+  compatPanY = 0
+  applyCompatTransform()
+}
+function enableCompatMode() {
+  if (compatMode) return
+  compatMode = true
+  clearLoadingStages()
+  $('loading').hidden = true
+  document.body.classList.add('compat-2d')
+  const still = $('still')
+  if (still) {
+    let drag = null
+    still.addEventListener('pointerdown', e => {
+      if (!compatMode || e.button !== 0 || compatZoom <= 1.01) return
+      drag = { id: e.pointerId, x: e.clientX, y: e.clientY, ox: compatPanX, oy: compatPanY }
+      still.setPointerCapture?.(e.pointerId)
+    })
+    still.addEventListener('pointermove', e => {
+      if (!drag || e.pointerId !== drag.id) return
+      const maxX = host.clientWidth * (compatZoom - 1) * 0.5
+      const maxY = host.clientHeight * (compatZoom - 1) * 0.5
+      compatPanX = Math.max(-maxX, Math.min(maxX, drag.ox + (e.clientX - drag.x)))
+      compatPanY = Math.max(-maxY, Math.min(maxY, drag.oy + (e.clientY - drag.y)))
+      applyCompatTransform()
+    })
+    const endDrag = () => { drag = null }
+    still.addEventListener('pointerup', endDrag)
+    still.addEventListener('pointercancel', endDrag)
+    still.addEventListener('wheel', e => {
+      if (!compatMode) return
+      e.preventDefault()
+      compatZoom = Math.max(1, Math.min(3, compatZoom * (e.deltaY < 0 ? 1.15 : 1 / 1.15)))
+      if (compatZoom <= 1.01) resetCompatView()
+      else applyCompatTransform()
+    }, { passive: false })
+  }
+  $('reset').onclick = resetCompatView
+  $('in').onclick = () => {
+    compatZoom = Math.min(3, compatZoom * 1.28)
+    applyCompatTransform()
+  }
+  $('out').onclick = () => {
+    compatZoom = Math.max(1, compatZoom / 1.28)
+    if (compatZoom <= 1.01) resetCompatView()
+    else applyCompatTransform()
+  }
+  if (!$('compatBanner')) {
+    const banner = document.createElement('div')
+    banner.id = 'compatBanner'
+    banner.className = 'surface compat-banner'
+    banner.setAttribute('role', 'status')
+    banner.innerHTML = '<span><strong>兼容图览模式</strong>：当前浏览器未启用 WebGL 2，已自动切换高清图览；地标浏览、共建地图、共建体验与 2D 校园小游戏均可正常使用。开启硬件加速或使用新版 Chrome / Edge / Safari / Firefox 可体验完整 3D。</span><button type="button" aria-label="关闭兼容模式提示">知道了</button>'
+    banner.querySelector('button').onclick = () => banner.remove()
+    host.parentElement?.append(banner)
+  }
+}
+
 export async function init() {
-  if (controls) return
+  if (controls || compatMode) return
   try {
-    renderer = getRenderer()
+    renderer = requestRenderer()
+    if (!renderer) {
+      enableCompatMode()
+      return
+    }
     host.append(renderer.domElement)
     renderer.domElement.addEventListener('webglcontextlost', () => { scheduled = false })
     renderer.domElement.addEventListener('webglcontextrestored', () => {
@@ -2400,6 +2546,7 @@ export function useCampusForStudio(stage, signal) {
 }
 
 export async function toggleCampusWalk(options={}) {
+  if (compatMode) return
   if (campusWalk?.active) return campusWalk.stop()
   if (current?.id === 'dorm') return
   const version = goVersion
@@ -2529,10 +2676,9 @@ function loadCampus() {
   })
 }
 async function buildCampus() {
-    // Fetch the catalogue and warm approved GLB bytes while stages 1-4 build.
+    // Fetch the catalogue while stages 1-4 build; large community GLBs wait for the first frame.
     const warm = Promise.all([cachedJson('/api/tasks'), cachedJson('/api/spaces')]).then(([rows, catalogue]) => {
       setPreviewVersions(catalogue?.previewVersions)
-      for (const task of rows.filter(isOutdoorApproved)) fetchContributionBytes(task.modelUrl).catch(() => {})
       return [rows, catalogue]
     }).catch(() => [])
     const {createScene} = await import('../maps/zgca/scene.js')
@@ -2552,14 +2698,15 @@ async function buildCampus() {
     terrain.redraw = shadow => redraw(shadow)
     terrain.onGeometryUpdated = () => applySourcePatches()
     terrain.scene.add(community,indoor)
-    warm.then(([rows, catalogue]) => refreshModels(catalogue, rows)).catch(console.warn)
     renderer.shadowMap.needsUpdate = true
     redraw(true)
-    if (!terrain.lite) {
-      requestAnimationFrame(() => {
+    requestAnimationFrame(() => {
+      // Community GLBs can be large and must not compete with the campus first frame.
+      warm.then(([rows, catalogue]) => refreshModels(catalogue, rows)).catch(console.warn)
+      if (!terrain.lite) {
         Promise.resolve(terrain?.prepare?.({ onPrimaryReady: () => redraw(true) }))
           .then(() => redraw(true))
           .catch(error => console.warn('校园反射预热失败', error))
-      })
-    }
+      }
+    })
 }

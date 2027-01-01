@@ -12,3 +12,10 @@ export const c8Plan=[
 ]
 export const c8DoorInset=13.1
 export const c8Door=c8Point(width/2-c8DoorInset,depth/2)
+export const c8Size=[width,depth]
+// Open 4F casement window portals (south, east, west) for outdoor-to-indoor FPV flight.
+export const c8OpenWindows=[
+ {id:'south',point:c8Point(0,depth/2),normal:[-s,c],y:15.75,w:6.2,h:3.5},
+ {id:'east',point:c8Point(width/2,0),normal:[c,s],y:15.75,w:4.8,h:3.5},
+ {id:'west',point:c8Point(-width/2,0),normal:[-c,-s],y:15.75,w:4.8,h:3.5},
+]

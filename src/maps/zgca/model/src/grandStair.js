@@ -144,6 +144,24 @@ export function stoneStairs(L,H,wingWidth=null){
 // A single uniform drives both flights. In still renders the neutral phase
 // keeps the same geometry and the walking surfaces stay independent of time.
 const phase={value:0}
+export const escalatorLanes=[]
+export function clearEscalatorLanes(){escalatorLanes.length=0}
+export function registerEscalatorLane(lane){
+ const i=escalatorLanes.findIndex(l=>Math.hypot(l.ox-lane.ox,l.oz-lane.oz)<.05&&Math.abs(l.baseY-lane.baseY)<.05)
+ if(i>=0)escalatorLanes[i]=lane
+ else escalatorLanes.push(lane)
+}
+export function escalatorVelocity(x,y,z){
+ for(const l of escalatorLanes){
+  const dx=x-l.ox,dz=z-l.oz
+  const u=dx*l.dirX+dz*l.dirZ,v=-dx*l.dirZ+dz*l.dirX
+  if(u<l.uMin||u>l.uMax||Math.abs(v)>l.halfW)continue
+  const t=Math.max(0,Math.min(1,(u-l.start)/Math.max(.01,l.end-l.start)))
+  if(Math.abs(y-(l.baseY+l.H*t))>.65)continue
+  return {vx:l.dirX*l.speed,vz:l.dirZ*l.speed,speed:l.speed,dirX:l.dirX,dirZ:l.dirZ}
+ }
+ return null
+}
 export function escalator(time){
  phase.value=(time*1.24)%1
 }
@@ -245,6 +263,9 @@ export function escalators(L,H,tag='',baseY=0,center=beltCentre,wide=false){
  const spacing=wide?.954:.83,rail=wide?.809:.655,half=rail-.115
  treadMaterial(dx,dy,tag,center)
  for(const z of [center-spacing,center+spacing]){
+  const [ox,oz]=to(0,z),[ex,ez]=to(1,z)
+  const dl=Math.hypot(ex-ox,ez-oz)||1,dirX=(ex-ox)/dl,dirZ=(ez-oz)/dl
+  registerEscalatorLane({ox,oz,dirX,dirZ,uMin:.25,uMax:L-.25,start,end,halfW:rail-.03,baseY,H,speed:1.24*dx*(z<center?1:-1)})
   for(const [a,b,y,v] of [[0,start,baseY,baseY],[start,end,baseY,Y],[end,L,Y,Y]]){
    ribbon(a,b,y,v,z,2*spacing-.066,-.986,-.011,'898c8f',true)
    if(a===end)rest(a,b,z,2*rail+.128,Y)

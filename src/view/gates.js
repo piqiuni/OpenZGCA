@@ -13,6 +13,9 @@ export function createGates(redraw) {
   const ray = new T.Raycaster(), ndc = new T.Vector2(), box = new T.Box3()
   let raf = 0, last = 0, hooked = null, attached = false
   const live = g => g.model.parent && g.model.visible
+  const openProgress = g => Math.abs(g.cur - g.closedValue) / Math.max(1e-4, Math.abs(g.openValue - g.closedValue))
+  const gateBox = g => (g.isBarrier && g.closedBox && !g.closedBox.isEmpty()) ? g.closedBox : box.setFromObject(g.node)
+  const distXZ = (b, x, z) => Math.hypot(Math.max(b.min.x - x, 0, x - b.max.x), Math.max(b.min.z - z, 0, z - b.max.z))
   const apply = g => {
     if (g.slider) g.wrap.position.copy(g.base).addScaledVector(g.axis, g.cur)
     else g.wrap.quaternion.setFromAxisAngle(g.axis, g.cur * DEG)
@@ -37,7 +40,8 @@ export function createGates(redraw) {
     redraw(true)
     if (busy) raf = requestAnimationFrame(step)
   }
-  function toggle(g, open = !g.open) {
+  function toggle(g, open = !g.open, manual = true) {
+    if (manual) g.autoOpened = false
     g.open = open
     g.target = open ? g.openValue : g.closedValue
     if (!raf) {
@@ -85,23 +89,94 @@ export function createGates(redraw) {
       if (!axis.lengthSq()) axis.set(0, 0, 1)
       const closedValue = T.MathUtils.clamp(spec.defaultState || 0, lo, hi)
       const [, name, up, down] = kindOf(`${spec.nodeName} ${spec.kind || ''}`)
+      const isBarrier = /boom|barrier|gate/i.test(`${spec.nodeName} ${spec.kind || ''}`)
       const g = {model, taskId: task.id, nodeName: spec.nodeName, jointType: spec.jointType, node, wrap, parent, base,
         axis: axis.normalize(), slider, closedValue, openValue: Math.abs(lo - closedValue) >= Math.abs(hi - closedValue) ? lo : hi,
-        cur: closedValue, target: closedValue, vel: 0, open: false, name, up, down}
+        cur: closedValue, target: closedValue, vel: 0, open: false, name, up, down,
+        isBarrier, autoOpened: false, autoHoldUntil: 0, closedBox: null}
       gates.push(g)
       apply(g)
+      if (isBarrier) {
+        g.closedBox = new T.Box3().setFromObject(g.node)
+        // Guard against Blender Z-up -> glTF Y-up hinge axis mixups where a horizontal
+        // boom arm gets authored with vertical axis [0,1,0] and swings sideways instead of lifting up.
+        if (!slider && Math.abs(g.axis.y) > 0.85 && !g.closedBox.isEmpty()) {
+          const size = g.closedBox.getSize(new T.Vector3())
+          const horizSpan = Math.hypot(size.x, size.z)
+          if (horizSpan > 1.5 && size.y < horizSpan * 0.65) {
+            const pivotWorld = wrap.getWorldPosition(new T.Vector3())
+            const armWorld = g.closedBox.getCenter(new T.Vector3()).sub(pivotWorld)
+            armWorld.y = 0
+            if (armWorld.lengthSq() > 0.04) {
+              armWorld.normalize()
+              const upWorld = new T.Vector3(0, 1, 0)
+              // cross(armWorld, upWorld) gives positive rotation lifting arm toward +Y.
+              const liftWorld = new T.Vector3().crossVectors(armWorld, upWorld).normalize()
+              const sign = g.openValue >= g.closedValue ? 1 : -1
+              liftWorld.multiplyScalar(sign)
+              const parentWorldQuat = parent.getWorldQuaternion(new T.Quaternion())
+              g.axis.copy(liftWorld).applyQuaternion(parentWorldQuat.invert()).normalize()
+              apply(g)
+            }
+          }
+        }
+      }
     }
   }
   function nearest(x, z) {
     let best = null, bestD = REACH
     for (const g of gates) {
       if (!live(g)) continue
-      box.setFromObject(g.node)
-      if (box.isEmpty()) continue
-      const d = Math.hypot(Math.max(box.min.x - x, 0, x - box.max.x), Math.max(box.min.z - z, 0, z - box.max.z))
+      const b = gateBox(g)
+      if (b.isEmpty()) continue
+      const d = distXZ(b, x, z)
       if (d <= bestD) best = g, bestD = d
     }
     return best
+  }
+  function syncVehicles(vehicles = [], now = performance.now()) {
+    for (const g of gates) {
+      if (!live(g) || !g.isBarrier) continue
+      const b = gateBox(g)
+      if (b.isEmpty()) continue
+      let trigger = false, hold = false
+      for (const v of vehicles) {
+        if (!v) continue
+        const vx = v.vx || 0, vz = v.vz || 0
+        const spd = Math.abs(v.speed || 0)
+        const triggerR = v.type === 'bike' ? 6.5 : Math.min(17, 10.5 + spd * 0.5)
+        const holdR = v.type === 'bike' ? 8.5 : 13.5
+        const d0 = distXZ(b, v.x, v.z)
+        const dMid = distXZ(b, v.x + vx * 0.4, v.z + vz * 0.4)
+        const dAhead = distXZ(b, v.x + vx * 0.85, v.z + vz * 0.85)
+        if (d0 <= triggerR || dMid <= triggerR * 0.9 || dAhead <= triggerR * 0.82) {
+          trigger = true
+          break
+        }
+        if (d0 <= holdR || dMid <= holdR) hold = true
+      }
+      if (trigger) {
+        g.autoHoldUntil = Math.max(g.autoHoldUntil, now + 2400)
+        if (!g.open) {
+          g.autoOpened = true
+          toggle(g, true, false)
+        }
+      } else if (hold && g.open && g.autoOpened) {
+        g.autoHoldUntil = Math.max(g.autoHoldUntil, now + 1200)
+      } else if (g.autoOpened && g.open && now >= g.autoHoldUntil) {
+        g.autoOpened = false
+        toggle(g, false, false)
+      }
+    }
+    return gates.some(g => live(g) && (g.cur !== g.target || g.vel))
+  }
+  function isBarrierBlocking(x, z, radius = 0.75) {
+    for (const g of gates) {
+      if (!live(g) || !g.isBarrier || openProgress(g) >= 0.52) continue
+      const b = gateBox(g)
+      if (!b.isEmpty() && distXZ(b, x, z) < radius) return true
+    }
+    return false
   }
   function pick(canvas, camera, event) {
     const rect = canvas.getBoundingClientRect(), pool = gates.filter(live)
@@ -117,7 +192,10 @@ export function createGates(redraw) {
   return {
     mount,
     unmount,
+    syncVehicles,
+    isBarrierBlocking,
     states: () => gates.filter(live).map(g => ({taskId: g.taskId, nodeName: g.nodeName, jointType: g.jointType, open: g.open,
+      autoOpened: Boolean(g.autoOpened), progress: Math.round(openProgress(g) * 100) / 100,
       value: Math.round(g.cur * 100) / 100, target: g.target, moving: g.cur !== g.target})),
     // Chain the walk action: standing within ~9 m of a barrier offers "按 E 抬起/落下道闸".
     hook(terrain) {

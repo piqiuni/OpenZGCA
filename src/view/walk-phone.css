@@ -1,0 +1,299 @@
+#walkPhoneWrap {
+  position: absolute;
+  right: 22px;
+  bottom: 20px;
+  z-index: 22;
+  pointer-events: none;
+  transform: translate3d(44px, 118%, 0) rotate(11deg) scale(0.92);
+  transform-origin: bottom right;
+  transition: transform .36s cubic-bezier(.18,.9,.26,1);
+}
+#walkPhoneWrap.wp-open { transform: translate3d(0, 0, 0) rotate(0deg) scale(1); pointer-events: auto; }
+#walkPhoneClose {
+  position: absolute;
+  left: -46px;
+  top: 18px;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: #0f172ae6;
+  border: 1px solid #ffffff38;
+  color: #fff;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 8px 20px #00000066;
+  cursor: pointer;
+}
+#walkPhoneClose:hover { background: #1e293b; }
+#walkPhone {
+  width: 292px;
+  height: min(568px, calc(100vh - 54px));
+  border-radius: 42px;
+  background: #0b0e14;
+  border: 7px solid #1f2733;
+  box-shadow: 0 28px 64px #00000099, 0 0 0 1px #ffffff2b, inset 0 0 0 1px #ffffff1f;
+  color: #f8fafc;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  font-family: system-ui, -apple-system, "PingFang SC", sans-serif;
+  position: relative;
+}
+#walkPhone .wp-island {
+  position: absolute;
+  top: 9px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 84px;
+  height: 22px;
+  background: #000;
+  border-radius: 999px;
+  z-index: 4;
+}
+#walkPhone .wp-status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 11px 22px 6px;
+  font-size: 11px;
+  font-weight: 700;
+  position: relative;
+  z-index: 3;
+}
+#walkPhone .wp-sig { display: inline-flex; align-items: center; gap: 5px; font-size: 10px; }
+#walkPhone .wp-batt { width: 18px; height: 9px; border: 1.5px solid #fff; border-radius: 2px; padding: 1px; }
+#walkPhone .wp-batt i { display: block; width: 82%; height: 100%; background: #4ade80; border-radius: 1px; }
+#walkPhone .wp-screen {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 75% 24%, #ec489980 0%, transparent 45%),
+    linear-gradient(180deg, #1d1438 0%, #582859 38%, #a63d5b 62%, #0e1018 82%, #07080d 100%);
+}
+#walkPhone .wp-home {
+  flex: 1;
+  padding: 14px 16px 10px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  position: relative;
+  overflow: hidden;
+}
+#walkPhone .wp-skyline {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  width: 100%;
+  height: 175px;
+  opacity: 0.72;
+  pointer-events: none;
+  z-index: 0;
+}
+#walkPhone .wp-clock-hero,
+#walkPhone .wp-grid { position: relative; z-index: 1; }
+#walkPhone .wp-app-btn i {
+  position: relative;
+  overflow: hidden;
+}
+#walkPhone .wp-app-btn i::after {
+  content: '';
+  position: absolute;
+  inset: 0 0 52% 0;
+  background: linear-gradient(180deg, rgba(255,255,255,0.28), rgba(255,255,255,0));
+  pointer-events: none;
+}
+#walkPhone .wp-clock-hero {
+  text-align: center;
+  margin-top: 6px;
+}
+#walkPhone .wp-clock-hero strong {
+  display: block;
+  font-size: 52px;
+  font-weight: 300;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  text-shadow: 0 4px 18px #00000066;
+}
+#walkPhone .wp-clock-hero small { display: block; margin-top: 4px; font-size: 12px; opacity: 0.92; }
+#walkPhone .wp-clock-hero span { display: block; font-size: 11px; opacity: 0.8; margin-top: 2px; }
+#walkPhone .wp-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 14px 10px;
+  margin: auto 0 6px;
+}
+#walkPhone .wp-app-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  background: none;
+  border: 0;
+  padding: 0;
+  color: #f8fafc;
+  font-size: 11px;
+  font-weight: 500;
+  position: relative;
+  cursor: pointer;
+}
+#walkPhone .wp-app-btn i {
+  width: 54px;
+  height: 54px;
+  border-radius: 15px;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 8px 20px #00000055, inset 0 1px 0 #ffffff4d;
+  transition: transform .12s;
+}
+#walkPhone .wp-app-btn:hover i { transform: scale(1.06); }
+#walkPhone .wp-app-btn svg { width: 25px; height: 25px; color: #fff; }
+#walkPhone .wp-badge {
+  position: absolute;
+  top: -5px;
+  right: 6px;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: #ef4444;
+  color: #fff;
+  font-size: 9px;
+  font-weight: 800;
+  box-shadow: 0 2px 6px #00000066;
+}
+#walkPhone .wp-app-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px 9px;
+  background: #0d141ee0;
+  border-bottom: 1px solid #ffffff1a;
+}
+#walkPhone .wp-app-head button {
+  height: 28px; min-width: 28px; padding: 0 6px;
+  border-radius: 8px; background: #ffffff1c; color: #fff; border: 0;
+}
+#walkPhone .wp-app-head b { flex: 1; font-size: 13px; }
+#walkPhone .wp-app-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  background: #0c121b;
+  font-size: 12px;
+}
+#walkPhone .wp-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  background: #ffffff0e; border: 1px solid #ffffff14; border-radius: 12px; padding: 9px 10px;
+}
+#walkPhone .wp-row strong { display: block; font-size: 12.5px; }
+#walkPhone .wp-row small { display: block; opacity: 0.72; font-size: 10.5px; margin-top: 2px; line-height: 1.3; }
+#walkPhone .wp-row.done { opacity: 0.58; border-color: #10b98144; }
+#walkPhone .wp-mini-btn {
+  height: 28px; padding: 0 10px; border-radius: 8px;
+  background: #0f766e; color: #fff; border: 0; font-size: 11px; font-weight: 700; flex-shrink: 0;
+}
+#walkPhone .wp-mini-btn.gold { background: #facc15; color: #0f172a; }
+#walkPhone .wp-mini-btn.cyan { background: #0891b2; color: #fff; }
+#walkPhone .wp-mini-btn.alt { background: #ffffff1c; color: #fff; }
+#walkPhone .wp-section-lbl { font-size: 10.5px; font-weight: 700; opacity: 0.62; padding: 2px 2px 0; letter-spacing: 0.02em; }
+#walkPhone .wp-taxi-card {
+  background: linear-gradient(135deg, #0c2636, #0b1c26);
+  border: 1px solid #22d3ee66;
+  border-radius: 12px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+#walkPhone .wp-taxi-meta strong { display: block; font-size: 12.5px; color: #67e8f9; }
+#walkPhone .wp-taxi-meta small { display: block; font-size: 10.5px; opacity: 0.85; margin-top: 2px; }
+#walkPhone .wp-taxi-actions { display: flex; gap: 6px; }
+#walkPhone .wp-taxi-pin { border-color: #22d3ee55; background: #08334455; }
+#walkPhone .wp-chip-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+#walkPhone .wp-chip {
+  height: 32px; border-radius: 8px; background: #ffffff14; border: 1px solid #ffffff20;
+  color: #fff; font-size: 11px; font-weight: 600;
+}
+#walkPhone .wp-chip.active { background: #0f766e; border-color: #5eead4; }
+#walkPhone .wp-swatch-row { display: flex; gap: 8px; flex-wrap: wrap; }
+#walkPhone .wp-swatch { width: 28px; height: 28px; border-radius: 50%; border: 2px solid #ffffff40; }
+#walkPhone .wp-swatch.active { border-color: #facc15; transform: scale(1.12); }
+#walkPhone .wp-homebar { height: 22px; display: grid; place-items: center; background: #07090e; cursor: pointer; }
+#walkPhone .wp-homebar span { width: 92px; height: 4px; border-radius: 999px; background: #ffffff66; }
+
+#walkRadarWrap {
+  position: absolute;
+  left: 18px;
+  bottom: 18px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  z-index: 12;
+  pointer-events: auto;
+}
+#walkRadarWrap[hidden] { display: none; }
+#walkRadar {
+  width: 164px;
+  height: 164px;
+  border-radius: 50%;
+  border: 3px solid #1e293bf0;
+  box-shadow: 0 0 0 1px #ffffff38, 0 14px 34px #00000080;
+  overflow: hidden;
+  background: #0d141d;
+  cursor: pointer;
+  position: relative;
+}
+#walkRadar canvas { width: 100%; height: 100%; display: block; }
+#walkRadarDist {
+  position: absolute;
+  bottom: 9px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #facc15;
+  color: #0f172a;
+  font-size: 11px;
+  font-weight: 800;
+  box-shadow: 0 2px 8px #00000066;
+  white-space: nowrap;
+}
+#walkRadarDist[hidden] { display: none; }
+#walkBars {
+  display: flex;
+  gap: 6px;
+  width: 148px;
+}
+#walkBars div { flex: 1; height: 5px; border-radius: 999px; background: #0f172acc; overflow: hidden; box-shadow: 0 2px 6px #00000055; }
+#walkBars i { display: block; height: 100%; border-radius: 999px; transition: width .08s linear; }
+#walkBars .wb-stam i { background: #4ade80; }
+#walkBars .wb-spd i { background: #38bdf8; }
+
+#walkSnapHud { position: absolute; inset: 0; z-index: 28; pointer-events: none; display: flex; flex-direction: column; justify-content: space-between; padding: 20px; }
+#walkSnapHud[hidden] { display: none; }
+#walkSnapHud .ws-frame { position: absolute; inset: 14px; border: 1px solid #ffffff66; border-radius: 10px; }
+#walkSnapHud .ws-bar { margin-top: auto; align-self: center; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: center; padding: 8px 14px; border-radius: 999px; background: #0d161ee6; border: 1px solid #ffffff38; pointer-events: auto; }
+#walkSnapHud button { height: 34px; padding: 0 12px; border-radius: 999px; background: #ffffff1f; border: 1px solid #ffffff30; color: #fff; font-size: 12px; font-weight: 600; }
+#walkSnapHud button.active { background: #0f766e; border-color: #5eead4; }
+#walkSnapHud .ws-shutter { background: #f8fafc !important; color: #0f172a !important; font-weight: 800; }
+
+body.cw-cinematic #walkRadarWrap { bottom: calc(10.5% + 14px); }
+body.cw-phone-open #cwZoneMark { opacity: 0; }
+@media (any-pointer: coarse) {
+  #walkRadarWrap { bottom: 130px; left: 10px; }
+  #walkRadar { width: 124px; height: 124px; }
+  #walkBars { width: 112px; }
+}
+@media (max-width: 640px) {
+  #walkPhoneWrap { right: 50%; transform: translate(50%, 118%); bottom: 10px; }
+  #walkPhoneWrap.wp-open { transform: translate(50%, 0); }
+  #walkPhoneClose { left: auto; right: 6px; top: -42px; }
+  body.cw-phone-open #walkRadarWrap,
+  body.cw-phone-open #campusWalkHud .cw-pad,
+  body.cw-phone-open #cwBanner { opacity: 0; pointer-events: none; }
+}

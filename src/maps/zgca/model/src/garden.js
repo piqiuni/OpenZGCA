@@ -48,7 +48,7 @@ export function tree(x,z,h=7,y=0,type=0,detail=1){
  let base=h*(type===1?.15:.34),radius=h*(type===1?.19:type===2?.35:.32)
  let bark=pick(['62513e','6d6253','6e6358','59483c'])
  pole(x,y,z,h*.021,base+.37*h,bark,7,h*.007,'bark')
- if(detail)shade(x,z,radius*2.5,y+.07)
+ if(detail){shade(x,z,radius*2.5,y+.07);block(x,z,Math.max(.24,h*.042),Math.max(.24,h*.042),Math.min(2.4,h*.35),y,false)}
  let num=detail?15:5
  for(let j=0;j<num;j++){
   let u=(j+.25)/num,t=j*2.4+rnd()*.65,l=radius*(type===1?1-u:Math.sqrt(1-u*u))*(.59+.4*rnd())
@@ -73,6 +73,7 @@ export function shrub(x,z,d=1,y=0,c='99b843'){
 }
 export function hedge(x,z,w,d,y=0,h=.5,c='86a339'){
  box(x,y+.025,z,w-.1,h*.61,d-.1,tint(c,.44),'bark')
+ if(w>.25&&d>.25)block(x,z,Math.max(.2,w-.14),Math.max(.2,d-.14),Math.min(.62,Math.max(.42,h+.06)),y,false)
  const n=Math.ceil(w/.53),m=Math.ceil(d/.63)
  for(let i=0;i<n;i++)for(let j=0;j<m;j++)clump(x-w/2+(i+.5)*w/n,y+h*.6,z-d/2+(j+.5)*d/m,.99,h*(1.02+rnd()*.33),tint(c,.84+rnd()*.36),2)
  // Outermost clipped sprays soften the silhouette along the kerb.
@@ -101,9 +102,9 @@ export function planter(x,z,y=0){
 export function bench(x,z,y=0){
  for(let i of [-1,1])box(x+i*.85,y,z,.14,.43,.54,'4d5253')
  for(let i=0;i<6;i++)box(x,y+.43,z+(i-2.5)*.11,2.2,.08,.1,i%2?'97613f':'b77648')
- shade(x,z,1.5,y,3.2)
+ shade(x,z,1.5,y,3.2);block(x,z,2.0,.54,.52,y,false)
 }
 export function lamp(x,z,y=0,h=4.8){
  box(x,y,z,.21,h,.2,'364046');box(x,y+h-.13,z+.29,.24,.13,.83,'414447')
- box(x,y+h-.15,z+.38,.2,.03,.56,'fff3cd','lit');box(x,y,z,.34,.13,.34,'575853')
+ box(x,y+h-.15,z+.38,.2,.03,.56,'fff3cd','lit');box(x,y,z,.34,.13,.34,'575853');block(x,z,.24,.24,h,y,false)
 }

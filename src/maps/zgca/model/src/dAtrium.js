@@ -1,7 +1,8 @@
 // D5's event configuration. Distances are fitted to the two wings and to
 // the visible gallery bays, not taken from construction drawings.
 import {MeshLambertMaterial} from 'three'
-import {at,span,box as rawBox,face as rawFace,plane as rawPlane,slab as rawSlab,beam,pole,block,path,label,text,mats,PI} from './geometry.js'
+import {at,span,to,box as rawBox,face as rawFace,plane as rawPlane,slab as rawSlab,beam,pole,block,path,label,text,mats,PI} from './geometry.js'
+import {registerEscalatorLane} from './grandStair.js'
 import {dBasement as F} from './dPlan.js'
 export const dLevels=[0,4.3,8.6,11.45,14.3,17.15]
 
@@ -38,6 +39,10 @@ export function flight(a,b,width,y,t,kind='stone',n=30){
  span(a,b,L=>{
   path(0,0,L,width,y,t)
   const moving=kind==='escalator', timber=kind==='timber'
+  if(moving){
+   const [ox,oz]=to(-L/2,0),[ex,ez]=to(L/2,0),dl=Math.hypot(ex-ox,ez-oz)||1
+   registerEscalatorLane({ox,oz,dirX:(ex-ox)/dl,dirZ:(ez-oz)/dl,uMin:.2,uMax:L-.2,start:0,end:L,halfW:width*.5-.05,baseY:y,H:t-y,speed:a[0]<-6.6?.52:-.52})
+  }
   const h=(t-y)/n,d=L/n,top=moving?'737778':timber?'ead6b6':'d5d3ce'
   for(let i=0;i<n;i++){
    const x=(i+.5)*d-L/2,bottom=y+i*h

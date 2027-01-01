@@ -1,5 +1,6 @@
 import { bindCampus } from './campus.js'
 import { A, B, local } from './model/c2/build.js'
+import { c8Center, c8Angle, c8Size } from './model/src/c8-plan.js'
 import * as light from './model/src/light.js'
 import * as geometry from './model/src/geometry.js'
 import * as site from './model/src/siteCore.js'
@@ -40,6 +41,18 @@ function inC2({ x, z, y }) {
   )
 }
 
+function inIndoors(p) {
+  if (inC2(p)) return true
+  const { x, y, z } = p
+  if (y >= 0 && y < 18.6) {
+    const dx = x - c8Center[0], dz = z - c8Center[1]
+    const c = Math.cos(c8Angle), s = Math.sin(c8Angle)
+    if (Math.abs(dx * c + dz * s) < c8Size[0] * 0.5 && Math.abs(-dx * s + dz * c) < c8Size[1] * 0.5) return true
+    if (x > -18 && x < 42 && z > -112 && z < -72) return true
+  }
+  if (y >= -5 && y < 17 && ((x > -340 && x < -290 && z > -130 && z < -70) || (x > -390 && x < -345 && z > -90 && z < -45))) return true
+  return false
+}
 export async function createScene(map, progress) {
   const terrain = await createCampus(map, progress)
   let c2Installed = false,
@@ -92,7 +105,7 @@ export async function createScene(map, progress) {
   }
   terrain.update = (time, camera) => {
     const { x, y, z } = camera.position
-    if (!seminarInstalled && x > -65 && x < 95 && z > -145 && z < -15 && y < 26) {
+    if (!seminarInstalled && x > -95 && x < 95 && z > -145 && z < -15 && y < 26) {
       ensureSeminar()
     }
     if (!c2Installed && x > 55 && x < 215 && z > -172 && z < -60 && y < 34) {
@@ -101,7 +114,7 @@ export async function createScene(map, progress) {
     return update(time, camera)
   }
   terrain.walk = (x, z, previous = 0) => {
-    if (!seminarInstalled && x > -65 && x < 95 && z > -145 && z < -15) {
+    if (!seminarInstalled && x > -95 && x < 95 && z > -145 && z < -15) {
       ensureSeminar()
     }
     if (!c2Installed && x > 78 && x < 194 && z > -145 && z < -79) {
@@ -111,7 +124,7 @@ export async function createScene(map, progress) {
   }
   terrain.hidePin = (item, pose) =>
     item.id?.startsWith('c2-') || (item.id === 'c2' && pose.mode === 'walk')
-  terrain.indoors = inC2
+  terrain.indoors = inIndoors
   terrain.walkIn = (place) => place.id === 'c2' || place.id?.startsWith('c2-')
   terrain.preparePlace = async (place) => {
     if (place?.id && place.id !== 'home' && (!place.directWalk || ['shop','mall'].includes(place.id))) await terrain.ensureFullDistrict?.()

@@ -159,11 +159,17 @@ function elevation(w,id,index,portal){
   if(j%5===1&&j+3<n)panels.push([j,j+1])
  }
  const isPanel=(i,f)=>f>=2&&panels.some(p=>p[f-2]===i)
+ const open4f=(i,f)=>id==='C8'&&f===3&&(index===2&&Math.abs(i-Math.floor(n/2))<=1||(index===1||index===3)&&Math.abs(i-Math.floor(n/2))<=1)
  const offset=wing ? .8 : 0
  for(let f=0;f<4;f++){
   const y=levels[f],h=levels[f+1]-y
   for(let i=0;i<n;i++){
    const a=start+i*pitch
+   if(open4f(i,f)){
+    if(!open4f(i-1,f))box(a+.04,y+.1,.42,.06,h-.9,.78,'6e8896','glass')
+    if(!open4f(i+1,f))box(a+pitch-.04,y+.1,.42,.06,h-.9,.78,'6e8896','glass')
+    continue
+   }
    for(const [l,r] of slices(a,a+pitch,f)){
     const x=(l+r)*.5,d=r-l,k=(i*37+index*9+f*13)%47
     if(isPanel(i,f)){
@@ -182,14 +188,15 @@ function elevation(w,id,index,portal){
   for(const [l,r] of slices(-w/2+offset,w/2-offset,f)){
    const x=(l+r)*.5,d=r-l
    box(x,y+h-.812,.061,d,.062,.089,frame)
-   if(facing)box(x,y+h*.64,.057,d,.048,.097,frame)
+   if(facing&&!(id==='C8'&&f===3&&(index===1||index===2)))box(x,y+h*.64,.057,d,.048,.097,frame)
    box(x,y+h-.031,.076,d,.081,.121,frame)
   }
  }
  // Continuous caps avoid double horizontal edges at the floor joints.
  for(let i=0;i<n;i++){
   const x=start+i*pitch+.027,base=gap&&x>gap[0]&&x<gap[1]?4.65:0
-  box(x,base,.056,.054,(wing?4.65:18.52)-base,.12,frame)
+  const top=open4f(i,3)&&open4f(i-1,3)?13.92:(wing?4.65:18.52)
+  box(x,base,.056,.054,top-base,.12,frame)
  }
  if(wing){folded(w,id==='C8');return}
  // Upper room bays with insulated infill, full-height reveals and joint lines.

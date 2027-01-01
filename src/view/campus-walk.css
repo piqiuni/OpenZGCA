@@ -1,30 +1,94 @@
-.campus-walking footer,.campus-walking #finder,.campus-walking #pins{display:none}
-.campus-walking #tools,.campus-walking #worldPanel{display:none}
-#campusWalkHud{position:absolute;inset:0;z-index:8;pointer-events:none;user-select:none}
-#campusWalkHud .cw-tools,#campusWalkHud .cw-action{display:flex;align-items:center;gap:6px;position:absolute;pointer-events:auto}
-#campusWalkHud .cw-tools{right:var(--gap);top:var(--gap)}
-#campusWalkHud .cw-action{left:50%;bottom:max(132px,16%);transform:translateX(-50%);width:max-content;max-width:94%;flex-wrap:wrap;justify-content:center}
-#campusWalkHud .cw-action span{flex-basis:100%;text-align:center;line-height:36px;background:#102822db;color:#fff;border-radius:6px}
-#campusWalkHud button{height:44px;min-width:44px;padding:0 12px;background:#102822e6;border:1px solid #ffffff40;color:white;border-radius:8px;box-shadow:var(--shadow);touch-action:none}
-#campusWalkHud button:hover{background:var(--accent)}
-#campusWalkHud.cw-locked .cw-tools{display:none}
-#campusWalkHud svg{width:18px;height:18px}
+.campus-walking > header,.campus-walking footer,.campus-walking #finder,.campus-walking #pins,.campus-walking #tools,.campus-walking #worldPanel{display:none!important}
+#campusWalkHud{position:absolute;inset:0;z-index:8;pointer-events:none;user-select:none;overflow:hidden;font-family:system-ui,-apple-system,"PingFang SC",sans-serif}
+
+/* Top-left GTA keycap hint card */
+#cwTipCard{position:absolute;left:18px;top:16px;max-width:356px;padding:10px 14px 10px 13px;border-radius:10px;background:#0b111ad9;border:1px solid #ffffff20;border-left:3px solid #ef4444;color:#f1f5f9;box-shadow:0 12px 30px #00000066;pointer-events:auto;backdrop-filter:blur(10px);transition:opacity .25s}
+#cwTipCard[hidden]{display:none}
+#cwTipCard .cw-tip-head{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px;font-weight:700;color:#fbbf24;margin-bottom:5px}
+#cwTipCard .cw-tip-head button{width:20px;height:20px;min-width:0;padding:0;background:transparent;border:0;color:#94a3b8;font-size:14px;box-shadow:none}
+#cwTipCard p{margin:0;font-size:11.5px;line-height:1.6;color:#e2e8f0;white-space:nowrap}
+#cwTipCard kbd{display:inline-block;padding:0 5px;margin:0 1px;border-radius:4px;background:#f8fafc;color:#0f172a;font-size:10.5px;font-weight:800;font-family:inherit;line-height:17px}
+
+/* Top-center iOS-style frosted push notification */
+#cwBanner{position:absolute;left:50%;top:16px;transform:translate(-50%,-130%);opacity:0;min-width:260px;max-width:min(420px,calc(100% - 40px));display:flex;align-items:center;gap:11px;padding:10px 14px;border-radius:16px;background:#ffffffeb;color:#0f172a;box-shadow:0 16px 40px #0000004d;transition:transform .32s cubic-bezier(.22,1,.36,1),opacity .25s;pointer-events:none;z-index:18;backdrop-filter:blur(14px)}
+#cwBanner.show{transform:translate(-50%,0);opacity:1}
+#cwBanner .cw-bn-ic{width:34px;height:34px;border-radius:9px;background:linear-gradient(135deg,#0f766e,#10b981);color:#fff;display:grid;place-items:center;font-weight:800;font-size:15px;flex-shrink:0}
+#cwBanner .cw-bn-txt small{display:block;font-size:10px;font-weight:800;letter-spacing:.06em;color:#64748b;text-transform:uppercase}
+#cwBanner .cw-bn-txt b{display:block;font-size:12.5px;line-height:1.35;color:#0f172a;font-weight:600}
+
+/* Top-right floating stats + minimal dark-glass pills */
+#cwTopRight{position:absolute;right:18px;top:14px;display:flex;flex-direction:column;align-items:flex-end;gap:8px;pointer-events:none;z-index:14}
+#cwStats{display:flex;align-items:center;gap:12px;text-shadow:0 2px 10px #000000cc;color:#fff;font-variant-numeric:tabular-nums}
+#cwStats .cw-st-time{font-size:15px;font-weight:700;display:inline-flex;align-items:center;gap:5px}
+#cwStats .cw-st-score{font-size:19px;font-weight:800;color:#facc15;letter-spacing:.02em}
+#campusWalkHud .cw-tools{display:flex;align-items:center;gap:5px;pointer-events:auto}
+#campusWalkHud button{height:34px;min-width:34px;padding:0 10px;background:#0b111ad1;border:1px solid #ffffff2e;color:#f8fafc;border-radius:999px;box-shadow:0 6px 18px #0000004d;touch-action:none;display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:650;backdrop-filter:blur(8px)}
+#campusWalkHud button:hover{background:#0f766ee8;border-color:#5eead4}
+#campusWalkHud button[hidden]{display:none}
+#campusWalkHud [data-skip-taxi]{background:#0891b2e6;border-color:#67e8f988}
+#campusWalkHud.cw-locked .cw-tools,#campusWalkHud.cw-locked #cwTipCard{opacity:0;pointer-events:none}
+#campusWalkHud svg{width:15px;height:15px;flex-shrink:0}
+
+/* Bottom-center golden mission objective & interaction prompt */
+#cwObjective{position:absolute;left:50%;bottom:20px;transform:translateX(-50%);display:flex;align-items:center;gap:8px;padding:5px 14px;border-radius:999px;background:#090f168f;border:1px solid #ffffff1c;backdrop-filter:blur(6px);font-size:12.5px;font-weight:650;color:#fff;text-shadow:0 1px 6px #000000e6;white-space:nowrap;pointer-events:none;z-index:12}
+#cwObjective[hidden]{display:none}
+#cwObjective i{width:9px;height:9px;background:#facc15;transform:rotate(45deg);box-shadow:0 0 8px #facc15cc;flex-shrink:0}
+#campusWalkHud .cw-action{position:absolute;left:50%;bottom:54px;transform:translateX(-50%);display:flex;align-items:center;gap:6px;pointer-events:auto;width:max-content;max-width:92%;flex-wrap:wrap;justify-content:center}
+#campusWalkHud .cw-action button{height:38px;background:#0f172ae8;border-color:#facc1588;color:#fff;padding:0 15px;font-size:13px}
+#campusWalkHud .cw-action span{height:38px;display:inline-flex;align-items:center;padding:0 14px;border-radius:999px;background:#0b111ae0;border:1px solid #ffffff2e;color:#f8fafc;font-size:12.5px;font-weight:700;backdrop-filter:blur(8px)}
+
+/* Bottom-right District Watermark (on foot) / Digital Speedometer (driving) */
+#cwZoneMark{position:absolute;right:24px;bottom:22px;text-align:right;color:#ffffffe0;text-shadow:0 3px 16px #000000b3;pointer-events:none}
+#cwZoneMark strong{display:block;font-size:28px;font-weight:600;letter-spacing:.04em;line-height:1.1}
+#cwZoneMark small{display:block;font-size:12px;opacity:.8;letter-spacing:.12em;margin-top:2px}
+#cwZoneMark[hidden]{display:none}
+
+#campusWalkHud .cw-speedo{position:absolute;right:22px;bottom:20px;display:flex;align-items:center;gap:12px;padding:10px 16px;border-radius:16px;background:#0b111ae0;border:1px solid #ffffff2b;color:#fff;box-shadow:0 14px 34px #00000073;backdrop-filter:blur(12px);pointer-events:auto}
+#campusWalkHud .cw-speedo[hidden]{display:none}
+#campusWalkHud .cw-speedo strong{font-size:34px;line-height:1;font-variant-numeric:tabular-nums;color:#facc15;font-weight:800}
+#campusWalkHud .cw-speedo .cw-veh-meta{display:flex;flex-direction:column;gap:2px}
+#campusWalkHud .cw-speedo small{opacity:.76;font-size:11px}
+#cwDriftTag{display:none;padding:2px 7px;border-radius:4px;background:#ef4444;color:#fff;font-size:10px;font-weight:800;letter-spacing:.08em}
+#cwDriftTag.on{display:inline-block}
+
 .campus-walking #viewport canvas{cursor:grab;touch-action:none}
 .campus-walking #viewport:focus-visible{outline:none}
-#campusWalkHud .cw-pad{position:absolute;left:var(--gap);bottom:var(--gap);display:none;grid-template-columns:repeat(3,46px);gap:5px;pointer-events:auto}
-#campusWalkHud .cw-pad button{height:46px;background:#102822c9;touch-action:none}
-#campusWalkHud .cw-pad button:is(:active,[aria-pressed=true]){background:var(--accent);color:#fff}
+#campusWalkHud .cw-reticle{display:none;position:absolute;left:50%;top:50%;width:5px;height:5px;margin:-2.5px 0 0 -2.5px;border-radius:50%;background:#ffffffe6;box-shadow:0 0 0 1px #0000004d,0 0 6px #0000003d;pointer-events:none}
+#campusWalkHud.cw-locked .cw-reticle{display:block}
+
+/* Mobile touch pad */
+#campusWalkHud .cw-pad{position:absolute;left:12px;bottom:14px;display:none;grid-template-columns:repeat(3,44px);gap:5px;pointer-events:auto}
+#campusWalkHud .cw-pad button{height:44px;background:#0f172ad1;border-radius:10px;justify-content:center;padding:0}
+#campusWalkHud .cw-pad button:is(:active,[aria-pressed=true]){background:#0f766e;color:#fff}
 #campusWalkHud .cw-pad [data-move=KeyW]{grid-column:2}
 #campusWalkHud .cw-pad [data-move=KeyA]{grid-column:1;grid-row:2}
 #campusWalkHud .cw-pad [data-move=KeyS]{grid-column:2;grid-row:2}
 #campusWalkHud .cw-pad [data-move=KeyD]{grid-column:3;grid-row:2}
 @media(any-pointer:coarse){#campusWalkHud .cw-pad{display:grid}}
 @media(pointer:coarse){#campusWalkHud [data-lock]{display:none}}
-#campusWalkHud .cw-status{position:absolute;left:50%;top:calc(var(--gap) + 2px);transform:translateX(-50%);display:flex;align-items:center;gap:8px;max-width:calc(100% - 150px);padding:6px 14px;border-radius:999px;background:#10282296;border:1px solid #ffffff3d;color:#fff;font-size:13px;line-height:20px;white-space:nowrap;box-shadow:var(--shadow);-webkit-backdrop-filter:blur(12px) saturate(1.4);backdrop-filter:blur(12px) saturate(1.4);pointer-events:none}
-#campusWalkHud .cw-status b{font-weight:600;overflow:hidden;text-overflow:ellipsis}
-#campusWalkHud .cw-status span{padding-left:8px;border-left:1px solid #ffffff59;opacity:.92}
-#campusWalkHud .cw-status em{font-style:normal;font-size:12px;padding:0 8px;border-radius:999px;background:var(--accent);color:#fff}
-#campusWalkHud .cw-reticle{display:none;position:absolute;left:50%;top:50%;width:5px;height:5px;margin:-2.5px 0 0 -2.5px;border-radius:50%;background:#ffffffe6;box-shadow:0 0 0 1px #0000004d,0 0 6px #0000003d;pointer-events:none}
-#campusWalkHud.cw-locked .cw-reticle{display:block}
-@media(max-width:640px){#campusWalkHud .cw-status{top:calc(var(--gap) + 52px);max-width:calc(100% - 24px)}}
-@media(prefers-reduced-transparency:reduce){#campusWalkHud .cw-status{-webkit-backdrop-filter:none;backdrop-filter:none;background:#102822f0}}
+
+/* Cinematic 2.35:1 letterbox + vignette */
+#campusWalkHud .cw-letterbox{position:absolute;left:0;right:0;height:0;background:#000;pointer-events:none;transition:height .35s cubic-bezier(.22,1,.36,1);z-index:11}
+#campusWalkHud .cw-letterbox-top{top:0}
+#campusWalkHud .cw-letterbox-bot{bottom:0}
+#campusWalkHud.cw-cinematic .cw-letterbox{height:10.5%}
+#campusWalkHud.cw-cinematic #cwTopRight{top:calc(10.5% + 10px)}
+#campusWalkHud.cw-cinematic .cw-speedo{bottom:calc(10.5% + 14px)}
+#campusWalkHud.cw-cinematic #cwObjective{display:none}
+#campusWalkHud.cw-cinematic #cwTipCard,#campusWalkHud.cw-cinematic #cwZoneMark{opacity:0;pointer-events:none}
+#campusWalkHud.cw-cinematic #cwCineHint{display:flex}
+#cwCineHint{display:none;position:absolute;left:50%;bottom:calc(10.5% + 12px);transform:translateX(-50%);padding:4px 12px;border-radius:999px;background:#00000099;border:1px solid #ffffff33;color:#f8fafc;font-size:12px;gap:10px;align-items:center;pointer-events:auto;z-index:13}
+#cwCineHint button{height:26px;min-width:0;padding:0 10px;font-size:11px;background:#ffffff24;border-radius:999px}
+
+/* Snapmatic clean viewfinder hide */
+#campusWalkHud.cw-snap #cwTopRight,#campusWalkHud.cw-snap #cwTipCard,#campusWalkHud.cw-snap #cwZoneMark,#campusWalkHud.cw-snap #cwObjective,#campusWalkHud.cw-snap .cw-action,#campusWalkHud.cw-snap .cw-speedo,#campusWalkHud.cw-snap .cw-pad,#campusWalkHud.cw-snap .cw-reticle,#campusWalkHud.cw-snap #cwBanner{display:none}
+
+@media(max-width:640px){
+  #cwTipCard{display:none}
+  #cwBanner{top:62px;max-width:calc(100% - 24px)}
+  #cwZoneMark{bottom:130px;right:14px}
+  #cwZoneMark strong{font-size:20px}
+  #campusWalkHud .cw-tools button span.cw-lbl{display:none}
+  #campusWalkHud .cw-speedo{bottom:128px;right:10px;padding:7px 12px}
+  #cwObjective{bottom:108px;font-size:11.5px;max-width:calc(100% - 24px);overflow:hidden;text-overflow:ellipsis}
+}
