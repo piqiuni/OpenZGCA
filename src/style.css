@@ -31,7 +31,7 @@ body > header nav button.active:after{content:"";position:absolute;bottom:0;heig
 body > header .dd-caret{width:13px;height:13px;opacity:.62;transition:transform .16s}
 body > header .nav-dd > button[aria-expanded="true"] .dd-caret{transform:rotate(180deg);opacity:1}
 body > header .nav-dd > button[aria-expanded="true"]{background:#f0f7f5;color:var(--accent)}
-.nav-menu{position:fixed;z-index:60;min-width:214px;padding:6px;background:#fff;border:1px solid #d6e4e0;border-radius:10px;box-shadow:0 12px 32px #0f2c3329,0 2px 6px #0f2c3312;display:grid;gap:2px}
+.nav-menu{position:fixed;z-index:60;min-width:214px;max-height:min(480px,calc(100dvh - var(--header-h) - 16px));overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;scroll-padding-block:8px;scrollbar-width:thin;padding:6px;background:#fff;border:1px solid #d6e4e0;border-radius:10px;box-shadow:0 12px 32px #0f2c3329,0 2px 6px #0f2c3312;display:grid;gap:2px}
 .nav-menu[hidden]{display:none!important}
 .nav-menu button{width:100%;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:2px;padding:8px 11px;border-radius:7px;text-align:left;min-height:40px}
 .nav-menu button:hover{background:#edf7f4;color:var(--accent)}
