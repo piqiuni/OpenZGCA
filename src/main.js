@@ -1,7 +1,7 @@
 import { createElement,
   Map, ClipboardList, Box, Monitor, Plus, Search, List, Minus, LocateFixed,
   MapPin, Maximize, Info, ChevronDown, ChevronLeft, ChevronRight, Crosshair, X, Upload, Paperclip,
-  Undo2, Redo2, Group, Menu, Sun,
+  Undo2, Redo2, Group, Menu, Sun, Sparkles,
   Check, ArrowLeft, Camera, ScanLine, MapPinned, FileDown, Layers, Copy, Eye, Printer, GalleryHorizontalEnd, Footprints } from 'lucide'
 import map from './maps/zgca/map.json'
 import { c8Center } from './maps/zgca/model/src/c8-plan.js'
@@ -20,7 +20,7 @@ featureKeys.add('tutorial') // lazy #tutorial page reuses the #featurePage lifec
 const $ = id => document.getElementById(id)
 const iconNodes = {
   Map,ClipboardList,Box,Monitor,Plus,Search,List,Minus,LocateFixed,
-  MapPin,Maximize,Info,ChevronDown,ChevronLeft,ChevronRight,Crosshair,X,Upload,Paperclip,Undo2,Redo2,Group,Menu,Sun,Check,ArrowLeft,
+  MapPin,Maximize,Info,ChevronDown,ChevronLeft,ChevronRight,Crosshair,X,Upload,Paperclip,Undo2,Redo2,Group,Menu,Sun,Sparkles,Check,ArrowLeft,
   Camera,ScanLine,MapPinned,FileDown,Layers,Copy,Eye,Printer,GalleryHorizontalEnd,Footprints}
 const icons = (root = document) => {
   for (const placeholder of root.querySelectorAll('i[data-lucide]')) {
@@ -60,11 +60,14 @@ let active = home, timer, picking, start
 let viewer
 let viewerSceneLoaded = false
 let viewerPromise = null
-const ensureViewer = () => viewerPromise ??= getExplorer().then(ex => (viewer ??= ex.init()))
+const ensureViewer = () => viewerPromise ??= getExplorer().then(ex => {
+  ex.setCompatImageResolver?.(id => image(id) || image('home'))
+  return (viewer ??= ex.init())
+})
 function ensureBackdropScene() {
   if (viewerSceneLoaded) return
   if (!$('panel').hidden || !$('atlas').hidden || !$('featurePage').hidden || $('deskStudio').open ||
-      $('localAlignment').open || $('examplesDialog').open || $('printDialog').open) return
+      $('cobuildHub')?.open || $('localAlignment').open || $('examplesDialog').open || $('printDialog').open) return
   if (document.body.classList.contains('world-open')) return
   if (location.hash && !/^#(?:campus|c3-dorm|c3-walk|c3-smart|c3-codex)(?:\/|\?|$)/.test(location.hash)) return
   Promise.resolve(ensureViewer()).then(() => select(active)).catch(err => {
@@ -73,7 +76,7 @@ function ensureBackdropScene() {
   })
 }
 function syncWorkspaceState() {
-  const hasFullOverlay = !$('featurePage').hidden || $('deskStudio').open || $('localAlignment').open || $('examplesDialog').open
+  const hasFullOverlay = !$('featurePage').hidden || $('deskStudio').open || $('cobuildHub')?.open || $('localAlignment').open || $('examplesDialog').open
   document.querySelector('main').inert = hasFullOverlay
   document.dispatchEvent(new Event('openzgca-visibility'))
 }
@@ -85,6 +88,10 @@ function hideWorldPanel() {
 }
 async function openWorldPanel(hash = location.hash) {
   await ensureViewer()
+  if (explorerMod?.isCompatMode?.()) {
+    toast('当前为兼容图览模式（未启用 WebGL 2），开启硬件加速后可体验昼夜光照与 3D 导览')
+    return
+  }
   if (!worldPanelApi) {
     worldPanelPromise ??= import('./world-panel.js').then(({ createWorldPanel }) => {
       worldPanelApi = createWorldPanel({
@@ -290,6 +297,7 @@ $('viewport').addEventListener('floorplaces',event=>{
 })
 // 快捷功能与频道：搜索时与地点一并列出
 const shortcuts = [
+  ['共建体验与 AI 提示词', '#cobuild', 'sparkles', () => openCobuildDialog(), '共建 提示词 agent grill-me 游戏 社区'],
   ['参与共建', '#spaces', 'plus', () => $('add').click(), '上传 模型 contribute'],
   ['共建任务大厅', '#tasks', 'clipboard-list', '#tasks', '任务 认领 审核'],
   ['共建完整教程', '#tutorial', 'info', '#tutorial', '教程 图文 视频 指南 tutorial'],
@@ -574,6 +582,7 @@ $('expand').onclick = async () => {
 }
 $('firstPerson').onclick = async () => {
   if (active.id === 'dorm') return toast('请在宿舍漫游中使用“漫游”模式')
+  if (explorerMod?.isCompatMode?.()) return toast('当前为兼容图览模式（未启用 WebGL 2），开启硬件加速后可体验 3D 第一人称步行')
   try {
     if (!viewerSceneLoaded) return routeTo('#campus/gate?walk=1')
     results.hidden = true
@@ -693,6 +702,29 @@ function bindWorkspaceDialogClose(dialog, triggerId) {
     syncWorkspaceState()
   })
 }
+async function openCobuildDialog(initialTab = 'scene') {
+  const dialog = $('cobuildHub')
+  if (!dialog) return
+  try {
+    const { openCobuildHub } = await import('./cobuild-hub.js')
+    if (!dialog.dataset.hubBound) {
+      dialog.dataset.hubBound = '1'
+      dialog.addEventListener('close', () => {
+        if (location.hash.startsWith('#cobuild')) {
+          history.replaceState(null, '', location.pathname + location.search + '#campus')
+        }
+        syncWorkspaceState()
+        ensureBackdropScene()
+      })
+    }
+    openCobuildHub(dialog, { routeTo, toast, initialTab })
+    syncWorkspaceState()
+  } catch (error) {
+    console.error(error)
+    toast('共建体验弹窗加载失败，请刷新后重试')
+  }
+}
+
 async function openDesk(space,layout) {
   closeFeaturePage({ restore: false })
   hideWorldPanel()
@@ -789,7 +821,7 @@ const tools = {
 }
 
 function closeRouteDialogs(route) {
-  for (const id of ['examplesDialog', 'printDialog', 'deskStudio', 'localAlignment']) {
+  for (const id of ['examplesDialog', 'printDialog', 'deskStudio', 'cobuildHub', 'localAlignment']) {
     const dialog = $(id)
     if (dialog?.open) dialog.close()
   }
@@ -861,6 +893,8 @@ async function navigateHash(hash = location.hash) {
     await atlas.open(parts[1] || null, null, false, { view: 'tasks' })
   } else if (route === 'desk') {
     await openDesk()
+  } else if (route === 'cobuild') {
+    await openCobuildDialog(parts[1] === 'community' || parts[1] === 'game' ? 'community' : 'scene')
   } else if (route === 'align') {
     setActiveNav('lab')
     await openAlignment({ spaceId: parts[1], candidateId: parts[2], tasks })
@@ -938,6 +972,7 @@ function runRoute(hash = location.hash) {
 
 $('brand').onclick = $('campus').onclick = () => routeTo('#campus')
 $('spaces').onclick = () => routeTo('#spaces')
+if ($('navCobuild')) $('navCobuild').onclick = () => openCobuildDialog()
 $('navDesk').onclick = () => routeTo('#desk')
 $('navDorm').onclick = () => routeTo('#c3-walk')
 $('navPrint').onclick = () => routeTo('#print-hub')
@@ -1108,6 +1143,7 @@ function openMobileAllMenu() {
       { route: '#lab', title: 'Lab', desc: 'OpenUSD 管线、Isaac Sim 实验与资产质检' },
     ]],
     ['共建与互动', [
+      { route: '#cobuild', title: '共建体验与 AI 提示词', desc: '场景共建接管 & 游戏/社区 /grill-me 访谈提示词' },
       { route: '#spaces', title: '共建地图', desc: '浏览空间与上传室外/室内模型' },
       { route: '#tasks', title: '共建任务清单', desc: '查看待认领与待审核任务' },
       { route: '#tutorial', title: '共建完整教程', desc: '视频、图文步骤与命令速查' },

@@ -17,6 +17,7 @@
       <div class="nav-primary" role="group" aria-label="主要导航">
         <button id="campus" class="active"><i data-lucide="map"></i>校园探索</button>
         <button id="spaces"><i data-lucide="layers"></i>共建地图<span id="tasksBadge" class="nav-badge" hidden></span></button>
+        <button id="navCobuild" title="模型、游戏与社区共建说明、体验及 AI Agent 接管提示词"><i data-lucide="sparkles"></i>共建体验</button>
         <button id="navDesk" title="工位定制"><i data-lucide="monitor"></i>工位定制</button>
         <button id="navDorm" title="宿舍漫游与智能家居体验"><i data-lucide="box"></i>宿舍漫游</button>
         <button id="navPrint" title="3D 打印中心（学院 / 宿舍 / 工位）"><i data-lucide="printer"></i>3D 打印</button>
@@ -45,11 +46,15 @@
         <div class="nav-dd" data-channel="play">
           <button id="play" aria-haspopup="menu" aria-expanded="false" title="益智与校园地标小游戏">Play</button>
           <div class="nav-menu" role="menu" hidden>
-            <button role="menuitem" data-route="#play/merge-2048"><span>数字叠叠 (2048)</span><small>经典数字合成益智</small></button>
-            <button role="menuitem" data-route="#play/star-miner"><span>星岩采集</span><small>抓钩采矿街机</small></button>
-            <button role="menuitem" data-route="#play/campus-pairs"><span>校园翻牌</span><small>地标记忆配对</small></button>
-            <button role="menuitem" data-route="#play/campus-find"><span>限时找图</span><small>按线索识别地标</small></button>
-            <button role="menuitem" data-route="#play/templates"><span>模板中心</span><small>试玩与下载开发模板</small></button>
+            <button role="menuitem" data-route="#play/campus-ski"><span>暴雪中关村 · 极寒滑雪</span><small>楼侧五层雪坡竞速与特技</small></button>
+            <button role="menuitem" data-route="#play/campus-survival"><span>封锁线 · 丧尸囤货生存</span><small>校园搜刮囤货与防线守夜</small></button>
+            <button role="menuitem" data-route="#play/campus-drive"><span>极速中关村 · 环校飙车</span><small>大悦城与玉湖漂移竞速</small></button>
+            <button role="menuitem" data-route="#play/campus-fpv"><span>校园穿越机 · C8 穿窗</span><small>6DoF 室外直飞 C8 四楼</small></button>
+            <button role="menuitem" data-route="#play/merge-2048"><span>数字叠叠 · 学院版</span><small>里程碑 2048 与撤回连合</small></button>
+            <button role="menuitem" data-route="#play/star-miner"><span>星岩采集 · 闯关版</span><small>多关抓钩、盲盒与炸药</small></button>
+            <button role="menuitem" data-route="#play/campus-pairs"><span>校园翻牌 · 连击版</span><small>3D 翻牌、难度与连击加时</small></button>
+            <button role="menuitem" data-route="#play/campus-find"><span>限时找图 · 挑战版</span><small>地标线索挑战与提示</small></button>
+            <button role="menuitem" data-route="#play/templates"><span>模板中心</span><small>16 套 3D/2D 模板试玩下载</small></button>
             <button role="menuitem" data-route="#play/pr"><span>投稿新游戏</span><small>查看投稿说明</small></button>
           </div>
         </div>
@@ -73,6 +78,7 @@
   <div id="mobileNavSheet" class="mobile-nav-sheet" hidden></div>
   <dialog id="examplesDialog" aria-labelledby="examplesTitle"></dialog>
   <dialog id="deskStudio" aria-labelledby="deskTitle"></dialog>
+  <dialog id="cobuildHub" aria-labelledby="cobuildHubTitle"></dialog>
   <dialog id="localAlignment" aria-labelledby="localAlignTitle"></dialog>
   <main>
     <div id="viewport" tabindex="0" role="region" aria-label="三维场景" aria-describedby="sceneKeys"></div>
@@ -98,11 +104,11 @@
       </div>
       <p>自由漫游三维校园与宿舍、在线定制工位或导出 3D 打印；补全建筑模型请走站内共建，改代码或提建议请前往 GitHub PR。</p>
       <div class="wb-actions">
+        <button type="button" data-wb-route="#cobuild">共建体验与提示词</button>
         <button type="button" data-wb-route="#world">昼夜与导览</button>
         <button type="button" data-wb-route="#desk">定制工位</button>
         <button type="button" data-wb-route="#spaces">共建地图</button>
         <button type="button" data-wb-route="#tutorial">共建教程</button>
-        <button type="button" data-wb-route="#tutorial/github">PR 与共建区别</button>
         <a class="wb-link" href="https://github.com/piqiuni/OpenZGCA" target="_blank" rel="noopener noreferrer">GitHub 开源</a>
       </div>
     </section>

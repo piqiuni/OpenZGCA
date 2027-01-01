@@ -91,6 +91,13 @@ html.route-non-campus #loading{display:none}
 .picking #viewport canvas{cursor:crosshair}
 #viewport:not([data-scene]):not([data-stage]) canvas{visibility:hidden}
 #still{object-fit:contain;background:#e2e7eb}
+body.compat-2d:not(.room) #still{object-fit:cover;background:#bdd6e4;cursor:grab;user-select:none;touch-action:none;transition:transform .12s ease-out}
+body.compat-2d:not(.room) #still:active{cursor:grabbing}
+body.compat-2d #controlsHint,body.compat-2d #north,body.compat-2d #labels,body.compat-2d #quickWorld{display:none!important}
+.compat-banner{position:absolute;left:50%;bottom:164px;transform:translateX(-50%);z-index:4;max-width:min(760px,calc(100% - 32px));padding:9px 14px;display:flex;align-items:center;gap:12px;background:#ffffffeb;backdrop-filter:blur(8px);border:1px solid #c9ded8;font-size:12.5px;line-height:1.5;color:#1b3e38}
+.compat-banner button{flex:none;min-height:28px;padding:0 10px;border-radius:6px;background:#ebf6f2;color:#086c5a;font-size:12px;font-weight:650}
+.compat-banner button:hover{background:#d7eee6}
+.folded .compat-banner{bottom:76px}
 #pins{pointer-events:none;z-index:2}
 .pin{position:absolute;transform:translate(-50%,calc(-100% - 16px));background:white;box-shadow:var(--shadow);font-size:13px;font-weight:600;white-space:nowrap;border-radius:6px;padding:7px 10px;gap:5px;pointer-events:auto}
 .pin:after,.pin:before{position:absolute;content:"";left:50%;background:white;transform:translateX(-50%);box-shadow:0 1px 4px #10252245}
@@ -281,7 +288,8 @@ textarea{resize:vertical}
   body > header #add{min-height:36px;font-size:13px;padding:0 11px}
   body > header nav{order:3;flex:1 0 100%;height:46px;width:100%;gap:0;padding:0;margin:0;overflow:hidden;mask-image:none}
   body > header .nav-primary{width:100%;justify-content:space-between;gap:2px}
-  body > header .nav-channels,body > header #navPrint{display:none}
+  body > header .nav-channels,body > header #navPrint,body > header #navDesk{display:none}
+  .compat-banner{bottom:130px;font-size:11.5px;padding:7px 10px}
   body > header .nav-primary button{flex:1;justify-content:center;height:38px;min-height:38px;font-size:12px;gap:4px;padding:0 4px}
   body > header nav svg{width:15px;height:15px}
   #welcomeBanner{top:calc(var(--gap) + 46px);left:12px;width:min(306px,calc(100% - 76px));padding:6px 10px;gap:2px}
