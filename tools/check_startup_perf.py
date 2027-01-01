@@ -3,11 +3,12 @@ import argparse
 import json
 import os
 import subprocess
-from contextlib import contextmanager, nullcontext
+import traceback
+from contextlib import contextmanager, nullcontext, suppress
 from pathlib import Path
 from statistics import median
 
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 
 
 @contextmanager
@@ -56,46 +57,89 @@ def sample(page, url):
     }''')
 
 
+@contextmanager
+def browser_page(browser, mobile, label):
+    context = browser.new_context(viewport=dict(width=390 if mobile else 1440, height=844),
+                                  is_mobile=mobile, has_touch=mobile)
+    page = context.new_page()
+    errors = []
+    page.on('pageerror', lambda error: errors.append(str(error)))
+    artifacts = os.getenv('OPENZGCA_BROWSER_ARTIFACT_DIR')
+    if artifacts:
+        context.tracing.start(screenshots=True, snapshots=True)
+    try:
+        yield page
+        assert not errors, errors
+    except Exception:
+        if artifacts:
+            out = Path(artifacts)
+            out.mkdir(parents=True, exist_ok=True)
+            (out / f'{label}.log').write_text(traceback.format_exc() + '\n'.join(errors), encoding='utf-8')
+            with suppress(Exception):
+                page.screenshot(path=out / f'{label}.png', timeout=5000)
+            with suppress(Exception):
+                context.tracing.stop(path=out / f'{label}.zip')
+        raise
+    finally:
+        context.close()
+
+
+def smoke(browser, url):
+    with browser_page(browser, True, 'mobile-navigation') as page:
+        page.goto(url + '#lab/runs')
+        expect(page.locator('#labImportBtn')).to_be_visible()
+        page.locator('#mobileMenuBtn').click()
+        sheet = page.locator('#mobileNavSheet')
+        expect(sheet).to_be_visible()
+        page.keyboard.press('Escape')
+        expect(sheet).to_be_hidden()
+        expect(page.locator('#mobileMenuBtn')).to_be_focused()
+        run = dict(schema='openzgca.isaac-sim.result/v1', id='ci-1', name='CI import',
+                   template='campus', seed=42, episodes=1, metrics={'success_rate': 0.75})
+        page.locator('#labResultInput').set_input_files({
+            'name': 'result.json', 'mimeType': 'application/json', 'buffer': json.dumps(run).encode()
+        })
+        expect(page.locator('#labResultDetail')).to_contain_text('CI import')
+        expect(page.locator('#labResultDetail')).to_contain_text('0.75')
+    with browser_page(browser, False, 'game') as page:
+        page.goto(url + '#play/merge-2048')
+        expect(page.locator('canvas.play-canvas')).to_be_visible(timeout=15000)
+        page.locator('.play-dpad [data-dir=LEFT]').click()
+        page.locator('#playRestartBtn').click()
+        expect(page.locator('canvas.play-canvas')).to_be_visible()
+    print('Mobile navigation, Lab import and game smoke OK')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('url', nargs='?', help='Omit to serve dist on a temporary loopback port')
     parser.add_argument('--runs', type=int, default=3)
     parser.add_argument('--mobile', action='store_true')
+    parser.add_argument('--smoke', action='store_true', help='Verify mobile navigation, Lab import and game interactions')
     args = parser.parse_args()
     if args.runs < 1:
         parser.error('--runs must be positive')
     results = {'cold': [], 'warm': []}
     with (nullcontext(args.url) if args.url else local_build()) as url, sync_playwright() as pw:
         # Use the Chromium binary installed by `python -m playwright install chromium`.
-        browser = pw.chromium.launch(args=['--enable-unsafe-swiftshader'])
+        browser = pw.chromium.launch(channel=os.getenv('OPENZGCA_BROWSER_CHANNEL'),
+                                     args=['--enable-unsafe-swiftshader'])
+        if args.smoke:
+            smoke(browser, url)
+            browser.close()
+            return
         for _ in range(args.runs):
-            context = browser.new_context(viewport=dict(width=390 if args.mobile else 1440, height=844),
-                                          is_mobile=args.mobile, has_touch=args.mobile)
-            page = context.new_page()
-            errors = []
-            page.on('pageerror', lambda error: errors.append(str(error)))
-            for phase, rows in results.items():
-                try:
+            with browser_page(browser, args.mobile, 'mobile' if args.mobile else 'desktop') as page:
+                for phase, rows in results.items():
                     row = sample(page, url)
-                except Exception:
-                    artifact_dir = os.getenv('OPENZGCA_BROWSER_ARTIFACT_DIR')
-                    if artifact_dir:
-                        out = Path(artifact_dir)
-                        out.mkdir(parents=True, exist_ok=True)
-                        stem = f"{'mobile' if args.mobile else 'desktop'}-{phase}"
-                        page.screenshot(path=str(out / f'{stem}.png'), full_page=True)
-                        (out / f'{stem}.log').write_text('\n'.join(errors), encoding='utf-8')
-                    raise
-                assert not errors, errors
-                if not args.url:
-                    if phase == 'cold':
-                        assert 0 < row['js_transfer_bytes'] <= 320 * 1024, row
-                    else:
-                        assert row['js_transfer_bytes'] == 0, row
-                rows.append(row)
-                assert row['entry'] == results['cold'][0]['entry'], 'Build changed during benchmark'
-                print(phase, json.dumps(row), flush=True)
-            context.close()
+                    if not args.url:
+                        if phase == 'cold':
+                            assert 0 < row['js_transfer_bytes'] <= 320 * 1024, row
+                        else:
+                            assert row['js_transfer_bytes'] == 0, row
+                    rows.append(row)
+                    assert row['entry'] == results['cold'][0]['entry'], 'Build changed during benchmark'
+                    print(phase, json.dumps(row), flush=True)
         browser.close()
     for phase, rows in results.items():
         stats = {k: median(r[k] for r in rows) for k in rows[0] if k != 'entry'}

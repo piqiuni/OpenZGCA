@@ -19,35 +19,30 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - name: Static gates
-        run: |
-          npm run lint
-          npm run typecheck
-          npm test
-      - name: Build and production checks
-        run: |
-          npm run build
-          npm run check:start
-          npm run check:bundle
-      - name: Community E2E
-        run: npm run check:e2e
       - uses: actions/setup-python@v5
-        if: runner.os == 'Linux'
         with:
           python-version: '3.12'
+      - run: npm run check
+      - name: Install scene texture dependencies
+        if: runner.os == 'Linux'
+        run: python -m pip install numpy==2.2.6 opencv-python-headless==4.12.0.88 Pillow==11.3.0
+      - name: Community E2E
+        if: runner.os == 'Linux'
+        run: npm run check:e2e
       - name: Install browser smoke dependencies
         if: runner.os == 'Linux'
         run: |
           python -m pip install playwright==1.56.0
           python -m playwright install --with-deps chromium
-      - name: Measure production startup and verify browser caching
+      - name: Browser smoke, production startup and caching
         if: runner.os == 'Linux'
         timeout-minutes: 8
         env:
           OPENZGCA_BROWSER_ARTIFACT_DIR: .artifacts/browser
         run: |
-          python tools/check_startup_perf.py --runs 1
-          python tools/check_startup_perf.py --runs 1 --mobile
+          npm run check:browser
+          python tools/check_startup_perf.py
+          python tools/check_startup_perf.py --mobile
       - name: Upload browser smoke diagnostics
         if: failure() && runner.os == 'Linux'
         uses: actions/upload-artifact@v4

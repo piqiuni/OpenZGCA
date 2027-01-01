@@ -50,6 +50,7 @@ try {
     ['src/task-panels.js', '任务面板'],
     ['src/view/campus-walk.js', '第一人称步行'],
     ['src/maps/zgca/model/src/seminar.js', 'C7 研讨区'],
+    ['node_modules/three/examples/jsm/controls/TransformControls.js', '预览变换控件'],
   ]) {
     const chunk = manifest[sourcePath]
     assert(chunk?.isDynamicEntry && !scripts.has(chunk.file) && !html.includes(chunk.file),
@@ -91,9 +92,11 @@ try {
         `${kb(chunk.bytes)} / ${kb(chunk.gzip)} / ${kb(chunk.br)} KiB`)
     }
   }
-  const oversizedMain = chunks.filter(chunk => !chunk.worker && chunk.bytes > 500 * 1024)
-  assert.equal(oversizedMain.length, 0,
-    `主线程 JS chunk 超过 500 KiB: ${oversizedMain.map(chunk => `${chunk.name} (${kb(chunk.bytes)} KiB)`).join(', ')}`)
+  for (const chunk of chunks) {
+    // The standalone print worker embeds the campus model; it never runs on the main thread.
+    const limit = /^print-campus\.worker-[\w-]+\.js$/.test(chunk.name) ? 1_020_000 : 500_000
+    assert(chunk.bytes <= limit, `${chunk.name}: ${chunk.bytes} bytes exceeds ${limit} byte budget`)
+  }
   assert(entryJs.gzip <= 30 * 1024, `入口 JS gzip ${kb(entryJs.gzip)} KiB 超过 30 KiB`)
   assert(entryCss <= 30 * 1024, `入口 CSS gzip ${kb(entryCss)} KiB 超过 30 KiB`)
   assert(criticalJs <= 365 * 1024, `校园首屏 JS gzip ${kb(criticalJs)} KiB 超过 365 KiB`)
