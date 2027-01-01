@@ -400,7 +400,7 @@ $('finder').addEventListener('keydown', event => {
 document.addEventListener('keydown', async e => {
   const k = e.key.toLowerCase(), plain = !e.ctrlKey && !e.metaKey && !e.altKey
   const typing = e.target.closest?.('input,textarea,select,[contenteditable]')
-  if (e.defaultPrevented || e.isComposing || document.querySelector('dialog[open]') ||
+  if (e.defaultPrevented || e.isComposing || mobileSheetTrigger || document.querySelector('dialog[open]') ||
       !(k === 'k' && (e.ctrlKey || e.metaKey) && !e.altKey || k === '/' && plain && !typing)) return
   e.preventDefault()
   if (document.querySelector('main').inert || !$('finder').getClientRects().length) await routeTo('#campus')
@@ -995,6 +995,7 @@ $('printIt').onclick = () => routeTo(`#print/${printPlace(active.id)}`)
 
 // Desktop hover dropdowns + mobile bottom-sheet drawer for World / Studio / Play / Lab
 const mobileSheet = $('mobileNavSheet')
+let mobileSheetTrigger = null
 const isTouchOrNarrow = () =>
   window.matchMedia('(hover: none), (pointer: coarse)').matches || window.innerWidth <= 860
 let openDropdown = null
@@ -1021,9 +1022,64 @@ function positionMenu(trigger, menu) {
 
 function closeMobileSheet() {
   if (!mobileSheet || mobileSheet.hidden) return
+  const trigger = mobileSheetTrigger
+  mobileSheetTrigger = null
   mobileSheet.hidden = true
   mobileSheet.replaceChildren()
+  trigger?.setAttribute('aria-expanded', 'false')
+  if (trigger?.isConnected) trigger.focus({ preventScroll: true })
 }
+
+function createMobileDrawer(title, content) {
+  const drawer = document.createElement('div')
+  drawer.className = 'mobile-nav-drawer'
+  drawer.tabIndex = -1
+  drawer.setAttribute('role', 'dialog')
+  drawer.setAttribute('aria-modal', 'true')
+  drawer.setAttribute('aria-labelledby', 'mobileNavTitle')
+  drawer.innerHTML = `<div class="mobile-nav-handle"></div>
+    <div class="mobile-nav-head"><h3 id="mobileNavTitle">${escapeHtml(title)}</h3>
+      <button type="button" data-sheet-close aria-label="关闭菜单"><i data-lucide="x"></i></button></div>
+    ${content}`
+  return drawer
+}
+
+function showMobileSheet(trigger, drawer) {
+  closeDropdowns()
+  mobileSheetTrigger?.setAttribute('aria-expanded', 'false')
+  mobileSheetTrigger = trigger
+  trigger.setAttribute('aria-expanded', 'true')
+  const scrim = document.createElement('div')
+  scrim.className = 'mobile-nav-scrim'
+  scrim.onclick = closeMobileSheet
+  const closeButton = drawer.querySelector('[data-sheet-close]')
+  closeButton.onclick = closeMobileSheet
+  mobileSheet.replaceChildren(scrim, drawer)
+  mobileSheet.hidden = false
+  icons(mobileSheet)
+  closeButton.focus({ preventScroll: true })
+}
+
+// Handle the sheet before Escape can dismiss the workspace underneath it.
+document.addEventListener('keydown', e => {
+  if (!mobileSheetTrigger || e.isComposing || document.querySelector('dialog[open]')) return
+  if (e.key === 'Escape') {
+    e.preventDefault()
+    e.stopPropagation()
+    closeMobileSheet()
+    return
+  }
+  if (e.key !== 'Tab') return
+  const drawer = mobileSheet.querySelector('.mobile-nav-drawer')
+  const items = [...drawer.querySelectorAll('button, a[href], [tabindex]')].filter(el =>
+    el.tabIndex >= 0 && !el.matches(':disabled') && el.getClientRects().length && getComputedStyle(el).visibility === 'visible')
+  const index = items.indexOf(document.activeElement)
+  if (index < 0 || index === (e.shiftKey ? 0 : items.length - 1)) {
+    e.preventDefault()
+    const target = e.shiftKey ? items.at(-1) : items[0]
+    ;(target || drawer).focus()
+  }
+}, true)
 
 function runMenuItem(item) {
   closeDropdowns()
@@ -1038,19 +1094,12 @@ function runMenuItem(item) {
 }
 
 function openMobileChannelSheet(channel, trigger, menu) {
-  closeDropdowns()
+  if (!mobileSheet) return
   const title = trigger.textContent.trim()
   const items = [...menu.querySelectorAll('button')]
-  const scrim = document.createElement('div')
-  scrim.className = 'mobile-nav-scrim'
-  scrim.onclick = closeMobileSheet
-  const drawer = document.createElement('div')
-  drawer.className = 'mobile-nav-drawer'
-  drawer.innerHTML = `<div class="mobile-nav-handle"></div>
-    <div class="mobile-nav-head"><h3>${escapeHtml(title)}</h3>
-      <button type="button" data-sheet-close aria-label="关闭菜单"><i data-lucide="x"></i></button></div>
+  const drawer = createMobileDrawer(title, `
     <button type="button" class="mobile-nav-primary" data-sheet-home>进入 ${escapeHtml(title)} 主页 <span>→</span></button>
-    <div class="mobile-nav-list"></div>`
+    <div class="mobile-nav-list"></div>`)
   const list = drawer.querySelector('.mobile-nav-list')
   for (const src of items) {
     const b = document.createElement('button')
@@ -1061,14 +1110,11 @@ function openMobileChannelSheet(channel, trigger, menu) {
     b.onclick = () => runMenuItem(b)
     list.append(b)
   }
-  drawer.querySelector('[data-sheet-close]').onclick = closeMobileSheet
   drawer.querySelector('[data-sheet-home]').onclick = () => {
     closeMobileSheet()
     routeTo(`#${channel}`)
   }
-  mobileSheet.replaceChildren(scrim, drawer)
-  mobileSheet.hidden = false
-  icons(mobileSheet)
+  showMobileSheet(trigger, drawer)
 }
 
 for (const dd of document.querySelectorAll('.nav-dd')) {
@@ -1120,14 +1166,10 @@ for (const dd of document.querySelectorAll('.nav-dd')) {
   }
 }
 document.addEventListener('keydown', e => {
-  if (e.key === 'Escape') {
-    closeDropdowns()
-    closeMobileSheet()
-  }
+  if (e.key === 'Escape') closeDropdowns()
 })
-function openMobileAllMenu() {
+function openMobileAllMenu(event) {
   if (!mobileSheet) return
-  closeDropdowns()
   const groups = [
     ['探索与漫游', [
       { route: '#campus', title: '校园探索', desc: '三维校园自由浏览' },
@@ -1152,15 +1194,7 @@ function openMobileAllMenu() {
       { route: '#play', title: '校园游戏', desc: '2048、星岩采集与校园翻牌' },
     ]],
   ]
-  const scrim = document.createElement('div')
-  scrim.className = 'mobile-nav-scrim'
-  scrim.onclick = closeMobileSheet
-  const drawer = document.createElement('div')
-  drawer.className = 'mobile-nav-drawer'
-  drawer.innerHTML = `<div class="mobile-nav-handle"></div>
-    <div class="mobile-nav-head"><h3>全部功能</h3>
-      <button type="button" data-sheet-close aria-label="关闭菜单"><i data-lucide="x"></i></button></div>
-    <div class="mobile-nav-groups"></div>`
+  const drawer = createMobileDrawer('全部功能', '<div class="mobile-nav-groups"></div>')
   const container = drawer.querySelector('.mobile-nav-groups')
   for (const [label, items] of groups) {
     const sec = document.createElement('div')
@@ -1192,12 +1226,13 @@ function openMobileAllMenu() {
     sec.append(h, list)
     container.append(sec)
   }
-  drawer.querySelector('[data-sheet-close]').onclick = closeMobileSheet
-  mobileSheet.replaceChildren(scrim, drawer)
-  mobileSheet.hidden = false
-  icons(mobileSheet)
+  showMobileSheet(event.currentTarget, drawer)
 }
-if ($('mobileMenuBtn')) $('mobileMenuBtn').onclick = openMobileAllMenu
+if ($('mobileMenuBtn')) {
+  $('mobileMenuBtn').setAttribute('aria-haspopup', 'dialog')
+  $('mobileMenuBtn').setAttribute('aria-expanded', 'false')
+  $('mobileMenuBtn').onclick = openMobileAllMenu
+}
 window.addEventListener('resize', () => {
   closeDropdowns()
   if (!isTouchOrNarrow()) closeMobileSheet()
