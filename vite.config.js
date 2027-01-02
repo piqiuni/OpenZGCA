@@ -83,22 +83,23 @@ export default defineConfig({
       const outDir = outputOptions.dir || resolve(process.cwd(), 'dist')
       const criticalFiles = collectCampusCritical(bundle)
       const nameSet = new Set(Object.keys(bundle).filter(name => precompressExts.has(extname(name).toLowerCase())))
-      // Also precompress public/*.glb assets copied into dist/ (dorm, templates, desk-assets, walk-people, etc.)
+      // Precompress bundle files, ES worker sub-chunks, and copied public assets in dist/
       // so static.js serves prebuilt .br/.gz sidecars with zero runtime CPU/RAM overhead.
-      async function scanPublicGlbs(relDir) {
+      async function scanOutDir(relDir) {
         const abs = join(outDir, relDir)
         let entries
         try { entries = await readdir(abs, { withFileTypes: true }) } catch { return }
         for (const entry of entries) {
           const nextRel = relDir ? `${relDir}/${entry.name}` : entry.name
           if (entry.isDirectory()) {
-            if (entry.name !== 'assets') await scanPublicGlbs(nextRel)
-          } else if (entry.isFile() && extname(entry.name).toLowerCase() === '.glb') {
-            nameSet.add(nextRel)
+            await scanOutDir(nextRel)
+          } else if (entry.isFile()) {
+            const ext = extname(entry.name).toLowerCase()
+            if (ext !== '.br' && ext !== '.gz' && precompressExts.has(ext)) nameSet.add(nextRel)
           }
         }
       }
-      await scanPublicGlbs('')
+      await scanOutDir('')
       const names = [...nameSet]
       const concurrency = 4
       let next = 0
@@ -156,6 +157,18 @@ export default defineConfig({
     configurePreviewServer:installGuest,
   }, localApi()],
   // Node 24.13 on Windows can abort when removing the previous build in a Unicode path.
+  worker: {
+    format: 'es',
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          const normalized = id.replaceAll('\\', '/')
+          if (normalized.includes('/node_modules/three/')) return 'worker-three'
+          if (normalized.endsWith('/ground-deferred.js') || normalized.endsWith('/registered-ground.json')) return 'worker-ground'
+        },
+      },
+    },
+  },
   build: {
     emptyOutDir: process.platform !== 'win32',
     assetsInlineLimit: 0,

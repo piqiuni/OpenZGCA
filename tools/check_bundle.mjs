@@ -93,9 +93,7 @@ try {
     }
   }
   for (const chunk of chunks) {
-    // The standalone print worker embeds the campus model; it never runs on the main thread.
-    const limit = /^print-campus\.worker-[\w-]+\.js$/.test(chunk.name) ? 1_020_000 : 500_000
-    assert(chunk.bytes <= limit, `${chunk.name}: ${chunk.bytes} bytes exceeds ${limit} byte budget`)
+    assert(chunk.bytes <= 500_000, `${chunk.name}: ${chunk.bytes} bytes exceeds 500000 byte budget`)
   }
   assert(entryJs.gzip <= 30 * 1024, `入口 JS gzip ${kb(entryJs.gzip)} KiB 超过 30 KiB`)
   assert(entryCss <= 30 * 1024, `入口 CSS gzip ${kb(entryCss)} KiB 超过 30 KiB`)
