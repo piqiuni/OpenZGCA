@@ -1,6 +1,7 @@
 """Exercise the complete browser workflow against a temporary Vite preview root."""
 
 import io
+import os
 import subprocess
 import tempfile
 from pathlib import Path
@@ -19,8 +20,13 @@ process.stdin.once('data',async () => {await server.close(); process.exit()})
 
 
 def test(root, url):
+    repo_root = Path(__file__).resolve().parents[1]
+    dist_sample = Path(root) / 'dist/dorm/render.webp'
+    dist_model = Path(root) / 'dist/templates/desk-single.glb'
+    sample = dist_sample if dist_sample.is_file() else repo_root / 'public/dorm/render.webp'
+    model_sample = dist_model if dist_model.is_file() else repo_root / 'public/templates/desk-single.glb'
     with sync_playwright() as pw:
-        browser = pw.chromium.launch(channel='chrome', args=['--enable-unsafe-swiftshader'])
+        browser = pw.chromium.launch(channel=os.getenv('OPENZGCA_BROWSER_CHANNEL'), args=['--enable-unsafe-swiftshader'])
         page = browser.new_page()
         page.set_default_timeout(60000)
         page.goto(url)
@@ -44,8 +50,7 @@ def test(root, url):
         page.click('[data-action=claim]')
         page.click('[data-action=release]')
         page.click('[data-action=claim]')
-        sample = Path('public/dorm/render.webp')
-        page.set_input_files('[name=files]', sample)
+        page.set_input_files('[name=files]', str(sample))
         page.click('form .primary')
         page.click('[data-action=return]')
         page.fill('[name=description]', '补充拍摄说明')
@@ -57,15 +62,17 @@ def test(root, url):
         with Image.open(io.BytesIO(redacted_bytes)) as img:
             assert img.size[0] > 0 and img.size[1] > 0
             assert not img.info.get('exif')
-        page.click('#locate')
+        if page.locator('#viewIn3d').is_visible():
+            page.click('#viewIn3d')
+        else:
+            page.click('#locate')
         page.wait_for_selector('#pointPin')
         page.evaluate("location.hash='spaces/zone-c'")
         page.click('[data-op=wizardUpload]')
         page.select_option('[name=kind]', '建模')
         page.fill('[name=title]', '室外模型测试')
-        model_sample = Path('public/templates/desk-single.glb')
-        page.set_input_files('[name=files]', model_sample)
-        page.set_input_files('[name=originals]', sample)
+        page.set_input_files('[name=files]', str(model_sample))
+        page.set_input_files('[name=originals]', str(sample))
         page.click('#save')
         page.wait_for_selector('#calibrationForm')
         page.click('#calibrationPick')
@@ -120,7 +127,7 @@ def test(root, url):
         page.click('.ex-improve')
         assert page.input_value('[name=templateBase]') == 'desk-single'
         page.fill('#templateForm [name=description]', '校准桌面')
-        page.set_input_files('#templateForm [accept=".glb"]', 'public/templates/desk-single.glb')
+        page.set_input_files('#templateForm [accept=".glb"]', str(model_sample))
         page.check('[name=reuseConsent]')
         page.click('#templateForm .primary')
         page.click('#addMedia')
@@ -131,8 +138,8 @@ def test(root, url):
         page.wait_for_selector('.tag.done')
         page.click('#evolve')
         page.fill('[name=changes]', '细化椅背')
-        page.set_input_files('#evolveForm [accept=".glb"]', 'public/templates/desk-single.glb')
-        page.set_input_files('#evolveForm [name=originals]', sample)
+        page.set_input_files('#evolveForm [accept=".glb"]', str(model_sample))
+        page.set_input_files('#evolveForm [name=originals]', str(sample))
         page.check('[name=reuseConsent]')
         page.click('#evolveForm .primary')
         page.click('[data-action=accept-version]')

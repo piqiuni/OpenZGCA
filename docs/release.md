@@ -13,7 +13,7 @@ Get-FileHash .\release\OpenZGCA-0.1.0.zip -Algorithm SHA256
 tar.exe -tf .\release\OpenZGCA-0.1.0.zip
 ```
 
-脚本在全新的临时目录构建，成功后更新同名 ZIP，保留工作区的 `dist`。如需保留旧版本，请先归档旧包和对应摘要。核对清单中的 `dist`、`server`（含 `redact_media.py`）、服务端校验工位方案所需的 `src/desk-config.js`、`docs`、`licenses`、`package.json` 和 `README.md`。公开包包含获准复用的脱敏模板。提交记录、`.local`、`.env`、私人室内工程、测试与开发工具均不随公开包交付。`OPENZGCA_INCLUDE_INDOOR=1` 会额外打包 `public/dorm/room.glb`，仅限内部调试。发布包内的 Blender 示例以 `blender` 在 PATH 中、`OPENZGCA_DORM_SOURCE` 指向本机工程为前提。
+脚本在全新的临时目录构建，成功后更新同名 ZIP，保留工作区的 `dist`。如需保留旧版本，请先归档旧包和对应摘要。核对清单中的 `dist`（含公开模板、教程、周边、行人、工位及已核准游戏资源）、`server`（含 `redact_media.py`）、服务端运行时依赖的 `src` 模块及底模贴图、`tools/extract_base_scene.mjs`（已打包为单文件，无需 `node_modules`）、`docs`、`licenses`（含 `THIRD_PARTY_NOTICES.md` 及各依赖/引擎/素材许可）、`LICENSE`、`package.json` 和 `README.md`。若需启用 `/api/scene-base` 实时底模提取和附件自动人脸/EXIF 脱敏，服务器须安装 Python 3 与 `numpy`、`opencv-python-headless`、`Pillow`。公开包包含获准复用的脱敏模板。提交记录、`.local`、`.env`、私人室内工程、测试与其他开发工具均不随公开包交付。`OPENZGCA_INCLUDE_INDOOR=1` 会额外打包 `public/dorm/room.glb`，仅限内部调试。发布包内的 Blender 示例以 `blender` 在 PATH 中、`OPENZGCA_DORM_SOURCE` 指向本机工程为前提。
 
 ## 安装与本机验证
 
