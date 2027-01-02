@@ -1012,12 +1012,40 @@ function closeDropdowns() {
 
 function positionMenu(trigger, menu) {
   const rect = trigger.getBoundingClientRect()
-  menu.style.top = `${Math.round(rect.bottom + 4)}px`
+  const vh = window.innerHeight
+  menu.style.bottom = ''
+  menu.style.maxHeight = ''
+  const below = vh - rect.bottom - 12
+  const above = rect.top - 12
+  if (below < 180 && above > below) {
+    menu.style.top = 'auto'
+    menu.style.bottom = `${Math.round(vh - rect.top + 4)}px`
+    menu.style.maxHeight = `${Math.max(110, Math.min(480, Math.floor(above)))}px`
+  } else {
+    menu.style.top = `${Math.round(rect.bottom + 4)}px`
+    menu.style.bottom = 'auto'
+    menu.style.maxHeight = `${Math.max(110, Math.min(480, Math.floor(below)))}px`
+  }
   menu.style.left = `${Math.round(rect.left)}px`
   menu.hidden = false
   const mRect = menu.getBoundingClientRect()
   const maxLeft = window.innerWidth - mRect.width - 10
   if (mRect.left > maxLeft) menu.style.left = `${Math.max(10, Math.round(maxLeft))}px`
+}
+
+function setMobileSheetBackgroundInert(active) {
+  const header = document.querySelector('body > header')
+  const main = document.querySelector('main')
+  const featurePage = $('featurePage')
+  if (active) {
+    if (header) header.inert = true
+    if (main) main.inert = true
+    if (featurePage) featurePage.inert = true
+    return
+  }
+  if (header) header.inert = false
+  if (featurePage) featurePage.inert = false
+  syncWorkspaceState()
 }
 
 function closeMobileSheet() {
@@ -1026,6 +1054,7 @@ function closeMobileSheet() {
   mobileSheetTrigger = null
   mobileSheet.hidden = true
   mobileSheet.replaceChildren()
+  setMobileSheetBackgroundInert(false)
   trigger?.setAttribute('aria-expanded', 'false')
   if (trigger?.isConnected) trigger.focus({ preventScroll: true })
 }
@@ -1056,6 +1085,7 @@ function showMobileSheet(trigger, drawer) {
   closeButton.onclick = closeMobileSheet
   mobileSheet.replaceChildren(scrim, drawer)
   mobileSheet.hidden = false
+  setMobileSheetBackgroundInert(true)
   icons(mobileSheet)
   closeButton.focus({ preventScroll: true })
 }
@@ -1159,6 +1189,9 @@ for (const dd of document.querySelectorAll('.nav-dd')) {
   }
   trigger.addEventListener('keydown', arrow)
   menu.addEventListener('keydown', arrow)
+  dd.addEventListener('focusout', e => {
+    if (openDropdown?.menu === menu && !dd.contains(e.relatedTarget)) closeDropdowns()
+  })
   trigger.onclick = () => {
     if (isTouchOrNarrow()) return openMobileChannelSheet(channel, trigger, menu)
     closeDropdowns()
@@ -1167,6 +1200,9 @@ for (const dd of document.querySelectorAll('.nav-dd')) {
 }
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape') closeDropdowns()
+})
+document.addEventListener('pointerdown', e => {
+  if (openDropdown && !openDropdown.trigger.closest('.nav-dd')?.contains(e.target)) closeDropdowns()
 })
 function openMobileAllMenu(event) {
   if (!mobileSheet) return
@@ -1234,7 +1270,8 @@ if ($('mobileMenuBtn')) {
   $('mobileMenuBtn').onclick = openMobileAllMenu
 }
 window.addEventListener('resize', () => {
-  closeDropdowns()
+  if (isTouchOrNarrow()) closeDropdowns()
+  else if (openDropdown) positionMenu(openDropdown.trigger, openDropdown.menu)
   if (!isTouchOrNarrow()) closeMobileSheet()
 })
 window.addEventListener('hashchange', () => {

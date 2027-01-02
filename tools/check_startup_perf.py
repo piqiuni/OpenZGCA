@@ -90,17 +90,55 @@ def smoke(browser, url):
         expect(page.locator('#labImportBtn')).to_be_visible()
         page.locator('#mobileMenuBtn').click()
         sheet = page.locator('#mobileNavSheet')
+        drawer = sheet.locator('.mobile-nav-drawer')
         expect(sheet).to_be_visible()
+        expect(drawer).to_have_attribute('role', 'dialog')
+        expect(drawer).to_have_attribute('aria-modal', 'true')
+        expect(drawer).to_have_attribute('aria-labelledby', 'mobileNavTitle')
+        assert page.evaluate("document.querySelector('body > header').inert") is True
+        page.keyboard.press('Shift+Tab')
+        assert page.evaluate("document.querySelector('.mobile-nav-drawer').contains(document.activeElement)") is True
+        page.keyboard.press('Tab')
+        assert page.evaluate("document.querySelector('.mobile-nav-drawer').contains(document.activeElement)") is True
         page.keyboard.press('Escape')
         expect(sheet).to_be_hidden()
+        assert page.evaluate("document.querySelector('body > header').inert") is False
         expect(page.locator('#mobileMenuBtn')).to_be_focused()
-        run = dict(schema='openzgca.isaac-sim.result/v1', id='ci-1', name='CI import',
-                   template='campus', seed=42, episodes=1, metrics={'success_rate': 0.75})
+        run = dict(schema='openzgca.isaac-sim.result/v1',
+                   id='<img src=x onerror=window.__xss=1>',
+                   name='CI import',
+                   template='campus', seed=42, episodes=1,
+                   metrics={'success_rate': 0.75},
+                   failures=['RuntimeError: <script>window.__xss=1</script>'])
         page.locator('#labResultInput').set_input_files({
             'name': 'result.json', 'mimeType': 'application/json', 'buffer': json.dumps(run).encode()
         })
         expect(page.locator('#labResultDetail')).to_contain_text('CI import')
         expect(page.locator('#labResultDetail')).to_contain_text('0.75')
+        expect(page.locator('#labResultDetail')).to_contain_text('<img src=x onerror=window.__xss=1>')
+        expect(page.locator('#labResultDetail')).to_contain_text('RuntimeError: <script>window.__xss=1</script>')
+        assert page.evaluate('window.__xss') is None
+    with browser_page(browser, False, 'short-viewport-dropdown') as page:
+        page.set_viewport_size({'width': 1280, 'height': 320})
+        page.goto(url + '#lab/runs')
+        trigger = page.locator('[data-channel="play"] > button')
+        trigger.focus()
+        for _ in range(10):
+            page.keyboard.press('ArrowDown')
+        menu = page.locator('[data-channel="play"] > .nav-menu')
+        expect(menu).to_be_visible()
+        bounds = page.evaluate("""() => {
+          const menu = document.querySelector('[data-channel="play"] > .nav-menu')
+          const m = menu.getBoundingClientRect()
+          const a = document.activeElement?.getBoundingClientRect()
+          return {
+            top: m.top, bottom: m.bottom, vh: window.innerHeight,
+            activeInside: Boolean(menu.contains(document.activeElement)),
+            activeTop: a?.top ?? -1, activeBottom: a?.bottom ?? 9999,
+          }
+        }""")
+        assert 0 <= bounds['top'] and bounds['bottom'] <= bounds['vh'], bounds
+        assert bounds['activeInside'] and bounds['activeTop'] >= bounds['top'] - 1 and bounds['activeBottom'] <= bounds['bottom'] + 1, bounds
     with browser_page(browser, False, 'game') as page:
         page.goto(url + '#play/merge-2048')
         expect(page.locator('canvas.play-canvas')).to_be_visible(timeout=15000)

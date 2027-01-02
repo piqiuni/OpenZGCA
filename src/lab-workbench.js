@@ -440,6 +440,20 @@ function mountLabWorkbench({ initialTab = 'overview', callbacks = {} } = {}) {
       dl.append(box)
     })
     detail.append(dl)
+    if (Array.isArray(run.failures) && run.failures.length) {
+      const box = document.createElement('div')
+      box.className = 'lab-run-failures'
+      const heading = document.createElement('strong')
+      heading.textContent = '失败样本 / 诊断'
+      const list = document.createElement('ul')
+      for (const item of run.failures) {
+        const li = document.createElement('li')
+        li.textContent = typeof item === 'string' ? item : JSON.stringify(item)
+        list.append(li)
+      }
+      box.append(heading, list)
+      detail.append(box)
+    }
     if (run.notes) {
       const p = document.createElement('p')
       p.textContent = run.notes
@@ -527,7 +541,10 @@ function mountLabWorkbench({ initialTab = 'overview', callbacks = {} } = {}) {
       })
     } catch (err) {
       if (!disposed) {
-        $('#labInspectorMount').innerHTML = `<p class="fp-empty">3D 质检台加载失败：${String(err?.message || err)}</p>`
+        const p = document.createElement('p')
+        p.className = 'fp-empty'
+        p.textContent = `3D 质检台加载失败：${String(err?.message || err)}`
+        $('#labInspectorMount').replaceChildren(p)
       }
     } finally {
       inspectorLoading = false
@@ -607,9 +624,7 @@ function mountLabWorkbench({ initialTab = 'overview', callbacks = {} } = {}) {
     $('#labTemplateStatus').textContent = '模板清单 JSON 已导出。'
   }
 
-  $('#labImportBtn').onclick = () => $('#labResultInput').click()
-  $('#labResultInput').onchange = async ev => {
-    const file = ev.target.files?.[0]
+  async function importResultFile(file) {
     if (!file) return
     try {
       const imported = parseLabRunResults(await file.text())
@@ -620,9 +635,25 @@ function mountLabWorkbench({ initialTab = 'overview', callbacks = {} } = {}) {
       $('#labRunStatus').textContent = `已导入 ${imported.length} 条真实运行记录。`
     } catch (err) {
       $('#labRunStatus').textContent = `导入失败：${err.message || err}`
+    }
+  }
+  $('#labImportBtn').onclick = () => $('#labResultInput').click()
+  $('#labResultInput').onchange = async ev => {
+    const file = ev.target.files?.[0]
+    try {
+      await importResultFile(file)
     } finally {
       ev.target.value = ''
     }
+  }
+  const runsPanel = panels.get('runs')
+  if (runsPanel) {
+    runsPanel.addEventListener('dragover', ev => { ev.preventDefault() })
+    runsPanel.addEventListener('drop', ev => {
+      ev.preventDefault()
+      const file = ev.dataTransfer?.files?.[0]
+      if (file) void importResultFile(file)
+    })
   }
   $('#labExportJsonReport').onclick = () => downloadText('openzgca-lab-runs.json', JSON.stringify({ schema: 'openzgca.isaac-sim.report/v1', runs }, null, 2))
   $('#labExportMdReport').onclick = () => downloadText('openzgca-lab-runs.md', runsToMarkdownReport(runs), 'text/markdown')

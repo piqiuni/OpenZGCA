@@ -76,11 +76,14 @@ test('Lab run details never interpolate imported fields into HTML', () => {
     name: '<mark>name</mark>',
     status: '<mark>status</mark>',
     metrics: { '<mark>key</mark>': '<mark>value</mark>' },
+    failures: ['<svg onload=alert(1)>'],
   }
   const [imported] = parseLabRunResults(JSON.stringify(payload))
   for (const [key, value] of Object.entries(payload)) assert.deepEqual(imported[key], value)
   for (const field of ['id', 'name', 'status']) {
     assert.match(workbench, new RegExp(`textContent\\s*=\\s*run\\.${field}\\b`))
   }
-  assert.doesNotMatch(workbench, /innerHTML\s*=\s*`[^`]*\$\{[^}]*\brun\./)
+  assert.match(workbench, /run\.failures/)
+  assert.match(workbench, /li\.textContent\s*=/)
+  assert.doesNotMatch(workbench, /innerHTML\s*=\s*`[^`]*\$\{[^}]*(?:\brun\.|\berr\b)/)
 })
