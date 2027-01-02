@@ -1,6 +1,6 @@
 import { parseArgs } from 'node:util'
 import { join, resolve } from 'node:path'
-import { cp, mkdir, writeFile } from 'node:fs/promises'
+import { cp, mkdir, readdir, rm, writeFile } from 'node:fs/promises'
 import { games, validateGameManifest } from '../src/games/registry.js'
 import { templates, reserved } from '../src/games/catalog.js'
 
@@ -12,8 +12,17 @@ export async function createGame({ template, name, title }, base = resolve(impor
   const target = join(base, 'community', name)
   await mkdir(join(base, 'community'), { recursive: true })
   await mkdir(target)
-  await cp(resolve(import.meta.dirname, '../src/games/templates', template), target, { recursive: true, force: false, errorOnExist: true })
-  await writeFile(join(target, 'game.json'), JSON.stringify(info, null, 2) + '\n', { flag: 'wx' })
+  const templateDir = resolve(import.meta.dirname, '../src/games/templates', template)
+  try {
+    // Copy individual entries after exclusive mkdir(target) so Node 24.24+ does not throw ERR_FS_CP_EEXIST.
+    for (const entry of await readdir(templateDir)) {
+      await cp(join(templateDir, entry), join(target, entry), { recursive: true, force: false, errorOnExist: true })
+    }
+    await writeFile(join(target, 'game.json'), JSON.stringify(info, null, 2) + '\n', { flag: 'wx' })
+  } catch (error) {
+    await rm(target, { recursive: true, force: true })
+    throw error
+  }
   return target
 }
 

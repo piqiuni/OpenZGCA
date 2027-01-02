@@ -80,7 +80,12 @@ test('scaffolding validates names and refuses overwrites', async t => {
   }
   const args = { template: 'quiz', name: 'demo-class', title: '课程问答' }
   const path = await createGame(args, base)
-  assert.equal(JSON.parse(await readFile(join(path, 'game.json'), 'utf8')).title, args.title)
+  const gameJson = await readFile(join(path, 'game.json'), 'utf8')
+  assert.equal(JSON.parse(gameJson).title, args.title)
   assert.deepEqual(await readFile(join(path, 'index.js')), await readFile(resolve(import.meta.dirname, '../src/games/templates/quiz/index.js')))
+  const { writeFile } = await import('node:fs/promises')
+  await writeFile(join(path, 'custom.txt'), 'keep me', 'utf8')
   await assert.rejects(createGame(args, base), { code: 'EEXIST' })
+  assert.equal(await readFile(join(path, 'custom.txt'), 'utf8'), 'keep me')
+  assert.equal(await readFile(join(path, 'game.json'), 'utf8'), gameJson)
 })
