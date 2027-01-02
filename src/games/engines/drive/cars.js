@@ -109,20 +109,7 @@ export const CARS = {
     },
     visual: {
       color: 0x1f4f9e, accent: 0xc8102e, wing: 'lip', roofY: 0.64, rearY: 0.36,
-      // Ddiaz Design "2024 Hyundai Elantra N" (Sketchfab, CC-BY-NC) — fbx at
-      // 1/100 with the per-corner wheel placement lost, hence scale + wheelTag
-      model: {
-        src: '/games-assets/drive/models/elantra_n.glb', scale: 100, dz: 0.26, wheelY: 0.327, wheelR: 0.327,
-        paint: 'HHyundai_ElantraNRewardRecycled_2022Paint_Material1',
-        lights: 'HHyundai_ElantraNRewardRecycled_2022LightA_Material1',
-        wheelTag: 'Wheel_1A_', caliperTag: 'Calliper_',
-        tail: 'red_glass',                             // brake-light lens material
-        hasRealInterior: true,
-        emissiveFix: true,
-        interiorEye: [-0.36, 1.085, 0.21],
-        liveMirror: { pos: [0.0, 1.2186, -0.389], size: [0.234, 0.047], rotX: -0.02 },
-        liveOled: { pos: [-0.356, 0.880, -0.602], size: [0.095, 0.078], rotX: -0.10 },
-      },
+      // Procedural road-sedan visual (CC BY-NC 4.0 Elantra N GLB removed for open-source compatibility).
     },
     dialMax: 8, dialRed: 7, dialSpeed: 300,
   },
@@ -385,5 +372,5 @@ export const CARS = {
 
 export function savedCarId() {
   const id = localStorage.getItem('ns-car');
-  return CARS[id] && !CARS[id].hidden ? id : 'avante';
+  return CARS[id] && !CARS[id].hidden ? id : 'ferrari';
 }

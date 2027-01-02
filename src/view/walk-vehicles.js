@@ -778,7 +778,7 @@ export function createWalkVehicles({ terrain, camera, compact = false, getGatesA
     return v
   }
 
-  // Reuse real Draco-compressed GLB exteriors (911.glb & elantra_n.glb) from the drive game engine.
+  // Reuse real Draco-compressed GLB exteriors (911.glb & ferrari.glb) from the drive game engine.
   let driveKitPromise = null
   let disposed = false
   function upgradeCarToRealGlb(v, carKey, paintColor, customLabel, maxSpeed) {
@@ -882,8 +882,8 @@ export function createWalkVehicles({ terrain, camera, compact = false, getGatesA
   const car911Yellow = addVehicle('car', 15.8, 43.2, -0.305, 0xf2c200)
   upgradeCarToRealGlb(car911Yellow, 'gt3', 0xf2c200, '保时捷 911 GT3', 24.5)
   addVehicle('robotaxi', 2.2, 10.6, -Math.PI / 2, 0xf3f6fa)
-  const elantraBlue = addVehicle('car', -21.5, 10.2, Math.PI / 2, 0x1f6fb2)
-  upgradeCarToRealGlb(elantraBlue, 'avante', 0x1f6fb2, '现代 Elantra N', 21.0)
+  const ferrariBlue = addVehicle('car', -21.5, 10.2, Math.PI / 2, 0x1f6fb2)
+  upgradeCarToRealGlb(ferrariBlue, 'ferrari', 0x1f6fb2, '法拉利 458 Italia', 25.0)
   const car911Red = addVehicle('car', 460, 97, -1.5, 0xb91c1c)
   upgradeCarToRealGlb(car911Red, 'gt3', 0xb91c1c, '保时捷 911 GT3', 24.5)
 

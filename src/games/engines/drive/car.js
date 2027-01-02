@@ -17,19 +17,26 @@ function gltfLoader() {
   }
   return _gltfLoader;
 }
-function loadGlbCached(src, cb) {
+function loadGlbCached(src, cb, onErr) {
   if (_glbCache.has(src)) {
     const cached = _glbCache.get(src);
     if (cached.scene) { cb({ scene: cached.scene.clone(true) }); return; }
     cached.waiters.push(cb);
+    if (onErr) cached.errors.push(onErr);
     return;
   }
-  const entry = { scene: null, waiters: [cb] };
+  const entry = { scene: null, waiters: [cb], errors: onErr ? [onErr] : [] };
   _glbCache.set(src, entry);
   gltfLoader().load(src, g => {
     entry.scene = g.scene;
     for (const fn of entry.waiters) fn({ scene: g.scene.clone(true) });
     entry.waiters.length = 0;
+    entry.errors.length = 0;
+  }, undefined, err => {
+    _glbCache.delete(src);
+    for (const fn of entry.errors) fn?.(err);
+    entry.waiters.length = 0;
+    entry.errors.length = 0;
   });
 }
 
@@ -100,7 +107,7 @@ function wheelAxis(meshes, sgn, centre) {
 // pose (attachY - restLen + 0.08) lines up with the model's arches. Used by
 // CarVisual (mounted into the physics wheel groups) and by the multiplayer
 // remote cars (mounted statically, spun from the network state).
-export function buildExteriorKit(spec, cb) {
+export function buildExteriorKit(spec, cb, onErr) {
   const V = spec.visual, M = V.model, W = spec.wheels;
   const staticWheelY = W.attachY - W.restLen + 0.08;
   loadGlbCached(M.src, g => {
@@ -595,8 +602,13 @@ export class CarVisual {
   // ---------------------------------------------------------------- exterior
   _buildExterior() {
     const V = this.spec.visual;
-    if (V.model) { this._buildModelExterior(); return; } // real GLB cars (911.glb / elantra_n.glb)
+    if (V.model) { this._buildModelExterior(); return; } // real GLB cars (911.glb / ferrari.glb)
     if (V.body) { this._buildLoftExterior(); return; }   // loft-surfaced cars (carbody.js)
+    this._buildProceduralExterior();
+  }
+
+  _buildProceduralExterior() {
+    const V = this.spec.visual;
     const paint = new THREE.MeshPhysicalMaterial({
       color: V.color, metalness: 0.32, roughness: 0.38,
       clearcoat: 1.0, clearcoatRoughness: 0.1, envMapIntensity: 0.8,
@@ -787,6 +799,17 @@ export class CarVisual {
       this.exterior.add(kit.wrap);
       this._model = kit.wrap;
       this.setCameraMode(this.mode);
+    }, () => {
+      if (this._modelDead) return;
+      this.exterior.clear();
+      if (this.spec.visual.body) this._buildLoftExterior();
+      else this._buildProceduralExterior();
+      if (this._usesExteriorAsCockpit) {
+        this._usesExteriorAsCockpit = false;
+        this._hasRealGlbInterior = false;
+        this.eyeLocal.set(-0.37, 0.855, -0.06);
+      }
+      this.setCameraMode(this.mode);
     });
   }
 
@@ -896,6 +919,12 @@ export class CarVisual {
       });
       this._separateCockpitWrap = kit.wrap;
       this.realCockpit.add(kit.wrap);
+      this.setCameraMode(this.mode);
+    }, () => {
+      if (this._modelDead) return;
+      this._hasSeparateGlbCockpit = false;
+      this._hasRealGlbInterior = Boolean(this._usesExteriorAsCockpit);
+      if (!this._hasRealGlbInterior) this.eyeLocal.set(-0.37, 0.855, -0.06);
       this.setCameraMode(this.mode);
     });
   }

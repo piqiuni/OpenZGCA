@@ -31,7 +31,7 @@ npm run dev
 - `grid` 棋盘推箱、`puzzle` 灯阵解谜：改地图、灯阵或相邻规则。
 - `arcade` 接信、`runner` 跑酷：改速度、障碍、计分或碰撞逻辑。
 - `story` 分支剧情、`simulation` 实验室经营：改剧情节点、行动消耗或目标。
-- `ski` 实景校园滑雪、`survival` 末日搜刮囤货、`drive` 校园飙车 GP、`fpv` 穿越机 FPV（含 C8 四楼开窗穿飞）：基于真实中关村学院 3D 校园与 `src/games/campus/runtime3d.js`，深度集成开源 MIT 引擎（位于 `src/games/engines/`，均保留上游 `LICENSE`）：`ammosu/rimefall`（骨骼双/单板滑手、7 种抓板与 33KB 雪声音频，直接在真实冬季校园道路与广场滑雪）、`bridge-mind/claude-opus-5.5-zombies-game`（14 骨骼 SkinnedMesh 丧尸、PBR 纹理与撤离直升机，改为零射击纯搜刮囤货与安全屋防线建设）、`esc5221/drive-game`（240Hz 四轮悬架、速度感应转向、波导声浪及高精开源实车与真实 3D 内饰 GLB：`ferrari.glb` by vicent091036 via Three.js CC-BY 4.0、`elantra_n.glb` by Ddiaz Design CC-BY-NC 4.0、`911.glb` by Karol Miklas CC-BY-SA 4.0）、`AristidesAI/FPV.Sim`（240Hz Betaflight Actual Rates 飞控、自稳定高与四电机谐波音频）。
+- `ski` 实景校园滑雪、`survival` 末日搜刮囤货、`drive` 校园飙车 GP、`fpv` 穿越机 FPV（含 C8 四楼开窗穿飞）：基于真实中关村学院 3D 校园与 `src/games/campus/runtime3d.js`，深度集成开源 MIT 引擎（位于 `src/games/engines/`，均保留上游 `LICENSE`）：`ammosu/rimefall`（骨骼双/单板滑手、7 种抓板与 33KB 雪声音频，直接在真实冬季校园道路与广场滑雪）、`bridge-mind/claude-opus-5.5-zombies-game`（14 骨骼 SkinnedMesh 丧尸、PBR 纹理与撤离直升机，改为零射击纯搜刮囤货与安全屋防线建设）、`esc5221/drive-game`（240Hz 四轮悬架、速度感应转向、波导声浪及高精开源实车与真实 3D 内饰 GLB：`ferrari.glb` by vicent091036 via Three.js CC-BY 4.0、`911.glb` by Karol Miklas CC-BY-SA 4.0；原 `elantra_n.glb` 因 CC-BY-NC 4.0 限制已移除）、`AristidesAI/FPV.Sim`（240Hz Betaflight Actual Rates 飞控、自稳定高与四电机谐波音频）。
 - `treasure-hunt` 自由寻宝、`race` 有序竞速、`sandbox-3d` 自由飞行：改 `config.json`，可在 `index.js` 扩展场景。每种模板的 README 解释其配置和玩法。
 
 ## 公共运行时

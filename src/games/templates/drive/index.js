@@ -8,8 +8,8 @@ import { createCampusTrack, buildCampusTrackDecor } from '../../engines/drive/ca
 import config from './config.json' with { type: 'json' }
 export { config }
 
-const CAR_LIST = ['ferrari', 'avante', 'gt3rs']
-const CAR_LABELS = { ferrari: 'Ferrari 458 实车内饰', avante: 'Elantra N 实车内饰', gt3rs: '911 GT3 RS' }
+const CAR_LIST = ['ferrari', 'gt3', 'gt3rs']
+const CAR_LABELS = { ferrari: 'Ferrari 458 实车内饰', gt3: '911 GT3 实车内饰', gt3rs: '911 GT3 RS 赛道版' }
 const CAM_NAMES = ['驾驶舱 Cockpit', '引擎盖 Hood', '追尾 Chase']
 
 function stepTowards(cur, target, rate, dt) {
@@ -28,7 +28,7 @@ export async function mountCampusDrive(ctx, settings) {
     let mode = settings.mode === 'drift' ? 'drift' : 'circuit'
     const totalLaps = Math.max(1, Math.min(5, Number(settings.laps) || 2))
     let carId = 'ferrari'
-    let camMode = 0 // Default: Real Open-Source 3D GLB Interior Cockpit (Ferrari 458 / Elantra N / GT3 RS) with live rotating wheel, tach & rearview mirror!
+    let camMode = 0 // Default: Real Open-Source 3D GLB Interior Cockpit (Ferrari 458 / 911 GT3 / GT3 RS) with live rotating wheel, tach & rearview mirror!
     let muted = false
     let timeIdx = Math.max(0, Math.min(2, Number(settings.timeOfDay ?? 1)))
 
@@ -36,7 +36,7 @@ export async function mountCampusDrive(ctx, settings) {
     const track = createCampusTrack()
     buildCampusTrackDecor(scene, track)
 
-    // Real esc5221/drive-game 240Hz Vehicle + GLB CarVisual (911.glb / elantra_n.glb) + Waveguide CarAudio
+    // Real esc5221/drive-game 240Hz Vehicle + GLB CarVisual (ferrari.glb / 911.glb) + Waveguide CarAudio
     let vehicle = new Vehicle(track, CARS[carId])
     let visual = new CarVisual(scene, renderer, CARS[carId])
     const carAudio = new CarAudio()

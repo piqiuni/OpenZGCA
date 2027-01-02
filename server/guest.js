@@ -126,7 +126,7 @@ export function guestHandler(root, dist, { allowLan = process.env.OPENZGCA_ALLOW
       const asset = /^\/assets\/[\w.-]+\.(?:css|js|webp|woff2|svg|png|jpg|jpeg|wasm|glb|wav)$/i.test(path)
       const rootFile = path === '/' || ['/index.html','/mark.svg','/favicon.ico','/dorm/render.webp'].includes(path)
       const templateFile = /^\/templates\/(?:asset-v1|c3-dorm-v1)\.(?:zip|json|txt)$/.test(path)
-      const walkPeople = /^\/walk-people\/(?:walker|hiker|older)\.glb$/.test(path)
+      const walkPeople = /^\/walk-people\/(?:(?:walker|hiker|older)\.glb|CREDITS\.md)$/.test(path)
       const surroundings = /^\/surroundings\/[A-Za-z0-9_-][A-Za-z0-9_.-]*\.glb$/.test(path)
       const gameAssets = /^\/games-assets\/(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_-][A-Za-z0-9_.-]*\.(?:glb|wasm|js)$/.test(path)
       const tutorial = path === '/tutorial/co-building-tutorial.mp4' ||

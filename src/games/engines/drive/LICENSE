@@ -22,15 +22,29 @@ SOFTWARE.
 
 ---
 
-NOTE: This MIT license covers the source CODE only. Bundled track-geometry data
-(js/track_data.js, js/tracks/spa.js) is derived from OpenStreetMap and is
-licensed under the Open Database License (ODbL) 1.0 — see README "Data & Credits".
+NOTE: This MIT license covers the source CODE only.
 
-3D Car Model Credits (in public/games-assets/drive/models/):
-- "Ferrari 458 Italia" (`ferrari.glb`) by vicent091036, distributed via official
-  mrdoob/three.js examples (MIT), licensed CC-BY 4.0 (PBR interior/exterior tuned;
-  wheels & steering_wheel bound to live physics).
-- "Porsche 911 Carrera 4S" by Karol Miklas (Sketchfab), licensed CC-BY-SA 4.0
-  (recoloured; wheels split for physics binding).
-- "2024 Hyundai Elantra N" by Ddiaz Design (Sketchfab), licensed CC-BY-NC 4.0
-  (recoloured; full interior emissive cluster & wheels bound to physics).
+Track Geometry:
+- Upstream esc5221/drive-game bundled OpenStreetMap track-geometry files
+  (js/track_data.js, js/tracks/spa.js under ODbL 1.0), which are NOT distributed
+  in OpenZGCA. OpenZGCA replaces them with a procedural campus circuit
+  (src/games/engines/drive/campusTrack.js).
+
+3D Car Models & Decoder (in public/games-assets/drive/):
+- "Ferrari 458 Italia" (`models/ferrari.glb`) by vicent091036, distributed via
+  official mrdoob/three.js examples (MIT), licensed CC BY 4.0
+  (https://creativecommons.org/licenses/by/4.0/).
+  Modifications: PBR interior/exterior tuning; wheels & steering_wheel bound to
+  live physics.
+- "Porsche 911 Carrera 4S" (`models/911.glb`) by Karol Miklas (Sketchfab),
+  licensed CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/).
+  Modifications: recoloured; axle meshes split into left/right wheels for
+  physics binding. ShareAlike obligations apply to the adapted `911.glb` model
+  file.
+- Removed asset: "2024 Hyundai Elantra N" (`elantra_n.glb`, CC BY-NC 4.0 by
+  Ddiaz Design) has been excluded/removed from OpenZGCA for commercial-compatible
+  open-source redistribution.
+- Google Draco decoder (`draco/draco_decoder.js`, `draco/draco_decoder.wasm`,
+  `draco/draco_wasm_wrapper.js`), from https://github.com/google/draco (via
+  Three.js examples), licensed under the Apache License 2.0
+  (https://www.apache.org/licenses/LICENSE-2.0).

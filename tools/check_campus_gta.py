@@ -39,7 +39,7 @@ def check_desktop(browser, url):
     glb_hits = []
     page.on('pageerror', lambda e: errors.append(f'PAGEERROR: {e}'))
     page.on('console', lambda e: errors.append(f'CONSOLE: {e.text}') if e.type == 'error' else None)
-    page.on('response', lambda r: ('911.glb' in r.url or 'elantra_n.glb' in r.url) and glb_hits.append((r.status, r.url)))
+    page.on('response', lambda r: ('911.glb' in r.url or 'ferrari.glb' in r.url) and glb_hits.append((r.status, r.url)))
 
     page.goto(url + '#campus/gate?walk=1')
     wait_walk_ready(page)
@@ -265,7 +265,7 @@ def check_desktop(browser, url):
       return Boolean(vs.find(v => v.id === 'car-5')?.glbLoaded && vs.find(v => v.id === 'car-7')?.glbLoaded)
     }""", timeout=45000)
     assert any(s == 200 and '911.glb' in u for s, u in glb_hits), f'911.glb HTTP 200 missing: {glb_hits}'
-    assert any(s == 200 and 'elantra_n.glb' in u for s, u in glb_hits), f'elantra_n.glb HTTP 200 missing: {glb_hits}'
+    assert any(s == 200 and 'ferrari.glb' in u for s, u in glb_hits), f'ferrari.glb HTTP 200 missing: {glb_hits}'
     page.evaluate("""(() => {
       const d = ex.getCampusWalkDebug()
       const rt = d.vehicles.find(v => v.type === 'robotaxi')
