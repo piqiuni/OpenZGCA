@@ -20,7 +20,7 @@ from uuid import UUID
 
 BASE = Path(__file__).resolve().parent
 OUT = BASE/'output'
-ORIGIN = 'https://openzgca.resha.top'
+ORIGIN = os.environ.get('OPENZGCA_ORIGIN', 'https://openzgca.resha.top').rstrip('/')
 BLOCK = 2 * 1024**2
 FILES = ('model.blend', 'model.glb', 'preview.png', 'plan.png', 'hero.png',
          'angle.png', 'detail.png', 'subject.png', 'web.png', 'render.json')
@@ -247,16 +247,19 @@ def source_hash(work, meta, claim):
 
 def workflow_extra_fields():
     mapping = [
-        ('patch', BASE/'patch.json'),
-        ('cameras', BASE/'cameras.json'),
-        ('qaReport', BASE/'qa-report.json'),
-        ('interaction', BASE/'interaction.json'),
-        ('projectState', BASE/'project-state.json'),
-        ('placement', BASE/'placement.json'),
+        ('patch', BASE/'patch.json', 256 * 1024),
+        ('cameras', BASE/'cameras.json', 256 * 1024),
+        ('qaReport', BASE/'qa-report.json', 256 * 1024),
+        ('interaction', BASE/'interaction.json', 128 * 1024),
+        ('projectState', BASE/'project-state.json', 128 * 1024),
+        ('placement', BASE/'placement.json', 64 * 1024),
     ]
     result = []
-    for field, path in mapping:
-        if path.is_file() and path.stat().st_size <= 256 * 1024:
+    for field, path, limit in mapping:
+        if path.is_file():
+            size = path.stat().st_size
+            if size > limit:
+                raise SystemExit(f'{path.name} exceeds server limit ({size} > {limit} bytes); shrink it before uploading.')
             result.append((field, path.read_text(encoding='utf-8')))
     return result
 

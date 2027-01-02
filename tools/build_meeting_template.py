@@ -12,7 +12,10 @@ ROOT = Path(__file__).resolve().parents[1]
 SOURCE_BLEND = ROOT / '.local' / 'community' / 'files' / 'fcd1ea1a-021b-47ff-a368-fbbb5293b1d9' / '868b8d49-e5e3-43c1-91c1-cff6dfce81bc'
 PUBLIC_TEMPLATES = ROOT / 'public' / 'templates'
 PREVIEW_WEBP = ROOT / 'src' / 'examples' / 'meeting-c8-preview.webp'
-SCRIPTS = ('contribute.py', 'prepare.py', 'reference.py', 'review.py')
+SCRIPTS = (
+    'contribute.py', 'prepare.py', 'reference.py', 'review.py',
+    'camera_solver.py', 'verify_views.py', 'spatial_validate.py', 'project_state.py',
+)
 
 BLENDER_SCRIPT = r"""
 import os

@@ -1002,4 +1002,28 @@ test('world-coordinate upload preserves transform across calibration and allows 
   })
   assert.equal(badPatchRes.status, 400, badPatchRes.text)
   assert.match(badPatchRes.json().error, /Scene Patch字段校验未通过：.*blendedConnections\[0\]\.kind/)
+
+  // accept-version must also reject evolved Scene Patches that conflict with another done task.
+  const conflictV2 = await call(`/api/tasks/${t1.id}/evolve`, alice, {
+    baseModel: approve1.json().modelUrl,
+    changes: '尝试替换已被 t2 修订的东门护柱',
+    privacyConfirmed: '1',
+    patch: JSON.stringify({
+      schemaVersion: 1,
+      baseVersion: 'v2base123456',
+      ops: [{ id: 'op-conflict', op: 'REPLACE', targetSemanticId: 'east_gate_bollards', nodeName: 'Geom' }],
+    }),
+    files: [['model.blend', blend], ['model.glb', triangle()]],
+  })
+  assert.equal(conflictV2.status, 200, conflictV2.text)
+  const c1Token = conflictV2.json().calibrationPath.match(/#calibrate\/([a-f0-9]{64})$/)?.[1]
+  const c1Open = (await callJson('/api/calibration/open', { token: c1Token })).json()
+  await callJson('/api/calibration/confirm', {
+    token: c1Token, point: c1Open.pose.point, transform: c1Open.pose.transform, coordinateSpace: 'world',
+  })
+  const candidateUrl = (await call(`/api/tasks/${t1.id}`, reviewer)).json().versions.at(-1).url
+  const acceptConflict = await call(`/api/tasks/${t1.id}/accept-version`, reviewer, {
+    candidate: candidateUrl,
+  })
+  assert.equal(acceptConflict.status, 409, acceptConflict.text)
 })

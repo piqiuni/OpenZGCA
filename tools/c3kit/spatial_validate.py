@@ -122,22 +122,49 @@ def xz_overlap_area(a, b):
     return ox * oz
 
 
+PATCH_OP_ALIASES = {
+    'REMOVE': 'REMOVE', 'DELETE': 'REMOVE', 'HIDE': 'REMOVE',
+    'REPLACE': 'REPLACE', 'CUTOUT': 'REPLACE',
+    'TRANSFORM': 'TRANSFORM', 'MOVE': 'TRANSFORM',
+    'UPDATE_MATERIAL': 'UPDATE_MATERIAL', 'MATERIAL': 'UPDATE_MATERIAL',
+    'UPDATE_GEOMETRY': 'UPDATE_GEOMETRY', 'MODIFY': 'UPDATE_GEOMETRY',
+}
+
+
+def _poly_xz(poly):
+    pts = []
+    for p in poly:
+        if isinstance(p, dict):
+            pts.append((float(p['x']), float(p['z'])))
+        elif len(p) >= 3:
+            pts.append((float(p[0]), float(p[2])))
+        else:
+            pts.append((float(p[0]), float(p[1])))
+    return pts
+
+
 def expand_patch_targets(patch, manifest):
     raw_ids = set()
     cutout_bounds = []
     for op in (patch or {}).get('ops') or []:
-        if op.get('op') not in ('REMOVE', 'REPLACE', 'TRANSFORM', 'UPDATE_MATERIAL', 'UPDATE_GEOMETRY'):
+        kind = PATCH_OP_ALIASES.get(str(op.get('op') or op.get('action') or '').strip().upper())
+        if kind not in ('REMOVE', 'REPLACE', 'TRANSFORM', 'UPDATE_MATERIAL', 'UPDATE_GEOMETRY'):
             continue
-        if op.get('targetSemanticId'):
-            raw_ids.add(op['targetSemanticId'])
-        for sid in op.get('targetSemanticIds') or []:
+        sid = op.get('targetSemanticId') or op.get('semanticId') or op.get('targetId')
+        if sid:
             raw_ids.add(sid)
-        if op.get('targetBounds'):
-            cutout_bounds.append(op['targetBounds'])
-        elif op.get('targetPolygon'):
-            xs = [p[0] for p in op['targetPolygon']]
-            zs = [p[1] for p in op['targetPolygon']]
-            cutout_bounds.append([min(xs), -5.0, min(zs), max(xs), 5.0, max(zs)])
+        for item in (op.get('targetSemanticIds') or op.get('semanticIds') or op.get('targetIds') or []):
+            raw_ids.add(item)
+        tbounds = op.get('targetBounds') or op.get('bounds')
+        tpoly = op.get('targetPolygon') or op.get('polygon') or op.get('cutoutPolygon')
+        if tbounds:
+            cutout_bounds.append(tbounds)
+        elif tpoly:
+            xz = _poly_xz(tpoly)
+            if xz:
+                xs = [p[0] for p in xz]
+                zs = [p[1] for p in xz]
+                cutout_bounds.append([min(xs), -5.0, min(zs), max(xs), 5.0, max(zs)])
     patched_ids = set(raw_ids)
     patched_nodes = set()
     if manifest:

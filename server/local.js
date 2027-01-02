@@ -1918,6 +1918,19 @@ export function createApi(root, auth = null, logger = console, mode = 'local') {
           let incomingInitialPose = null
           let incomingDestructive = false
           if (updating) {
+            if (action === 'accept-version') {
+              const candidateVersion = task.versions?.find(v => v.number === task.pendingVersion)
+              const projected = {
+                ...task,
+                sourceEdit: Boolean(candidateVersion?.sourceEdit ?? task.sourceEdit),
+                scenePatch: candidateVersion?.scenePatch ?? task.scenePatch,
+              }
+              if (projected.sourceEdit && tasks.some(item =>
+                item.id !== task.id && item.sourceEdit && item.status === 'done' &&
+                item.spaceId === task.spaceId && sourceEditsConflict(projected, item))) {
+                fail(409, '该空间已有冲突的源模型修订，请先核对替换 ID 或恢复原源模型')
+              }
+            }
             modelUpdate(task,action,form,effectiveUser)
             if (action === 'evolve') {
               const targetSpace = task.spaceId

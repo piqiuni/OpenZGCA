@@ -155,13 +155,23 @@ patched_semantic_ids = set()
 if args.patch and Path(args.patch).is_file():
     patch_doc = json.loads(Path(args.patch).read_text(encoding='utf-8'))
     raw_ids = set()
+    patch_op_aliases = {
+        'REMOVE': 'REMOVE', 'DELETE': 'REMOVE', 'HIDE': 'REMOVE',
+        'REPLACE': 'REPLACE', 'CUTOUT': 'REPLACE',
+        'UPDATE_GEOMETRY': 'UPDATE_GEOMETRY', 'MODIFY': 'UPDATE_GEOMETRY',
+    }
     for op in patch_doc.get('ops') or []:
-        if op.get('op') not in ('REMOVE', 'REPLACE', 'UPDATE_GEOMETRY'):
+        kind = patch_op_aliases.get(str(op.get('op') or op.get('action') or '').strip().upper())
+        if kind not in ('REMOVE', 'REPLACE', 'UPDATE_GEOMETRY'):
             continue
-        if op.get('targetSemanticId'):
-            raw_ids.add(op['targetSemanticId'])
-        for sid in op.get('targetSemanticIds') or []:
+        # Local polygon cutouts clip only a sub-region in Three.js; do not hide the whole mesh here.
+        if op.get('targetPolygon') or op.get('polygon') or op.get('cutoutPolygon'):
+            continue
+        sid = op.get('targetSemanticId') or op.get('semanticId') or op.get('targetId')
+        if sid:
             raw_ids.add(sid)
+        for item in (op.get('targetSemanticIds') or op.get('semanticIds') or op.get('targetIds') or []):
+            raw_ids.add(item)
     patched_semantic_ids.update(raw_ids)
     if args.base_manifest and Path(args.base_manifest).is_file():
         bm = json.loads(Path(args.base_manifest).read_text(encoding='utf-8'))

@@ -693,11 +693,16 @@ export function setupPanels({ $, show, select, places, beginPick, openPrompt, op
         await openReviewAnnotator({
           imageUrl: btn.dataset.annotate,
           title: `标注 · ${btn.dataset.annotateName || t.title}`,
+          taskId: t.id,
           modelVersion: t.modelVersion || null,
           onSaveNote: note => {
             const input = $('panel').querySelector('input[name=reviewNote]')
-            if (input) input.value = [input.value.trim(), note].filter(Boolean).join(' ').slice(0, 500)
-            toast('已写入标注说明（可同时导出 annotations.json）')
+            if (input) {
+              input.value = [input.value.trim(), note].filter(Boolean).join(' ').slice(0, 500)
+              toast('已写入标注说明（可同时导出 annotations.json）')
+            } else {
+              toast('当前界面无审核意见输入框，请点击“导出 annotations.json”保存标注')
+            }
           },
         })
       }

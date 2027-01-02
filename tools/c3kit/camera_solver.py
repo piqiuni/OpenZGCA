@@ -31,7 +31,7 @@ def opencv_to_blender_pose(rvec, tvec):
         ry = math.atan2(-R_c2w[2, 0], sy)
         rz = math.atan2(R_c2w[1, 0], R_c2w[0, 0])
     else:
-        rx = math.atan2(-R_cv[1, 2], R_c2w[1, 1])
+        rx = math.atan2(-R_c2w[1, 2], R_c2w[1, 1])
         ry = math.atan2(-R_c2w[2, 0], sy)
         rz = 0.0
     return [round(float(v), 5) for v in cam_pos], [round(float(v), 6) for v in (rx, ry, rz)]

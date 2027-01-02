@@ -8,7 +8,10 @@ import urllib.request
 import zipfile
 
 PUBLIC = Path(__file__).resolve().parents[1] / 'public' / 'templates'
-SCRIPTS = ('contribute.py', 'prepare.py', 'reference.py', 'review.py')
+SCRIPTS = (
+    'contribute.py', 'prepare.py', 'reference.py', 'review.py',
+    'camera_solver.py', 'verify_views.py', 'spatial_validate.py', 'project_state.py',
+)
 # Only the four individually reviewed exports are cleared for template distribution.
 DESKS = {
     'single': ('单工位',
