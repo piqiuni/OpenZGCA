@@ -22,13 +22,21 @@ export async function redactMediaFile(filePath, name, mime, logger = console, we
   if (!media) return null
   const ext = extname(name).toLowerCase() || (media === 'image' ? '.jpg' : '.mp4')
   const tempOut = `${filePath}.${randomUUID()}.redacted`
-  const python = process.env.OPENZGCA_PYTHON || 'python'
+  const configured = process.env.OPENZGCA_PYTHON
+  const python = configured || 'python'
   try {
-    const { stdout } = await execFileAsync(
-      python,
-      [script, filePath, tempOut, media, ext, ...(web ? ['--web'] : [])],
-      { timeout: media === 'video' ? 180_000 : 60_000, maxBuffer: 1024 * 1024, windowsHide: true },
-    )
+    const args = [script, filePath, tempOut, media, ext, ...(web ? ['--web'] : [])]
+    const options = { timeout: media === 'video' ? 180_000 : 60_000, maxBuffer: 1024 * 1024, windowsHide: true }
+    let stdout
+    try {
+      ;({ stdout } = await execFileAsync(python, args, options))
+    } catch (error) {
+      if (!configured && error.code === 'ENOENT') {
+        ;({ stdout } = await execFileAsync('python3', args, options))
+      } else {
+        throw error
+      }
+    }
     const info = JSON.parse(stdout.trim() || '{}')
     if (info.redacted) {
       await rename(tempOut, filePath)

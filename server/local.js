@@ -1181,7 +1181,11 @@ export function createApi(root, auth = null, logger = console, mode = 'local') {
   const uploads = createChunkStore(root)
   const sceneBaseCache = createSceneBaseCache(root)
   const sceneExtractorScript = fileURLToPath(new URL('../tools/extract_base_scene.mjs', import.meta.url))
-  async function sendSceneBase(req, res) {
+  async function sendSceneBase(req, res, user) {
+    if ((req.headers.authorization || process.env.OPENZGCA_SCENE_BASE_AUTH === '1') && !user?.id) {
+      fail(401, loginMessage)
+    }
+    const clientKey = user?.id || `ip:${req.socket?.remoteAddress || 'local'}`
     const params = new URL(req.url, 'http://localhost').searchParams
     const x = Number(params.get('x') ?? 0)
     const z = Number(params.get('z') ?? 0)
@@ -1231,7 +1235,7 @@ export function createApi(root, auth = null, logger = console, mode = 'local') {
         })
       }
       return json(res, JSON.parse(await readFile(manifestPath, 'utf8')))
-    })
+    }, { clientKey })
   }
   async function galleryIds() {
     const tasks = await loadTasks(index)
@@ -1456,19 +1460,22 @@ export function createApi(root, auth = null, logger = console, mode = 'local') {
         }
       }
       if (req.method === 'GET' || req.method === 'HEAD') {
-        if (path === '/api/scene-base') return await sendSceneBase(req, res)
+        if (path === '/api/scene-base') return await sendSceneBase(req, res, user)
         if (path === '/api/health') {
           const health = { ok:true, mode:runtimeMode, version:'0.1.0', uptime:Math.round(process.uptime()) }
           // Extra non-sensitive gauges for deployed modes (or ?detail=1). Plain local mode keeps
           // the original four-field contract.
           if (runtimeMode !== 'local' || new URL(req.url, 'http://localhost').searchParams.get('detail') === '1') {
             const rows = await loadTasks(index)
+            const sbStats = sceneBaseCache.stats()
             Object.assign(health, {
               uptimeSec: Math.round(process.uptime()),
               publicModels: rows.filter(task => task.status === 'done' && !isIndoorTask(task) &&
                 task.kind === '建模' && task.modelUrl).length,
               openTasks: rows.filter(task => task.status === 'open').length,
               compressionCacheBytes,
+              sceneBaseCacheEntries: sbStats.entries,
+              sceneBaseCacheBytes: sbStats.bytes,
             })
           }
           return json(res, health)

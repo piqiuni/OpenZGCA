@@ -190,8 +190,8 @@ export async function serve(dist, path, req, res) {
     return res.writeHead(400).end()
   }
   if (!name.startsWith('/') || /[\\:\0]|\/\./.test(name)) return res.writeHead(404).end()
-  const file = await realpath(join(dist, name))
-  const rel = relative(dist, file)
+  const [root, file] = await Promise.all([realpath(dist), realpath(join(dist, name))])
+  const rel = relative(root, file)
   if (isAbsolute(rel) || rel.startsWith('..')) return res.writeHead(404).end()
   const meta = await stat(file)
   if (!meta.isFile()) return res.writeHead(404).end()

@@ -310,7 +310,14 @@ def load_font(size_px, bold=False, serif=False):
         candidates.extend(['C:/Windows/Fonts/simkai.ttf', 'C:/Windows/Fonts/STKAITI.TTF'])
     if bold:
         candidates.extend(['C:/Windows/Fonts/msyhbd.ttc', 'C:/Windows/Fonts/simhei.ttf'])
-    candidates.extend(['C:/Windows/Fonts/msyh.ttc', 'C:/Windows/Fonts/msyhbd.ttc', 'C:/Windows/Fonts/arial.ttf'])
+    candidates.extend([
+        'C:/Windows/Fonts/msyh.ttc',
+        'C:/Windows/Fonts/msyhbd.ttc',
+        'C:/Windows/Fonts/arial.ttf',
+        '/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc',
+        '/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc',
+        '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',
+    ])
     sz = max(6, int(round(size_px)))
     for fp in candidates:
         if Path(fp).is_file():
@@ -966,11 +973,14 @@ function bakeSceneTextures(payload) {
   const pyPath = join(tmp, 'bake.py')
   writeFileSync(pyPath, PY_BAKER, 'utf8')
   try {
-    const res = spawnSync('python', [pyPath], {
+    const configured = process.env.OPENZGCA_PYTHON
+    const runPython = bin => spawnSync(bin, [pyPath], {
       input: JSON.stringify(payload),
       encoding: 'utf8',
       maxBuffer: 64 * 1024 * 1024,
     })
+    let res = runPython(configured || 'python')
+    if (!configured && res.error?.code === 'ENOENT') res = runPython('python3')
     if (res.error || res.status !== 0) {
       const detail = res.error?.message || (res.stderr || res.stdout || '').trim().slice(0, 1200)
       throw new Error(`Texture baker failed (exit ${res.status}): ${detail}`)

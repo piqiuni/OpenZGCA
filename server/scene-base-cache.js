@@ -9,11 +9,20 @@ function busy() {
   throw Object.assign(new Error('底模提取请求较多，请稍后再试'), { status: 429 })
 }
 
-export function createSceneBaseCache(root) {
+export function createSceneBaseCache(root, options = {}) {
+  const {
+    lifetime = 24 * 60 * 60 * 1000,
+    maxEntries = 32,
+    maxBytes = 512 * 1024 ** 2,
+    maxStartsPerMinute = 12,
+    maxClientStartsPerMinute = 4,
+    maxActive = 16,
+  } = options
   const directory = join(root, '.scene-base-cache')
   const entries = new Map()
   const jobs = new Map()
   const starts = []
+  const clientStarts = new Map()
   let initialized
   let extracting = false
   let active = 0
@@ -49,6 +58,10 @@ export function createSceneBaseCache(root) {
     if (entries.size > available || bytes > maxBytes) busy()
   }
 
+  function pruneWindow(bucket, now) {
+    while (bucket.length && bucket[0] <= now - 60_000) bucket.shift()
+  }
+
   async function initialize() {
     await mkdir(directory, { recursive: true })
     const found = []
@@ -64,14 +77,27 @@ export function createSceneBaseCache(root) {
     await trim()
   }
 
-  async function prepare(key, extract) {
+  async function prepare(key, extract, clientKey) {
     const cached = entries.get(key)
     if (cached && cached.created + lifetime > Date.now()) return cached
     const now = Date.now()
-    while (starts.length && starts[0] <= now - 60_000) starts.shift()
-    if (extracting || starts.length >= 12) busy()
+    pruneWindow(starts, now)
+    for (const [id, bucket] of clientStarts) {
+      pruneWindow(bucket, now)
+      if (!bucket.length) clientStarts.delete(id)
+    }
+    let clientBucket
+    if (clientKey) {
+      clientBucket = clientStarts.get(clientKey) || []
+      if (clientBucket.length >= maxClientStartsPerMinute) busy()
+    }
+    if (extracting || starts.length >= maxStartsPerMinute) busy()
     extracting = true
     starts.push(now)
+    if (clientKey) {
+      clientBucket.push(now)
+      clientStarts.set(clientKey, clientBucket)
+    }
     try {
       if (cached) await discard(key)
       const dir = join(directory, key)
@@ -90,9 +116,9 @@ export function createSceneBaseCache(root) {
     }
   }
 
-  return async (key, extract, send) => {
+  async function run(key, extract, send, meta = {}) {
     if (!/^[a-f0-9]{16}$/.test(key)) throw new Error('无效底模缓存编号')
-    if (active >= 16) busy()
+    if (active >= maxActive) busy()
     active++
     try {
       await (initialized ??= initialize().catch(error => {
@@ -103,7 +129,7 @@ export function createSceneBaseCache(root) {
       // Keep files pinned until the last response (including streamed GLBs) completes.
       let job = jobs.get(key)
       if (!job) {
-        job = { ready: prepare(key, extract), readers: 0 }
+        job = { ready: prepare(key, extract, meta.clientKey), readers: 0 }
         jobs.set(key, job)
       }
       job.readers++
@@ -113,4 +139,15 @@ export function createSceneBaseCache(root) {
       active--
     }
   }
+
+  run.stats = () => ({
+    entries: entries.size,
+    bytes: [...entries.values()].reduce((sum, entry) => sum + entry.size, 0),
+    maxEntries,
+    maxBytes,
+    active,
+    extracting,
+  })
+
+  return run
 }

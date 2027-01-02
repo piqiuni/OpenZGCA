@@ -72,3 +72,62 @@ test('scene-base evicts the oldest unpinned entry when reserving space', async t
   assert.ok(!remaining.includes(key(1)))
   assert.ok(remaining.includes(key(32)))
 })
+
+test('scene-base enforces per-client rate limit without starving another client', async t => {
+  const { cache } = await fixture(t)
+  for (let i = 0; i < 4; i++) {
+    await cache(key(i), extract, send, { clientKey: 'ip:10.0.0.1' })
+  }
+  await assert.rejects(cache(key(4), extract, send, { clientKey: 'ip:10.0.0.1' }), { status: 429 })
+  assert.equal(await cache(key(0), assert.fail, send, { clientKey: 'ip:10.0.0.1' }), 'glTF')
+  assert.equal(await cache(key(4), extract, send, { clientKey: 'ip:10.0.0.2' }), 'glTF')
+})
+
+test('scene-base evicts by maxBytes and reports observable stats', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'oz-scene-base-bytes-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const cache = createSceneBaseCache(root, { maxBytes: 120, maxEntries: 32, maxStartsPerMinute: 20, maxClientStartsPerMinute: 20 })
+  const bigExtract = async dir => {
+    await writeFile(join(dir, 'base-manifest.json'), JSON.stringify({ pad: 'a'.repeat(40) }))
+    await writeFile(join(dir, 'base-scene.glb'), 'g'.repeat(50))
+  }
+  await cache(key(1), bigExtract, send, { clientKey: 'u1' })
+  const s1 = cache.stats()
+  assert.equal(s1.entries, 1)
+  assert.equal(s1.maxBytes, 120)
+  assert.ok(s1.bytes > 90 && s1.bytes <= 120)
+  await cache(key(2), bigExtract, send, { clientKey: 'u1' })
+  const s2 = cache.stats()
+  assert.equal(s2.entries, 1)
+  assert.ok(s2.bytes <= 120)
+  const remaining = await readdir(join(root, '.scene-base-cache'))
+  assert.deepEqual(remaining, [key(2)])
+})
+
+test('scene-base returns 401 when auth is requested or required without login', async t => {
+  const { createServer, request } = await import('node:http')
+  const { createApi } = await import('./local.js')
+  const root = await mkdtemp(join(tmpdir(), 'oz-scene-base-auth-'))
+  const api = createApi(root, { identity: async () => ({ id: null, login: null, local: false, reviewer: false }) }, { error() {} }, 'public')
+  const server = createServer((req, res) => api(req, res, () => res.writeHead(404).end()))
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
+  const prev = process.env.OPENZGCA_SCENE_BASE_AUTH
+  t.after(async () => {
+    if (prev === undefined) delete process.env.OPENZGCA_SCENE_BASE_AUTH
+    else process.env.OPENZGCA_SCENE_BASE_AUTH = prev
+    await new Promise(resolve => server.close(resolve))
+    await rm(root, { recursive: true, force: true })
+  })
+  const get = headers => new Promise((resolve, reject) => {
+    const req = request({ hostname: '127.0.0.1', port: server.address().port, path: '/api/scene-base', headers }, async res => {
+      const chunks = []
+      for await (const chunk of res) chunks.push(chunk)
+      resolve(res.statusCode)
+    })
+    req.on('error', reject)
+    req.end()
+  })
+  assert.equal(await get({ authorization: 'Bearer invalid' }), 401)
+  process.env.OPENZGCA_SCENE_BASE_AUTH = '1'
+  assert.equal(await get({}), 401)
+})

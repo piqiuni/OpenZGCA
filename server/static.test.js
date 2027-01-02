@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { createServer, request } from 'node:http'
-import { mkdir, mkdtemp, rm, utimes, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, realpath, rm, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -8,7 +8,7 @@ import { brotliDecompressSync, gunzipSync } from 'node:zlib'
 import { serve } from './static.js'
 
 async function startFixture(t) {
-  const dist = await mkdtemp(join(tmpdir(), 'openzgca-static-'))
+  const dist = await realpath(await mkdtemp(join(tmpdir(), 'openzgca-static-')))
   await mkdir(join(dist, 'assets'), { recursive: true })
   await mkdir(join(dist, 'dorm'), { recursive: true })
   await mkdir(join(dist, 'templates'), { recursive: true })
@@ -163,7 +163,7 @@ test('serve prefers fresh precompressed sidecars, ignores stale ones, and caches
   const { get } = await startFixture(t)
   const { brotliCompressSync, gzipSync } = await import('node:zlib')
 
-  const dist = await mkdtemp(join(tmpdir(), 'openzgca-static-pre-'))
+  const dist = await realpath(await mkdtemp(join(tmpdir(), 'openzgca-static-pre-')))
   await mkdir(join(dist, 'assets'), { recursive: true })
   const srcText = 'export const payload = "' + 'OpenZGCA precompress '.repeat(120) + '";\n'
   const staleText = 'export const payload = "' + 'STALE CONTENT '.repeat(120) + '";\n'
@@ -236,4 +236,60 @@ test('serve prefers fresh precompressed sidecars, ignores stale ones, and caches
   assert.equal(mark.headers['cache-control'], 'public, max-age=86400, stale-while-revalidate=604800')
   assert.equal(mark.headers['cdn-cache-control'], 'public, max-age=604800, stale-while-revalidate=2592000')
   void get
+})
+
+test('serve handles un-realpathed/8.3 short paths while blocking path traversal', async t => {
+  const base = await mkdtemp(join(tmpdir(), 'openzgca-static-shortpath-'))
+  const dist = join(base, 'dist')
+  await mkdir(dist, { recursive: true })
+  const html = '<!doctype html><title>ok</title>'
+  const media = Buffer.alloc(1024, 7)
+  await writeFile(join(dist, 'index.html'), html)
+  await writeFile(join(dist, 'clip.mp4'), media)
+  await writeFile(join(base, 'secret.txt'), 'nope')
+
+  let servedDist = dist
+  if (process.platform === 'win32') {
+    const { execFileSync } = await import('node:child_process')
+    try {
+      const shortOut = execFileSync('pwsh', [
+        '-NoProfile', '-Command',
+        `(New-Object -ComObject Scripting.FileSystemObject).GetFolder(${JSON.stringify(dist)}).ShortPath`,
+      ], { encoding: 'utf8' }).trim()
+      if (shortOut) servedDist = shortOut
+    } catch { /* fall back to dist if 8.3 short names are disabled */ }
+  }
+
+  const server = createServer(async (req, res) => {
+    try {
+      await serve(servedDist, req.url.split('?')[0], req, res)
+    } catch (err) {
+      if (!res.headersSent) res.writeHead(err.code === 'ENOENT' ? 404 : 500).end()
+    }
+  })
+  await new Promise(done => server.listen(0, '127.0.0.1', done))
+  t.after(async () => {
+    await new Promise(done => server.close(done))
+    await rm(base, { recursive: true, force: true })
+  })
+  const port = server.address().port
+  function get(path, headers = {}) {
+    return new Promise((done, reject) => {
+      const req = request({ hostname: '127.0.0.1', port, path, headers }, async res => {
+        const chunks = []
+        for await (const chunk of res) chunks.push(chunk)
+        done({ status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks) })
+      })
+      req.on('error', reject)
+      req.end()
+    })
+  }
+  const ok = await get('/index.html')
+  assert.equal(ok.status, 200)
+  assert.equal(ok.body.toString('utf8'), html)
+  const part = await get('/clip.mp4', { range: 'bytes=0-15' })
+  assert.equal(part.status, 206)
+  assert.equal(part.body.length, 16)
+  assert.equal((await get('/../secret.txt')).status, 404)
+  assert.equal((await get('/%2e%2e/secret.txt')).status, 404)
 })

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { createServer, request } from 'node:http'
-import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { copyFile, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -224,7 +224,7 @@ test('plain local /api/health keeps its four-field contract unless ?detail=1', a
 })
 
 test('static server supports single byte ranges on media and GLB files', async t => {
-  const dist = await mkdtemp(join(tmpdir(), 'oz-range-'))
+  const dist = await realpath(await mkdtemp(join(tmpdir(), 'oz-range-')))
   const body = Buffer.alloc(8192)
   for (let i = 0; i < body.length; i += 1) body[i] = i % 253
   for (const name of ['clip.mp4', 'model.glb']) await writeFile(join(dist, name), body)
