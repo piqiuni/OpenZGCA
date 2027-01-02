@@ -22,12 +22,10 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: npm run check
-      - name: Install scene texture dependencies
-        if: runner.os == 'Linux'
+      - name: Install scene texture and media dependencies
         run: python -m pip install numpy==2.2.6 opencv-python-headless==4.12.0.88 Pillow==11.3.0
+      - run: npm run check
       - name: Community E2E
-        if: runner.os == 'Linux'
         run: npm run check:e2e
       - name: Install browser smoke dependencies
         if: runner.os == 'Linux'
@@ -59,11 +57,32 @@ jobs:
         with:
           node-version: 24
           cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install release verification dependencies
+        run: |
+          python -m pip install numpy==2.2.6 opencv-python-headless==4.12.0.88 Pillow==11.3.0 playwright==1.56.0
+          python -m playwright install chromium
       - run: npm ci
       - run: npm run release
-      - name: Verify packaged production entries
+      - name: Verify packaged production entries and full workflow outside repo
         shell: pwsh
         run: |
           $archive = Get-ChildItem -LiteralPath .\release -Filter 'OpenZGCA-*.zip' | Select-Object -First 1
-          Expand-Archive -LiteralPath $archive.FullName -DestinationPath .\.release-smoke -Force
-          node tools/check_start.js --root=.\.release-smoke
+          $smokeDir = Join-Path $env:RUNNER_TEMP 'openzgca-release-smoke'
+          if (Test-Path -LiteralPath $smokeDir) { Remove-Item -LiteralPath $smokeDir -Recurse -Force }
+          Expand-Archive -LiteralPath $archive.FullName -DestinationPath $smokeDir -Force
+          try {
+            node tools/check_start.js --root="$smokeDir"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          } finally {
+            Remove-Item -LiteralPath $smokeDir -Recurse -Force -ErrorAction SilentlyContinue
+          }
+          Push-Location $env:RUNNER_TEMP
+          try {
+            python "$env:GITHUB_WORKSPACE\tools\check_release.py" --archive "$($archive.FullName)"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          } finally {
+            Pop-Location
+          }
